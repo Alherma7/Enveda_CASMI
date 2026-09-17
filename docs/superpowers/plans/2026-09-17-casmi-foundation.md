@@ -118,7 +118,14 @@ dependencies:
 
 - [ ] **Step 7: Write `.gitignore`**
 
+If `.gitignore` already exists (e.g. it already contains a `.worktrees/` line from
+workspace setup), append to it rather than overwriting it — keep any existing lines and
+add the ones below.
+
 ```gitignore
+# Isolated worktree scratch space (subagent-driven-development workspace)
+.worktrees/
+
 # Competition data — never redistribute (Kaggle rules, data-security clause)
 data/raw/
 data/processed/
