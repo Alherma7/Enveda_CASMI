@@ -1,1 +1,20 @@
 .worktrees/
+
+# Competition data — never redistribute (Kaggle rules, data-security clause)
+data/raw/
+data/processed/
+
+# Generated artifacts
+models/
+outputs/
+checkpoints/
+submission/*.zip
+
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
+.ipynb_checkpoints/
+
+# Environment
+.env
