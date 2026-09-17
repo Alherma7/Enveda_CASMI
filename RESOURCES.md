@@ -1,0 +1,77 @@
+# Resources
+
+Every technique used in this project needs a source here before it's implemented
+(`structuring-ml-projects` skill, step 3). See
+`docs/superpowers/specs/2026-09-17-casmi-molecule-id-design.md` Section 2b for why these
+tracks exist and Section 7 for the original seed this file was created from.
+
+## Search keywords by track (for manual literature search, e.g. UOC library / Web of Science / Scopus)
+
+### Track A — Business/domain context (metabolomics, natural products)
+- untargeted metabolomics compound identification
+- natural product dereplication mass spectrometry
+- structure elucidation natural products LC-MS/MS
+- metabolomics annotation confidence levels (Schymanski et al. 2014 — defines the
+  confidence-level scheme this competition's Tier 1-3 novelty classes echo)
+- dereplicación de productos naturales / metabolómica no dirigida
+
+### Track B — CASMI history and in-silico fragmentation
+- CASMI contest small molecule identification
+- critical assessment small molecule identification benchmark
+- in silico fragmentation tandem mass spectrometry
+- MetFrag combinatorial fragmenter
+- CFM-ID competitive fragmentation modeling
+- SIRIUS CSI:FingerID molecular formula fingerprint
+- MIST / MIST-CF molecular inference spectrum trees
+
+### Track C — Deep learning / state of the art 2023-2026
+- deep learning tandem mass spectrometry structure prediction
+- spectrum to structure neural network small molecule
+- molecular fingerprint prediction from MS/MS
+- transformer mass spectrometry molecule identification
+- graph neural network de novo molecule generation spectra
+- contrastive learning spectra molecular structure
+- self-supervised pretraining mass spectrometry embeddings (targets DreaMS/GeMS and similar)
+- spectral library search cosine similarity spectral entropy
+- molecular networking GNPS
+- "MassFormer", "MIST spectrum" (search as exact phrases)
+
+### Evaluation/validation methodology (Section 4)
+- mean reciprocal rank retrieval evaluation
+- grouped cross-validation chemical data leakage
+- applicability domain QSAR validation
+- bootstrap confidence interval machine learning benchmark
+- nested cross-validation small sample size
+
+### Cheminformatics fundamentals (background, not one-off papers)
+- molecular fingerprints similarity searching Tanimoto
+- extended connectivity fingerprints ECFP Morgan
+- InChIKey structure representation / SMILES canonicalization tautomers
+- Books: *An Introduction to Chemoinformatics* (Leach & Gillet), *Mass Spectrometry: A
+  Textbook* (Gross), *Deep Learning for the Life Sciences* (Ramsundar et al., O'Reilly)
+
+## Business context (Track A)
+- Enveda Therapeutics public scientific output — pending search.
+
+## CASMI challenge history 2012-2022 (Track B)
+- Past CASMI tracks and winning methods — pending search; SIRIUS/MetFrag/CFM-ID all trace
+  back to this series per `dataset.txt`.
+
+## Comparable projects
+- 0.339 Top-1 solution (`discussion/SOLUTIONS/`) — architecture reference; hyperparameters
+  re-validated, not inherited.
+- CASMI community EDA notebooks (`discussion/EDA/`) — split strategy, collision-energy
+  units, Tier-1 baseline MRR@25 ~0.907 via plain library search. To be re-derived on our
+  own data per the design doc's Section 2c before being trusted.
+
+## Papers (read before implementing the corresponding channel)
+- Li et al. 2021 — spectral entropy similarity (Channel 1)
+- Watrous et al. 2012 — molecular networking / mass-shift propagation (Channel 2)
+- Ruttkies et al. 2016 — MetFrag (Channel 3)
+- Dührkop et al. — CSI:FingerID (Channel 4)
+- DreaMS / GeMS — repository-scale MS/MS pretraining (Channel 4, primary improvement bet)
+- (Track C, pending) 2023-2026 spectrum-to-structure deep learning literature
+
+## Pretrained models & external data
+- COCONUT 2.0 (`discussion/DATASET/`) — license to be confirmed before use
+- DreaMS pretrained weights — license to be confirmed before use
