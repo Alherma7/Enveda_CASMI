@@ -1,0 +1,5 @@
+COCONUT Dataset
+
+I found this datasource https://coconut.naturalproducts.net/download which might be helpful. I created a kaggle dataset so that it can be attached to notebook. Feel free to explore and use it.
+
+https://www.kaggle.com/datasets/pri2si17/coconut-natural-products-2026-09/data
