@@ -15,6 +15,6 @@ dependencies:
     - numba==0.67.0
     - pytest==9.1.1
     - jupyter==1.1.1
-    - rdkit==2026.3.6
+    - rdkit==2026.03.3
     - torch==2.14.0+cu126
     - kaggle==2.2.4
