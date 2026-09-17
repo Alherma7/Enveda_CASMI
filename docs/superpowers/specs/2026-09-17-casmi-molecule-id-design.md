@@ -105,6 +105,42 @@ Kaggle discussion forum will keep growing — re-scan it periodically (at minimu
 each major architecture decision) rather than treating the two documents gathered on day 2
 as the final word on public prior art.
 
+## 2c. Our own EDA — validate, extend, and visualize (before channel work starts)
+
+The community EDA notebooks (Section 2), however extensive, are prose write-ups of
+someone else's analysis of data we haven't independently touched yet — a pointer, not a
+verified fact. This project's own validation discipline (Section 4) requires a source for
+every technique; a *claim about our own data* needs re-derivation, not just citation,
+before it drives an architecture decision like the split strategy or the tier-simulation
+harness. This step runs immediately after the data is downloaded (Section 3) and before
+Section 5's channel work starts, per the skill's own EDA discipline: every subsection
+states the question first, prefers a chart over a printed table, and states the finding
+plus its concrete consequence — one fixed categorical color mapping reused across every
+chart in the notebook.
+
+`notebooks/01_eda.ipynb`, on the actually-downloaded `train.parquet`/`test.parquet`, does
+two things:
+
+1. **Re-derive, not cite, every community finding a design decision already depends on** —
+   specifically: the `inchikey14`-grouping necessity (chart spectra-per-structure and
+   cross-library duplication directly), the ~44% precursor-peak-missing rate, the
+   intensity-floor sensitivity (median peak count ~230 -> ~18 at a 1% floor), the
+   negative-mode collision-energy sign issue, and the multi-adduct neutral-mass consensus
+   claim (median 1.3 ppm). A number that fails to reproduce is itself a critical finding —
+   surfaced and investigated, not silently dropped in favor of the cited figure.
+2. **Extend past what the two forum notebooks covered**, since two self-selected write-ups
+   are not exhaustive: chemical-space overlap between the candidate pool
+   (COCONUT+PubChem) and the training libraries (how much of the natural-product space is
+   actually reachable vs. genuinely absent), per-library instrument/collision-energy
+   profiling specific to whichever libraries Channels 1-2 draw from, and a direct
+   feasibility audit of the Section 4.2 tier-simulation heuristic — chart, for a sample of
+   held-out molecules, how many would land in each simulated tier under candidate-pool
+   configurations actually being considered, compared against the top-1 author's
+   ~10-15/45-55/30-40% estimate, before that harness is trusted to gate anything.
+
+Findings update `RESOURCES.md`/`README.md` directly; any Section 4/5 statement currently
+citing a community number gets re-pointed at this notebook once it exists.
+
 ## 3. Project structure and environment
 
 Standard `structuring-ml-projects` skeleton, with the code-execution-submission addendum
