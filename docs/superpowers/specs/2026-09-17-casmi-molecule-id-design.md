@@ -50,6 +50,61 @@ hyperparameters or design choices uncritically.
   library search — meaning essentially all of the achievable score differential lives in
   Tiers 2-3.
 
+The two write-ups above are what one competitor happened to post publicly on the Kaggle
+forum in the competition's first two days — a useful head start, but a narrow and
+self-selected sample. Neither covers the competition's business motivation, the 10-year
+history of the original CASMI challenges this one revives, or the broader academic
+literature on MS/MS structure elucidation outside what that one author chose to cite.
+Section 2b makes that gap explicit and schedules the work to close it, instead of treating
+the two found documents as sufficient prior art.
+
+## 2b. Deliberate research pass — business context and state of the art
+
+This runs **before any channel implementation begins** (it gates entry into Section 5, not
+something done opportunistically per-channel as coding happens). Three tracks, each with
+its own `RESOURCES.md` heading:
+
+**Track A — Business/domain context.** Why this competition exists and what a real win
+looks like beyond MRR@25: Enveda Therapeutics' stated mission (natural-product-derived
+drug discovery), what "helping researchers discover new medicines and identify disease
+biomarkers" concretely implies about which errors matter most (e.g., is a wrong scaffold
+worse than a wrong stereocenter for a downstream chemist? — the metric already tells us
+stereocenters don't count, but are there other practically-important near-misses the
+metric doesn't capture that should still shape candidate ranking, like isomers a chemist
+could easily distinguish afterward vs. ones they couldn't). Read Enveda's public
+scientific output (the enveda-180 dataset paper, any published papers by the competition's
+named organizers) to understand what problem they actually face in production, since the
+test set's chemistry (confirmed/hypothesized natural products, NP analogs, plausible
+synthetic-in-nature molecules) is deliberately different from Enveda's own screening
+library.
+
+**Track B — CASMI's own 10-year history (2012-2022).** This competition explicitly revives
+a real predecessor series, not just a name — the earlier CASMI challenges are themselves
+the closest possible comparable competitions, and several major tools referenced in
+`dataset.txt` (SIRIUS, MetFrag, CFM-ID) were literally developed and benchmarked through
+those events. Before assuming the current top-1 forum solution's channel design is the
+right decomposition, find: past CASMI challenge tracks and their winning approaches/
+methods papers, the CASMI organizers' own retrospective/benchmark publications, and
+whether any of the classic CASMI test sets or benchmark tooling are reusable here as
+external validation data.
+
+**Track C — Broader academic state of the art (not just what one forum post cited).**
+Deliberately search beyond the top-1 author's reference list for: recent (2023-2026)
+deep-learning approaches to spectrum-to-structure prediction (e.g., MassFormer, MIST,
+transformer-based de novo SMILES/molecular-graph generation from MS/MS, contrastive
+spectrum-structure embedding methods), spectral library search and molecular networking
+methods beyond GNPS's classic approach, and benchmark/review papers comparing these
+methods on natural-product-focused test sets specifically (since most MS/MS ML benchmarks
+skew toward drug-like or generic chemical space, per the EDA's own finding that
+`enveda-180` is a "chemical island" relative to the natural-product test set). This is
+where a genuinely novel Channel 4 improvement (Section 5) is most likely to come from,
+rather than from re-tuning the top-1 author's existing architecture.
+
+**Ongoing, not one-time:** since this is an active competition with three months left, the
+Kaggle discussion forum will keep growing — re-scan it periodically (at minimum before
+each major architecture decision) rather than treating the two documents gathered on day 2
+as the final word on public prior art.
+
 ## 3. Project structure and environment
 
 Standard `structuring-ml-projects` skeleton, with the code-execution-submission addendum
@@ -169,14 +224,22 @@ into `src/` regardless of direction — it is logged as a negative/inconclusive 
 
 ## 5. Channel-by-channel audit and improvement plan
 
+Entry into this section requires Section 2b's three research tracks to have produced at
+least an initial pass (not necessarily exhaustive, but not skipped) — the "source(s) to
+find/validate" column below is a starting list from what Section 2 already turned up, and
+is expected to grow once Tracks A-C surface CASMI-history methods and 2023-2026 literature
+the current forum posts don't mention.
+
 Each channel is rebuilt using this loop: (a) reproduce the top-1 solution's version
 faithfully and measure it on our own harness (never trust its self-reported public-LB
 number as our baseline, since our harness differs); (b) find and record the technique's
 real source in `RESOURCES.md` before implementing anything new; (c) treat every
 inherited hyperparameter (e.g. `PPM_WIN=8.5`, `ANALOG_WIN=200`, `SIM_POWER=4.0`) as an
 experiment to re-validate, not a given, since it was tuned against the original author's
-own noisy LB proxy; (d) test literature-motivated alternatives; (e) gate per Section 4
-before graduating anything to `src/`.
+own noisy LB proxy; (d) test literature-motivated alternatives — prioritizing anything
+Section 2b's Track B (CASMI history) or Track C (broader state of the art) surfaced over
+what the single forum post already cited; (e) gate per Section 4 before graduating
+anything to `src/`.
 
 | Channel | Reproduce from top-1 | Source(s) to find/validate | Open question / improvement candidate |
 |---|---|---|---|
@@ -205,6 +268,15 @@ which alone clears the gate, runs on Kaggle's free GPU quota or locally if time 
 ## 7. RESOURCES.md seed (to be filled in before implementation starts)
 
 ```markdown
+## Business context (Track A)
+- Enveda Therapeutics public scientific output — pending search, connects the metric/task
+  to what actually matters for their natural-product drug-discovery pipeline.
+
+## CASMI challenge history 2012-2022 (Track B)
+- Past CASMI tracks and winning methods — pending search; SIRIUS/MetFrag/CFM-ID all trace
+  back to this series per `dataset.txt`, so the earlier events are the closest possible
+  comparable competitions, not just background reading.
+
 ## Comparable projects
 - 0.339 Top-1 solution (discussion/SOLUTIONS) — architecture reference; hyperparameters
   re-validated, not inherited.
@@ -217,6 +289,9 @@ which alone clears the gate, runs on Kaggle's free GPU quota or locally if time 
 - Ruttkies et al. 2016 — MetFrag (Channel 3)
 - Dührkop et al. — CSI:FingerID (Channel 4)
 - DreaMS / GeMS — repository-scale MS/MS pretraining (Channel 4, primary improvement bet)
+- (Track C, pending) 2023-2026 spectrum-to-structure deep learning literature beyond what
+  the top-1 forum post cited — e.g. MassFormer, MIST, contrastive spectrum-structure
+  embedding methods.
 
 ## Pretrained models & external data
 - COCONUT 2.0 (discussion/DATASET) — license to be confirmed before use
