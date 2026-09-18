@@ -20,20 +20,18 @@ def split_by_inchikey14(
     group_col: str = "inchikey14",
 ) -> list[tuple[np.ndarray, np.ndarray]]:
     """Group K-Fold split on `group_col` so one structure's spectra never
-    span train and validation (spec Section 4.1). `GroupKFold` has no
-    `random_state` — determinism instead comes from row order, so this
-    function does not shuffle; callers wanting a fresh grouping should
-    shuffle `df` themselves before calling, with `random_state` as the seed.
+    span train and validation (spec Section 4.1). Uses `GroupKFold`'s native
+    `shuffle=True, random_state=...` (sklearn >= 1.4) to control the
+    group-to-fold assignment: without shuffling, `GroupKFold` assigns groups
+    to folds via a deterministic greedy bin-packing (sorted by descending
+    group size, ties broken by group label) that ignores row order entirely,
+    so a caller-side row shuffle has no effect on which group lands in which
+    fold. Passing `shuffle=True` makes sklearn shuffle the groups internally
+    before bin-packing, and `random_state` seeds that shuffle.
     """
-    rng = np.random.default_rng(random_state)
-    shuffled_positions = rng.permutation(len(df))
-    groups = df[group_col].to_numpy()[shuffled_positions]
-
-    gkf = GroupKFold(n_splits=n_splits)
-    folds = []
-    for train_pos, val_pos in gkf.split(np.zeros(len(df)), groups=groups):
-        folds.append((shuffled_positions[train_pos], shuffled_positions[val_pos]))
-    return folds
+    gkf = GroupKFold(n_splits=n_splits, shuffle=True, random_state=random_state)
+    groups = df[group_col].to_numpy()
+    return list(gkf.split(np.zeros(len(df)), groups=groups))
 
 
 def save_output(df: pd.DataFrame, path: Path) -> None:
