@@ -49,8 +49,74 @@ test molecule from its LC-MS/MS spectra, scored by MRR@25. See
 
 ## Next steps
 
-- [ ] Complete Section 2b research tracks (business context, CASMI 2012-2022 history,
-  2023-2026 state of the art) before starting Channel 1.
-- [ ] Write the Channel 1 (library match) implementation plan.
-- [ ] Write the tier-simulation harness implementation plan (spec Section 4.2), gated on
-  Task 8's feasibility check above.
+Ordered by what blocks what, not by importance. Items 1-3 are minutes of work and clear
+the way; items 4-6 are the real next chunk; item 7 is the main build.
+
+**Quick — unblocks everything else**
+
+- [ ] **1. Commit the working tree.** Three logical commits are sitting uncommitted (see
+  `git status`): (a) `RESOURCES.md` + the spec's Section 2b edits — the completed Track
+  A/B/C research pass; (b) `.agents/`, `.claude/skills/`, `skills-lock.json` — the 7
+  installed scientific skills; (c) `notebooks/01_eda.ipynb` — a one-line kernel
+  `display_name` change only, no analysis change; fold it into (a) or drop it.
+- [ ] **2. Prune `skills-lock.json` before committing it.** It still lists all **166**
+  skills from the accidental bulk install, while `.agents/skills/` correctly holds only
+  the intended 7 (`database-lookup`, `deepchem`, `matchms`, `molfeat`, `paper-lookup`,
+  `paperclip`, `torch-geometric`; `.claude/skills/` are junctions to them). Committing
+  the 166-entry lock would re-install all of them on the next sync.
+- [ ] **3. Fix the stale path in this README's header** — it points at
+  `.superpowers/sdd/2026-09-17-casmi-foundation/`, which does not exist. Plans live in
+  `docs/superpowers/plans/`.
+
+**The real next chunk — finish spec Section 2c's EDA extension**
+
+- [x] Section 2b research tracks (Track A problem framing, Track B CASMI 2012-2022
+  history, Track C 2023-2026 deep-learning frontier) — written up in `RESOURCES.md`,
+  **uncommitted** (see item 1).
+- [ ] **4. Add the three missing EDA extension sections to `notebooks/01_eda.ipynb`**
+  (Findings 6-8), each in the skill's question -> chart -> "finding + what this means"
+  form. The numbers below were measured on the real `train.parquet` (2,539,608 rows) and
+  `data/raw/coconut/coconut_csv_lite-09-2026.csv` (738,827 rows, 479,721 unique
+  `inchikey14`) but are **not yet in the notebook** — re-derive them there rather than
+  pasting them:
+  - *Chemical-space overlap (train vs COCONUT):* only **26,140 / 275,810 (9.5%)** of
+    train structures are in COCONUT. The per-library split is extreme: `enveda-np-examples`
+    99.6%, `mona` 81.0%, `msdial` 80.3%, `riken` 79.0%, `massbank` 63.2%, `gnps` 37.0%,
+    `pluskal_ms2` 17.4%, and **`enveda-180` 0.03%** — and `enveda-180` alone is 182,941 of
+    the 275,810 unique structures (66%) and 1,153,785 of the rows (45%).
+  - *Per-library instrument/collision-energy profile:* 82 distinct `instrument_type`
+    strings, dominated by `timsTOF` (1.15M rows) and `Orbitrap` (746k), with unnormalized
+    case variants (`QTOF`/`qTof`/`qtof`). `collision_energy_ev` coverage is wildly uneven —
+    100% for `enveda-180`/`pluskal_ms2`, **0% for `gnps` and `masaryk`**, 7.6% for
+    `spectraverse`. Max values up to 466 eV suggest a unit/normalization issue worth a look.
+  - *Real tier-sim audit (COCONUT as the actual candidate pool):* tier1_sim **10.2%** /
+    tier2_sim **4.5%** / tier3_sim **85.3%** over all structures (10.5/4.0/85.5 on a
+    3,000-structure sample). The tier1_sim figure exactly reproduces Finding 1's 10.2%
+    cross-library number, which is the cross-check that says the harness plumbing is right.
+- [ ] **5. Act on the tier-sim finding: COCONUT alone is not a usable candidate pool.**
+  A 4.5% / 85.3% tier2/tier3 split is nowhere near the top-1 author's ~45-55% / ~30-40%
+  estimate, and the cause is identified, not mysterious: `enveda-180` is Enveda's own
+  in-house library and is essentially absent from a natural-products database. Decide
+  between (a) adding PubChem to the candidate pool — already confirmed prize-eligible in
+  `RESOURCES.md`'s rules clarifications — or (b) restricting the tier-sim cohort to the
+  public libraries. Do not run the Channel 1 gate per-tier until this is settled; the
+  per-tier numbers would be meaningless.
+- [ ] **6. Update `RESOURCES.md`'s `## Pretrained models & external data` entry for
+  COCONUT.** It still reads "license to be confirmed before use" although the file is
+  downloaded and in use. Fill in the full skill-mandated format (license + link,
+  commercial use, publicly free, which function uses it, bundling path, disclosure).
+
+**The main build**
+
+- [ ] **7. Revise, then execute, `docs/superpowers/plans/2026-09-18-casmi-channel1-tiersim.md`**
+  (9 tasks, 0 done). The plan is sound and executable as written, with two edits needed
+  from item 5's finding: its Global Constraints still describe the candidate pool as a
+  "stand-in" (`train`'s own `inchikey14` set), which makes tier3_sim reachable only via
+  the `forced_tier3_fraction` knob; and Task 9 Step 1 hard-codes
+  `forced_tier3_fraction=0.15`, a guess that the real measurement now replaces. Swap in
+  whichever pool item 5 selects — `tiersim.label_tiers`'s signature already takes
+  `candidate_pool_inchikeys`, so only the call sites change. Tasks 1-4 (peak cleaning,
+  entropy similarity, cosine baseline) touch none of this and can start immediately.
+- [ ] **8. Record the row-wise noise floor in this README** once Task 9 Step 4 produces it
+  (spec Section 4.6) — re-measure whenever the fold structure, candidate pool, or model
+  class changes.
