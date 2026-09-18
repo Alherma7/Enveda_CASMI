@@ -336,9 +336,17 @@ which alone clears the gate, runs on Kaggle's free GPU quota or locally if time 
 
 ## 8. Open risks / explicitly deferred decisions
 
+- ~~PubChem redistribution risk for Class 2 candidate retrieval~~ — **resolved**: host
+  confirmed (`discussion/CLARIFICATIONS/`) that a formula-filtered PubChem subset packaged
+  as a public Kaggle Dataset is prize-eligible. Section 5's candidate pool can use PubChem
+  directly, not just COCONUT/ChEBI/LipidMaps.
 - Exact DreaMS/GeMS license and public-availability terms are unverified as of this
   writing — must be resolved (Section 7) before that channel is built, per the
-  competition's external-data rules.
+  competition's external-data rules. Host clarification on pretrained-model licensing
+  (`discussion/CLARIFICATIONS/pretrained models with commercially restricted data.txt`)
+  gives the applicable test once the underlying data license is found: derivatives
+  (checkpoints) are usable if that license permits redistributing them, independent of
+  whether the underlying training data itself has non-commercial restrictions.
 - The tier-simulation heuristic (Section 4.2) is a modeling assumption; its own validity
   is checked before it's trusted to drive channel-level decisions, but it can never be
   fully confirmed against the real hidden distribution.

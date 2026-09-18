@@ -75,3 +75,23 @@ tracks exist and Section 7 for the original seed this file was created from.
 ## Pretrained models & external data
 - COCONUT 2.0 (`discussion/DATASET/`) — license to be confirmed before use
 - DreaMS pretrained weights — license to be confirmed before use
+- 139K-spectrum harmonized MassBank reference library + precomputed Morgan/MACCS
+  fingerprints (`discussion/DATASET/[Dataset + Notebook] 139K harmonized MassBank...txt`)
+  — candidate off-the-shelf Channel 1 reference library (includes 648 spectra from the
+  actual CASMI 2012/2016 subsets); license/provenance to be confirmed before use, same as
+  any other external dataset.
+
+## Rules clarifications (host-confirmed, `discussion/CLARIFICATIONS/`)
+- Private external cloud compute for training/inference is allowed (data stays within the
+  participant's own Kaggle team).
+- A formula-filtered PubChem subset, packaged as a public Kaggle Dataset for offline
+  candidate retrieval, **is** prize-eligible — resolves the Section 8 open risk on PubChem
+  redistribution. Confirms the Section 5 candidate-pool table can use PubChem directly,
+  not just COCONUT/ChEBI/LipidMaps.
+- Pretrained model weights are usable even if the original training data had non-commercial
+  restrictions, as long as that data's license permits redistributing derivatives (i.e. the
+  checkpoint itself) — relevant when confirming the DreaMS/GeMS license below.
+- Host confirmed part of the hidden test set is genuinely absent from all public databases,
+  including PubChem (`discussion/DATASET/Question on test set known vs novel molecules.txt`)
+  — corroborates Class 3's existence and that pure retrieval has a real ceiling, independent
+  of the top-1 author's own tier estimate.
