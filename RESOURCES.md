@@ -61,8 +61,16 @@ tracks exist and Section 7 for the original seed this file was created from.
 - 0.339 Top-1 solution (`discussion/SOLUTIONS/`) — architecture reference; hyperparameters
   re-validated, not inherited.
 - CASMI community EDA notebooks (`discussion/EDA/`) — split strategy, collision-energy
-  units, Tier-1 baseline MRR@25 ~0.907 via plain library search. To be re-derived on our
-  own data per the design doc's Section 2c before being trusted.
+  units, Tier-1 baseline MRR@25 ~0.907 via plain library search. Independently re-derived
+  against our own downloaded data in `notebooks/01_eda.ipynb` (Task 8): precursor-peak
+  presence (56.0% measured vs. ~56% claimed), intensity-floor peak-count sensitivity
+  (230/52/18 measured, exact match), negative-mode collision-energy sign flip (confirmed),
+  and multi-adduct neutral-mass ppm consensus (matches the claimed 1.3/3.1 ppm once
+  restricted to molecules with genuinely >1 distinct adduct — the literal grouping in the
+  notebook's code cell, which doesn't make that distinction, diverges to 0.0 ppm median;
+  see the notebook's Finding 5 for the full diagnosis) all reproduced. The
+  inchikey14-grouping claim was qualitative and is confirmed only directionally (median 6
+  spectra/structure, 10.2% of structures span >1 library).
 
 ## Papers (read before implementing the corresponding channel)
 - Li et al. 2021 — spectral entropy similarity (Channel 1)
