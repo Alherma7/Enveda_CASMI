@@ -1,0 +1,47 @@
+{
+  "version": 1,
+  "skills": {
+    "database-lookup": {
+      "source": "K-Dense-AI/scientific-agent-skills",
+      "sourceType": "github",
+      "skillPath": "skills/database-lookup/SKILL.md",
+      "computedHash": "6300b49b4274161007c1796b23d517b6aaafb9056cedafd20b3c25a70777318a"
+    },
+    "deepchem": {
+      "source": "K-Dense-AI/scientific-agent-skills",
+      "sourceType": "github",
+      "skillPath": "skills/deepchem/SKILL.md",
+      "computedHash": "24b6149168fc429337c887d3f39dc99c558ccfa9ead354bbb2487984826e1f16"
+    },
+    "matchms": {
+      "source": "K-Dense-AI/scientific-agent-skills",
+      "sourceType": "github",
+      "skillPath": "skills/matchms/SKILL.md",
+      "computedHash": "2d8c0de4c3b5b66a670006b921c0c6a475066de8a946e8d050ed4817db8e99ba"
+    },
+    "molfeat": {
+      "source": "K-Dense-AI/scientific-agent-skills",
+      "sourceType": "github",
+      "skillPath": "skills/molfeat/SKILL.md",
+      "computedHash": "1c178d81f9f2d2ed087a40c6e64c4ea1058f779d4f7a9b3aa467eeccde231713"
+    },
+    "paper-lookup": {
+      "source": "K-Dense-AI/scientific-agent-skills",
+      "sourceType": "github",
+      "skillPath": "skills/paper-lookup/SKILL.md",
+      "computedHash": "e0ebc7761529aaee2d29a84460dcc3e24d3bfe63474e3e0b9f08d91842a35273"
+    },
+    "paperclip": {
+      "source": "K-Dense-AI/scientific-agent-skills",
+      "sourceType": "github",
+      "skillPath": "skills/paperclip/SKILL.md",
+      "computedHash": "d2a0e9f69b2b80ff34db3b8eab4c764ad454d4dee9c1a3b4dac59256f92eadec"
+    },
+    "torch-geometric": {
+      "source": "K-Dense-AI/scientific-agent-skills",
+      "sourceType": "github",
+      "skillPath": "skills/torch-geometric/SKILL.md",
+      "computedHash": "1398f1b5817fb268c5d7dee154430a22dfe02ca71db3dbe5d4622efcfabb17b5"
+    }
+  }
+}
