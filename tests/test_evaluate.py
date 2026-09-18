@@ -94,20 +94,25 @@ def test_paired_repeat_gate_raises_on_fewer_than_two_repeats():
 
 def test_paired_repeat_gate_uses_standard_error_not_single_repeat_spread():
     # Regression test for the exact DaT-Parkinson rung-4 bug: the CI width
-    # must shrink as more (consistent) repeats are added, because it's
-    # built from sd/sqrt(n), not from a fixed single-repeat sd.
-    # Fixture: same spread (std dev), only n varies. This isolates the
-    # effect of sqrt(n) in the denominator; a buggy sd-only formula (no sqrt(n))
-    # would show no narrowing and would silently pass a naive test.
-    few_repeats = np.array([0.04, 0.06])
-    many_repeats = np.array([0.04, 0.06, 0.04, 0.06, 0.04, 0.06, 0.04, 0.06])
+    # must shrink as more repeats are added, because it's built from
+    # sd/sqrt(n), not from a fixed single-repeat sd.
+    # Fixture: seeded random samples from the SAME distribution but different
+    # sizes (n=5 vs n=50). This avoids the ddof=1-repetition confound from
+    # deterministic patterns and isolates the sqrt(n) effect. A correct SE-based
+    # implementation narrows the CI by ~sqrt(5/50) ≈ 0.316, while a buggy
+    # sd-only formula (no /sqrt(n)) would only narrow by ~t_crit ratio (~0.9).
+    rng = np.random.default_rng(123)
+    few_repeats = rng.normal(loc=0.05, scale=0.02, size=5)
+    many_repeats = rng.normal(loc=0.05, scale=0.02, size=50)
 
     few_result = evaluate.paired_repeat_gate(few_repeats)
     many_result = evaluate.paired_repeat_gate(many_repeats)
 
     few_width = few_result.ci_high - few_result.ci_low
     many_width = many_result.ci_high - many_result.ci_low
-    assert many_width < few_width
+    # With n=5 vs n=50 and equal underlying spread, correct implementation
+    # should narrow by factor ~0.316 (sqrt(5/50)); assert strong narrowing.
+    assert many_width < few_width * 0.5
 
 
 def test_paired_bootstrap_ci_is_ordered_and_deterministic_given_seed():
