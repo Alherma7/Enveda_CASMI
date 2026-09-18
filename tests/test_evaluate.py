@@ -1,8 +1,15 @@
-from src import evaluate
+import rdkit
+
+from src import evaluate, config
 
 GLUCOSE_STEREO = "OC[C@H]1OC(O)[C@H](O)[C@@H](O)[C@@H]1O"
 GLUCOSE_FLAT = "OCC1OC(O)C(O)C(O)C1O"
 GLUCOSE_INCHIKEY14 = "WQZGKKKJIJFFOK"
+
+
+def test_rdkit_version_matches_pinned_requirement():
+    """Verify installed RDKit version matches the grader's pinned version."""
+    assert rdkit.__version__ == config.RDKIT_VERSION_REQUIRED
 
 
 def test_canonicalize_matches_documented_glucose_stereo_form():

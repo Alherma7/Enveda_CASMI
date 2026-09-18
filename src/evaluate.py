@@ -7,8 +7,16 @@ correct when the two InChIKey14s match. This means stereocenters and
 tautomer form are never penalized.
 """
 import numpy as np
+import rdkit
 from rdkit import Chem, RDLogger
 from rdkit.Chem.MolStandardize import rdMolStandardize
+
+from src import config
+
+assert rdkit.__version__ == config.RDKIT_VERSION_REQUIRED, (
+    f"RDKit {rdkit.__version__} does not match the pinned grader version "
+    f"{config.RDKIT_VERSION_REQUIRED}"
+)
 
 RDLogger.DisableLog("rdApp.*")
 
