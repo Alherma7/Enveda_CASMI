@@ -62,3 +62,76 @@ def mrr_at_25(predictions: dict[str, list[str]], answers: dict[str, str]) -> flo
         for molecule_id, true_smiles in answers.items()
     ]
     return float(np.mean(scores))
+
+
+from dataclasses import dataclass
+
+from scipy import stats
+
+
+@dataclass
+class GateResult:
+    """Result of a paired comparison gate (spec Section 4.4-4.5)."""
+    mean: float
+    ci_low: float
+    ci_high: float
+    n: int
+    passed: bool
+
+
+def paired_repeat_gate(
+    deltas: np.ndarray,
+    confidence: float = 0.95,
+    min_effect_size: float = 0.0,
+) -> GateResult:
+    """Gate a candidate-vs-baseline comparison from PAIRED per-repeat deltas
+    (same fold/molecule split for both arms; delta = candidate - baseline,
+    positive = candidate better, since MRR@25 is higher-is-better).
+
+    Uses a one-sample t-interval on the deltas: mean +/- t_crit * (sd /
+    sqrt(n)) — the standard error of the paired deltas, NOT a single
+    repeat's own spread. This is the exact fix for the DaT-Parkinson
+    rung-4 bug, where a multi-repeat mean was checked against 2x a
+    single-repeat standard deviation instead of the standard error,
+    making real effects unclearable (spec Section 4.4).
+
+    `passed` requires the whole CI to sit above `min_effect_size`, per the
+    pre-registered-rule requirement (spec Section 4.5) — a CI that is
+    merely positive but below the stated minimum effect size does not
+    pass.
+    """
+    deltas = np.asarray(deltas, dtype=np.float64)
+    n = len(deltas)
+    if n < 2:
+        raise ValueError("paired_repeat_gate requires at least 2 paired repeats")
+
+    mean = float(deltas.mean())
+    standard_error = deltas.std(ddof=1) / np.sqrt(n)
+    t_crit = stats.t.ppf(1 - (1 - confidence) / 2, df=n - 1)
+    ci_low = float(mean - t_crit * standard_error)
+    ci_high = float(mean + t_crit * standard_error)
+    passed = ci_low > min_effect_size
+
+    return GateResult(mean=mean, ci_low=ci_low, ci_high=ci_high, n=n, passed=passed)
+
+
+def paired_bootstrap_ci(
+    deltas: np.ndarray,
+    n_bootstrap: int = 10000,
+    confidence: float = 0.95,
+    random_state: int | None = None,
+) -> tuple[float, float]:
+    """Bootstrap CI on the mean of paired deltas. Used when a
+    `paired_repeat_gate` verdict sits close to zero: raise `n_bootstrap`
+    here and recheck before trusting the verdict (spec Section 4.7) — a
+    boundary-hugging CI may be Monte Carlo imprecision, not a true null."""
+    deltas = np.asarray(deltas, dtype=np.float64)
+    n = len(deltas)
+    rng = np.random.default_rng(random_state)
+    boot_means = np.empty(n_bootstrap)
+    for i in range(n_bootstrap):
+        sample = rng.choice(deltas, size=n, replace=True)
+        boot_means[i] = sample.mean()
+    alpha = 1 - confidence
+    ci_low, ci_high = np.percentile(boot_means, [100 * alpha / 2, 100 * (1 - alpha / 2)])
+    return float(ci_low), float(ci_high)
