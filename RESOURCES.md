@@ -50,12 +50,363 @@ tracks exist and Section 7 for the original seed this file was created from.
 - Books: *An Introduction to Chemoinformatics* (Leach & Gillet), *Mass Spectrometry: A
   Textbook* (Gross), *Deep Learning for the Life Sciences* (Ramsundar et al., O'Reilly)
 
-## Business context (Track A)
-- Enveda Therapeutics public scientific output — pending search.
+## Problem framing and general landscape (Track A)
+
+*Scope note: this section is the broad orienting primer defined in spec Section 2b
+("Track A — Problem framing and general landscape") — what the problem is, why it's
+hard/important, and a high-level map of approach families. The deep 2023-2026 technical
+literature (specific architectures/papers) is Track C, below.*
+
+**1. What the problem is, and why it's hard.** "Molecule identification from MS/MS" is
+the *structure elucidation* problem in metabolomics: a tandem mass spectrum is a lossy,
+ambiguous projection of a molecule's structure (fragment masses + intensities), and the
+task is to invert that projection back to the correct 2D structure. It's hard because (a)
+many different structures can plausibly produce similar fragmentation patterns
+(isomers/isobars are frequently indistinguishable even at high resolution), and (b) most
+molecules encountered in an untargeted experiment have no reference spectrum in any
+public library at all, so simple lookup doesn't apply to most of the problem. Community
+review literature puts concrete numbers on this: a typical untargeted metabolomics
+experiment detects tens of thousands of spectra but confidently annotates only a small
+percentage of them with a structure, and per a 2022 CASMI-challenge summary, no submitted
+method exceeded ~30% top-1 accuracy despite decades of algorithmic work — automated
+methods still only marginally beat expert manual annotation (De Novo Structure Prediction
+from Tandem Mass Spectra: Algorithms, Benchmarks, and Limitations,
+https://pmc.ncbi.nlm.nih.gov/articles/PMC12985711/; Rethinking Mass Spectrometry-Based
+Small Molecule Identification Strategies in Metabolomics,
+https://pmc.ncbi.nlm.nih.gov/articles/PMC4321339/; Software Tools and Approaches for
+Compound Identification of LC-MS/MS Data in Metabolomics,
+https://www.ncbi.nlm.nih.gov/pmc/articles/PMC6027441/). Why it matters practically: this
+annotation gap is the rate-limiting step for natural-product drug discovery (which
+molecules in a bioactive extract are actually responsible for the activity?), biomarker
+identification in disease research, and dereplication (recognizing an already-known
+compound before spending resources re-isolating and re-characterizing it).
+
+**2. Why this matters specifically for Enveda.** Enveda Biosciences' stated mission is to
+accelerate drug discovery by organizing, translating, and applying the vast, largely
+unexplored natural chemical space — building the world's largest biologically-annotated
+dataset of plant/natural-product chemistry as a substitute for one-molecule-at-a-time
+traditional natural-product screening (Enveda Biosciences: Unlocking Our Planet's
+Chemistry, https://centuryofbio.com/p/enveda-biosciences; SiliconANGLE funding coverage,
+https://siliconangle.com/2024/11/21/enveda-biosciences-raises-130m-advance-ai-driven-drug-discovery-natural-compounds/).
+Structure elucidation from MS/MS is the direct computational bottleneck this mission
+depends on: Enveda's own published work is **MS2Mol**, a transformer-based de novo
+structure-prediction model that predicts a candidate structure directly from a
+fragmentation spectrum, released together with **EnvedaDark**, a benchmark of 226
+experimental spectra from natural products absent from major public databases — i.e. a
+benchmark specifically built for the "no reference spectrum, no database match" case
+(Butler, Frandsen et al. 2023, MS2Mol: A transformer model for illuminating dark chemical
+space from mass spectra, ChemRxiv,
+https://chemrxiv.org/doi/full/10.26434/chemrxiv-2023-vsmpx-v2 — **directly read in full**,
+not just search snippets; announcement: Enveda Biosciences unveils new AI algorithm to
+unlock nature's chemical code, https://www.businesswire.com/news/home/20230621191398/en/).
+
+  MS2Mol is directly relevant to this project's Channel 4 (Class 3/de novo) as a concrete
+  existence proof and architecture reference, not just background: a BART-based
+  transformer encoder-decoder, trained on 961,865 experimental spectra (49,119
+  structures, merged public/commercial/Enveda-internal) plus CFM-ID-simulated LOTUS
+  spectra as weak supervision, that (a) tokenizes SMILES via a *learned* byte-pair
+  encoding vocabulary rather than one atom/token at a time — the paper's own ablation
+  shows this is the single biggest architecture choice, removing it collapses close-match
+  accuracy from 19% to 0%; (b) feeds the precursor m/z as an input token but randomly
+  masks it 50% of the time during training specifically to stop the model from
+  memorizing structure-by-mass instead of learning from the fragmentation pattern; (c)
+  reranks the 25 beam-search candidates with a small gradient-boosted "learning to rank"
+  model, and separately scores each prediction's reliability with a gradient-boosted
+  confidence model — mirroring this project's own top-1 forum solution's reranking
+  design ([[project-casmi2026-top-solution]]). On their own **EnvedaDark** benchmark
+  (the closest available analogue to this competition's Class 3), MS2Mol's top-1
+  prediction is a "close match" (Tanimoto > 0.675) for 21.4% of spectra and "meaningfully
+  similar" (Tanimoto > 0.4) for 62.1%, vs. 11.0%/42.9% for CSI:FingerID (database
+  retrieval+fingerprint) and 7.2%/31.0% for cosine spectral-library search — i.e. on
+  genuinely novel structures, de novo generation beats both retrieval baselines by a
+  wide margin, and restricting the confidence model to its most confident 10% of
+  predictions raises close-match accuracy to 63.4%. Caveat for reuse: these Tanimoto
+  thresholds were fit to blinded chemist annotations of *this specific* prediction/
+  ground-truth pair distribution and the paper explicitly warns they "should not be
+  expected to generalize perfectly to other contexts" (Appendix I) — they are not
+  directly comparable to a generic analog-search similarity cutoff. On *known* molecules
+  (CASMI 2022, their own EnvedaLight set), database retrieval (CSI:FingerID) still wins
+  on exact match, confirming retrieval and de novo are complementary, not one replacing
+  the other — consistent with this project's Channel 1-2 (retrieval) vs. Channel 4 (de
+  novo) split.
+
+  Enveda has since described a larger foundation model, **PRISM**, trained on over a
+  billion small-molecule mass spectra (per company/press coverage, not yet independently
+  verified against a peer-reviewed source, and not covered by the MS2Mol paper itself —
+  still flagged below as needing a primary citation before relying on it). **What this implies
+for candidate ranking**: since the competition's own metric already collapses
+stereochemistry/tautomer differences (Section 1), and Enveda's business need is
+identifying which natural product is responsible for an observed bioactivity or
+biomarker signal, the practically costly errors are ones a downstream chemist could *not*
+easily resolve afterward — wrong scaffold/wrong connectivity — rather than wrong
+stereocenter. This is consistent with, not contradicted by, the competition's InChIKey14
+matching rule; no source found so far states an explicit additional penalty structure
+beyond what the metric already encodes, so this remains a design *heuristic* to keep in
+mind for tie-breaking/confidence-gating, not a sourced additional requirement.
+
+**3. High-level map of how the field has approached this.** Two families, in
+chronological/conceptual order:
+
+- **Classical: spectral library search + in-silico fragmentation.** *Library search*
+  (MS2C, "spectrum-to-compound") matches a query spectrum against a database of reference
+  spectra by similarity (cosine/entropy) — fast and reliable, but only covers molecules
+  with a public reference spectrum (this project's Class 1). *In-silico fragmentation*
+  (C2MS, "compound-to-spectrum") instead starts from a candidate structure, predicts its
+  plausible fragmentation via rule-based bond-breaking, and scores candidates by how well
+  the predicted fragments explain the observed peaks — this is what MetFrag (iterative
+  bond cleavage), CFM-ID (probabilistic fragmentation modeling), and MS-FINDER
+  (hydrogen-rearrangement rules) do; it extends coverage to any candidate in a structure
+  database (not just ones with a reference spectrum) but is limited by how well hand-built
+  rules capture real fragmentation chemistry (In silico fragmentation for computer
+  assisted identification of metabolite mass spectra,
+  https://www.ncbi.nlm.nih.gov/pmc/articles/PMC2853470/; MetFrag relaunched,
+  https://www.ncbi.nlm.nih.gov/pmc/articles/PMC4732001/; in-silico tool comparison figure,
+  https://www.researchgate.net/figure/In-silico-fragmentation-tools-such-as-MS-Finder-CFM-ID-CSIFingerID-and-Metfrag_fig2_325069620).
+- **Machine learning reshaping both sides.** The first major ML shift was *fingerprint
+  prediction*: instead of hand-built fragmentation rules, learn a mapping from spectrum to
+  a molecular fingerprint (a vector of substructure bits), then rank candidates by
+  fingerprint similarity — SIRIUS's CSI:FingerID (fragmentation trees + ML fingerprint
+  prediction) reportedly reached ~39% top-1, beating rule-based fragmenters (Identification
+  of metabolites from tandem mass spectra with a machine learning approach utilizing
+  structural features, https://academic.oup.com/bioinformatics/article/36/4/1213/5586310).
+  This generalizes the old MS2C/C2MS split into what this project's own top-1 reference
+  solution calls "retrieval + rerank": pull a candidate pool from a database, then use a
+  learned model (not hand-built rules) to score/rerank it — the same shape as this
+  project's Channel 4 (spec Section 5). The newest shift is *de novo generation*: instead
+  of only ranking a fixed candidate pool, generate a plausible structure directly from the
+  spectrum (transformer/graph-generation models) — Enveda's own MS2Mol above is one
+  instance; this is the only family that can address Class 3 (no candidate pool at all),
+  and is exactly what the top-1 forum author's own post-mortem flagged as unsolved (see
+  `discussion/SOLUTIONS/`, [[project-casmi2026-top-solution]] memory). Track C picks up the
+  specific 2023-2026 architectures within this ML wave in technical depth.
+
+**Open/uncertain:** Enveda's PRISM foundation-model claim (billion-spectrum pretraining)
+still has no independently verified peer-reviewed source — only press/company coverage;
+find and read a primary source (paper or preprint) before Channel 4 design decisions lean
+on PRISM specifically. (The MS2Mol ChemRxiv PDF itself was initially blocked by a 403 on
+automated fetch, but the user downloaded it manually and it has now been read in full —
+see above; that caveat no longer applies to MS2Mol.)
+
+## 2023-2026 deep learning frontier (Track C)
+
+*Scope note: this is the deep technical dive defined in spec Section 2b ("Track C —
+Broader academic state of the art"), deliberately searched beyond the top-1 forum
+solution's own reference list. Where Track A (above) sketches the landscape of approach
+*families* and Track B covers CASMI's own history, this section covers specific
+2023-2026 architectures and benchmarks. Source: OpenAlex (title/abstract search +
+`abstract_inverted_index` reconstruction via the `paper-lookup` skill's bundled script),
+cross-checked by DOI.*
+
+**The field's own standard benchmark now exists, and we should use it as a reference
+point, not just train.parquet.** **MassSpecGym** (Bushuiev et al. 2024, *MassSpecGym: A
+benchmark for the discovery and identification of molecules*, NeurIPS Datasets &
+Benchmarks track, DOI: 10.52202/079017-3491) is explicitly framed as fixing the field's
+lack of "standard datasets and evaluation protocols" — the same problem this project's
+own EDA discipline (Section 2c) exists to avoid falling into. It's the current
+leaderboard several of the papers below (DiffMS, FLARE) report against, so it's a
+reasonable comparison point once we have our own model, though it is **not**
+natural-product-focused specifically (drawn from general public spectral libraries) —
+the natural-product-specific gap the spec asks about remains best covered by Enveda's
+own EnvedaDark (Track A, above), not by this benchmark.
+
+**De novo generation (Channel 4), beyond MS2Mol:**
+- **DiffMS** (2025, *DiffMS: Diffusion Generation of Molecules Conditioned on Mass
+  Spectra*, arXiv:2502.09571, DOI: 10.48550/arxiv.2502.09571) is architecturally a
+  different bet than MS2Mol's autoregressive transformer: a formula-restricted
+  encoder-decoder where the encoder is a transformer over spectrum peaks/neutral losses,
+  but the decoder is a **discrete graph diffusion model** restricted to the heavy-atom
+  composition of a known/predicted chemical formula. Its key trick for the same
+  scarce-data problem MS2Mol also faces: pretrain the diffusion decoder on
+  fingerprint-to-structure pairs, which exist in "virtually infinite" quantity (any
+  structure database gives you this pair for free), and only fine-tune the
+  spectrum-facing part on the genuinely scarce spectrum-structure pairs. Reports
+  state-of-the-art on MassSpecGym. This is a concrete alternative decoder design worth
+  comparing against MS2Mol's BPE-SMILES-autoregressive approach if we build a Channel 4
+  de novo component.
+
+**Contrastive spectrum-structure embedding (the spec's explicit Track C ask):**
+- **FLARE** (2026, *FLARE: Fine-grained Learning for Alignment of spectra-molecule
+  REpresentation Enhances Metabolite Annotation*, DOI: 10.64898/2026.01.27.702086) is the
+  most direct hit on this: a contrastive framework that aligns spectra and molecules not
+  just via one global embedding per side (as prior "implicit" retrieval-by-embedding
+  models did) but via **peak-to-atom and atom-to-peak local correspondences**, under weak
+  supervision — i.e. it learns which fragment peak plausibly corresponds to which part of
+  the molecule, not just an overall similarity score. It reports 43.15% rank@1
+  (mass-based) / 22.66% (formula-based) on MassSpecGym, "surpassing previous models by
+  over 63%," and separately validates that the learned embeddings track molecular class
+  and fingerprint similarity in a real breast-cancer metabolomics dataset. This is the
+  most Channel-4-relevant new idea found in this pass: interpretable local
+  peak-substructure alignment, rather than only a single fixed-length fingerprint/vector
+  compared globally, could plausibly improve both ranking accuracy and the kind of
+  confidence-gating this project's own top-1 reference solution already leans on.
+- **SpecEmbedding** (2025, *Supervised Contrastive Learning Leads to More Reasonable
+  Spectral Embeddings*, Analytical Chemistry, DOI: 10.1021/acs.analchem.5c02655) is a
+  narrower but relevant precedent: a transformer-encoder spectral embedding trained with
+  supervised contrastive learning, using **replicated spectra of the same compound as
+  positive pairs**. Note this is spectrum-spectrum contrastive learning (a same-compound
+  invariance signal), not spectrum-structure contrastive learning like FLARE — useful
+  background for Channel 1/2 (library search / molecular networking) rather than Channel
+  4 directly.
+
+**Fingerprint/formula prediction transformers (extending Track A's CSI:FingerID
+mention), already cited by name in this project's top-1 reference solution
+([[project-casmi2026-top-solution]]) but not yet sourced here:**
+- **MIST** (Goldman et al. 2023, *Annotating metabolite mass spectra with domain-inspired
+  chemical formula transformers*, Nature Machine Intelligence, DOI:
+  10.1038/s42256-023-00708-3) — the original "Formula Transformer" fingerprint-prediction
+  model this project's `RESOURCES.md` "Papers" list already named (Dührkop et
+  al./CSI:FingerID entry's neural-network successor).
+- **MIST-CF** (Goldman et al. 2023, *MIST-CF: Chemical Formula Inference from Tandem Mass
+  Spectra*, J. Chem. Inf. Model., DOI: 10.1021/acs.jcim.3c01082) extends the same
+  Formula-Transformer idea specifically to **chemical formula assignment** (an
+  energy-based ranking model over candidate formula+adduct pairs), explicitly built to
+  avoid the "time-intensive, proprietary, expert-parametrized fragmentation tree
+  construction" that SIRIUS/CSI:FingerID rely on — relevant if formula assignment turns
+  out to be a useful intermediate step in our own pipeline (MS2Mol's own ablations, read
+  in Track A above, show formula-conditioning is a real accuracy lever).
+- **MassFormer** (Young, Wang, Röst & Bittremieux 2021/2024, *Tandem mass spectrum
+  prediction for small molecules using graph transformers*, Nature Machine Intelligence,
+  DOI: 10.1038/s42256-024-00816-8; preprint arXiv:2111.04824) predicts in the *opposite*
+  direction from the rest of this list — structure→spectrum, not spectrum→structure — a
+  graph-transformer replacement for classical in-silico fragmentation (MetFrag/CFM-ID).
+  Relevant as a candidate-scoring component: simulate a candidate's spectrum with
+  MassFormer and compare to the observed spectrum, the same "compound library search via
+  synthetic spectra" strategy Track A's landscape map describes, but with a learned
+  simulator instead of hand-built fragmentation rules.
+
+**Molecular networking / analog search beyond classic GNPS cosine similarity:**
+- **MS2Query** (Huber et al. 2023, *MS2Query: reliable and scalable MS2 mass
+  spectra-based analogue search*, Nature Communications, DOI:
+  10.1038/s41467-023-37446-4) directly answers the spec's "spectral library search and
+  molecular networking methods beyond GNPS's classic approach" ask: it combines two
+  learned spectral-embedding similarity predictors (Spec2Vec and MS2DeepScore, both
+  already in this project's Track A landscape discussion) with detected precursor mass to
+  rank both exact and *analog* library matches, aimed at being more reliable/faster than
+  ad hoc analog search. Directly comparable to this project's own top-1 forum solution's
+  "mass-shifted analog propagation" channel (Channel 2) — worth reading in full before
+  finalizing that channel's design, since it's a published, benchmarked alternative to
+  the forum author's self-reported approach.
+
+**Repository-scale self-supervised pretraining — this project's flagged "primary Channel
+4 improvement bet," now actually sourced:**
+- **DreaMS / GeMS** (Bushuiev, Bushuiev, Samusevich, Brungs, Sivic & Pluskal, *Emergence
+  of molecular structures from repository-scale self-supervised learning on tandem mass
+  spectra*, ChemRxiv, DOI: 10.26434/chemrxiv-2023-kss3r-v3, 2024/2025 — directly read via
+  OpenAlex's indexed abstract, not just search snippets). **GeMS** ("GNPS Experimental
+  Mass Spectra") is a new dataset the authors mined from the MassIVE GNPS repository:
+  millions of *unannotated* tandem mass spectra — i.e. spectra with no known structure
+  attached, which is the vast majority of what's publicly available, and exactly the kind
+  of data this project's Class 2/3 problem needs a model to generalize from without
+  requiring a structure label. **DreaMS** ("Deep Representations Empowering the
+  Annotation of Mass Spectra") is the transformer pre-trained on GeMS via two
+  self-supervised objectives — predicting masked spectral peaks and chromatographic
+  retention order — with no structure labels needed at pretraining time. Fine-tuning the
+  pretrained model on the labeled downstream tasks (spectral similarity, molecular
+  fingerprints, chemical properties, fluorine presence) reaches state-of-the-art on all
+  of them, and the authors release a "DreaMS Atlas": a molecular network built over 201
+  million MS/MS spectra using DreaMS-derived similarity. Why this is the most promising
+  Channel 4 lever of everything found in Track A-C: it's the only approach here that
+  gets useful signal from spectra that have **no structure label at all**, which directly
+  addresses this competition's core asymmetry — vastly more unannotated spectra exist
+  than annotated spectrum-structure pairs, and Class 3 molecules by definition can't be
+  helped by more labeled pairs alone.
+
+**Open/uncertain, flagged for later:** none of the benchmark papers found (MassSpecGym
+included) specialize in natural-product chemical space the way this competition's test
+set does — Enveda's own EnvedaDark (Track A) remains the closest available
+natural-product-specific "dark chemical space" benchmark; worth a dedicated search pass
+later for a natural-product-specific benchmark/review paper if one exists, since the spec
+explicitly calls this out as a known gap in general MS/MS ML benchmarks. MassFormer's,
+MIST's, and DiffMS's full methodology (beyond the abstract) has not yet been read in
+depth — do that before any of these architectures gets adopted into an actual Channel
+design, per this project's "notebook-validate-before-wiring" discipline.
 
 ## CASMI challenge history 2012-2022 (Track B)
-- Past CASMI tracks and winning methods — pending search; SIRIUS/MetFrag/CFM-ID all trace
-  back to this series per `dataset.txt`.
+
+*Scope note: this is the "10-year history" primer defined in spec Section 2b ("Track B —
+CASMI's own 10-year history"). Source: the organizers' own site, `casmi-contest.org`
+(fetched directly, not from search snippets), cross-checked against Europe PMC for the
+methods papers.*
+
+**This competition is the literal, official continuation of the series, not just a
+name-alike.** `casmi-contest.org`'s own front page lists every edition — **2012, 2013,
+2014, 2016, 2017, 2022, and now 2026** — and the "CASMI 2026" entry links directly to
+*this* Kaggle competition ("This year the contest is organised by the Team of Enveda
+Biosciences... Please head over to Enveda CASMI 2026 - Molecule ID From Mass Spectra"),
+confirming Enveda is this edition's official organizer, not an outside party borrowing
+the acronym.
+
+**Origin and format.** CASMI ("Critical Assessment of Small Molecule Identification")
+was founded in 2012, explicitly modeled on CASP (Critical Assessment of protein Structure
+Prediction) — a blinded, standardized-dataset contest format borrowed from structural
+biology and applied to metabolite identification (Schymanski & Neumann 2013, *The
+Critical Assessment of Small Molecule Identification (CASMI): Challenges and Solutions*,
+Metabolites 3(3):517-538, DOI: 10.3390/metabo3030517). The inaugural CASMI 2012 already
+used a **category system** — separate tracks for molecular-formula vs. full-structure
+determination, each from LC-HRMS and GC-EI-MS data — that is a direct conceptual
+predecessor to this competition's own novelty-class (Class 1/2/3) split and to
+Schymanski's later confidence-level scheme (already noted in the Track A keyword list
+above).
+
+**Edition-by-edition, per the organizers' own site and the methods papers each drew:**
+- **CASMI 2012** (1st edition): winning/notable approaches included spectral-library
+  matching (Oberacher 2013, DOI: 10.3390/metabo3020312), an early machine-learning
+  fingerprint-prediction method that is the direct ancestor of SIRIUS's CSI:FingerID
+  (Shen, Zamboni, Heinonen & Rousu 2013, *Metabolite Identification through Machine
+  Learning — Tackling CASMI Challenge Using FingerID*, DOI: 10.3390/metabo3020484), and
+  MetFrag's first CASMI entry (Ruttkies, Gerlich & Neumann 2013, *Tackling CASMI 2012:
+  Solutions from MetFrag and MetFusion*, DOI: 10.3390/metabo3030623).
+- **CASMI 2013** (2nd edition): MetFrag/MetFusion/MOLGEN-MS/MS again (Schymanski, Gerlich,
+  Ruttkies & Neumann 2014, DOI: 10.5702/massspectrometry.s0036), plus a database/
+  literature-mining approach (Newsome & Nikolic 2014, DOI: 10.5702/massspectrometry.s0034).
+- **CASMI 2014** (3rd edition): results/winners announced 2015; no dedicated methods
+  paper surfaced in this search pass (flagged below).
+- **CASMI 2016** (4th edition): Emma Schymanski and Steffen Neumann formally joined the
+  organizing team; the contest added **Category 2+3** (broader, more automated structure
+  database search). Fiehn-group work directly benchmarked in-silico fragmentation tools
+  (MetFragCL, CFM-ID, MAGMa+, MS-FINDER) on this edition's data and found that, while
+  routine untargeted metabolomics rarely identifies >30% of compounds, "database
+  boosting" (using metadata/weighting to combine tools) pushed accuracy to 93% on the
+  CASMI 2016 set (Blaženović et al. 2017, *Comprehensive comparison of in silico MS/MS
+  fragmentation tools of the CASMI contest*, Journal of Cheminformatics 9:32, DOI:
+  10.1186/s13321-017-0219-x) — a concrete ceiling/reference number for what rule-based
+  in-silico fragmentation (our Channel 3 territory) can achieve. MS-FINDER's CASMI 2016
+  natural-product results are also documented directly by the Fiehn group (Vaniya, Samra,
+  Palazoglu, Tsugawa & Fiehn 2017, DOI: 10.1016/j.phytol.2016.12.008; Nikolić 2017, DOI:
+  10.1016/j.phytol.2017.01.006).
+- **CASMI 2017** (5th edition): explicitly pivoted to **natural-product chemistry**
+  identification — 45 Category-1 + up to 243 Category-2/3 natural-product challenges —
+  making this the edition structurally closest to our own competition's chemistry
+  (natural products, not generic drug-like screening compounds), and added a new
+  **Category 4**.
+- **CASMI 2022**: organized by Oliver Fiehn's team (UC Davis); 500 compounds with raw
+  LC-HRMS MS/MS data in both +ESI/-ESI mode, explicitly chosen to be **absent from public
+  spectral libraries** (metabolites + exposome chemicals) — i.e., the same "no reference
+  spectrum" difficulty this project's Class 2/3 targets. This is the exact CASMI 2022
+  dataset MS2Mol used as one of its three evaluation sets ([[project-casmi2026-top-solution]]
+  cross-reference: see the "Problem framing" section above) — CSI:FingerID beat MS2Mol on
+  exact match (13% vs. 9%) but MS2Mol won on meaningful-similarity accuracy, since
+  CASMI 2022's compounds are known-but-unlibraried rather than fully novel.
+
+**Organizer retrospective on reusability (directly relevant to whether we should pull in
+historical CASMI data as extra external validation):** McEachran et al. 2020, *Revisiting
+Five Years of CASMI Contests with EPA Identification Tools*, Metabolites 10(6):260, DOI:
+10.3390/metabo10060260 — the US EPA benchmarked its own CompTox Chemicals Dashboard
+identification tool against **all five** CASMI datasets then available (2012-2017) as a
+standardized external test set, which is itself an existence proof that the historical
+CASMI challenge data (spectra + solutions, publicly archived on `casmi-contest.org`) is
+treated by the field as reusable, standardized validation data outside the original
+contest — a candidate source for an extra held-out validation slice beyond our own
+`train.parquet` split, worth a closer look before the Channel 1-3 validation plan is
+finalized.
+
+**Open/uncertain, flagged for later:** no dedicated CASMI 2014 methods/winners paper
+turned up in this Europe PMC pass (only the announcement text on the organizers' site) —
+worth a second, more targeted search before treating 2014 as fully covered. The
+organizers' own "Proceedings" and "Results" pages for each edition
+(`casmi-contest.org/<year>/proceedings.shtml` etc.) were not individually crawled in this
+pass and may hold additional per-challenge winner detail worth pulling if a specific
+edition's data ends up used as external validation.
 
 ## Comparable projects
 - 0.339 Top-1 solution (`discussion/SOLUTIONS/`) — architecture reference; hyperparameters
@@ -75,10 +426,22 @@ tracks exist and Section 7 for the original seed this file was created from.
 ## Papers (read before implementing the corresponding channel)
 - Li et al. 2021 — spectral entropy similarity (Channel 1)
 - Watrous et al. 2012 — molecular networking / mass-shift propagation (Channel 2)
+- Huber et al. 2023 (MS2Query) — analog/molecular-networking search beyond GNPS cosine,
+  directly comparable to Channel 2's mass-shift propagation (Track C)
 - Ruttkies et al. 2016 — MetFrag (Channel 3)
 - Dührkop et al. — CSI:FingerID (Channel 4)
-- DreaMS / GeMS — repository-scale MS/MS pretraining (Channel 4, primary improvement bet)
-- (Track C, pending) 2023-2026 spectrum-to-structure deep learning literature
+- Goldman et al. 2023 (MIST / MIST-CF) — chemical formula transformer, fingerprint and
+  formula prediction (Channel 4, Track C)
+- Young et al. 2024 (MassFormer) — graph-transformer structure→spectrum prediction, for
+  candidate scoring via synthetic spectra (Channel 3/4, Track C)
+- MS2Mol (Butler, Frandsen et al. 2023) — de novo transformer, read in full (Track A)
+- DiffMS (2025) — graph-diffusion de novo generation, formula-restricted (Channel 4,
+  Track C)
+- FLARE (2026) — fine-grained contrastive spectrum-molecule alignment (Channel 4, Track C)
+- Bushuiev et al. (DreaMS / GeMS) — repository-scale self-supervised MS/MS pretraining on
+  unannotated spectra (Channel 4, primary improvement bet — see Track C for full details)
+- MassSpecGym (Bushuiev et al. 2024) — the field's standard benchmark; not
+  natural-product-specific (Track C)
 
 ## Pretrained models & external data
 - COCONUT 2.0 (`discussion/DATASET/`) — license to be confirmed before use

@@ -64,19 +64,29 @@ This runs **before any channel implementation begins** (it gates entry into Sect
 something done opportunistically per-channel as coding happens). Three tracks, each with
 its own `RESOURCES.md` heading:
 
-**Track A — Business/domain context.** Why this competition exists and what a real win
-looks like beyond MRR@25: Enveda Therapeutics' stated mission (natural-product-derived
-drug discovery), what "helping researchers discover new medicines and identify disease
-biomarkers" concretely implies about which errors matter most (e.g., is a wrong scaffold
-worse than a wrong stereocenter for a downstream chemist? — the metric already tells us
-stereocenters don't count, but are there other practically-important near-misses the
-metric doesn't capture that should still shape candidate ranking, like isomers a chemist
-could easily distinguish afterward vs. ones they couldn't). Read Enveda's public
-scientific output (the enveda-180 dataset paper, any published papers by the competition's
-named organizers) to understand what problem they actually face in production, since the
-test set's chemistry (confirmed/hypothesized natural products, NP analogs, plausible
+**Track A — Problem framing and general landscape.** A broad, orienting primer, read
+*before* Track C's technical deep-dive, not a substitute for it: (1) what "molecule
+identification from MS/MS" actually is as a scientific problem — the structure
+elucidation task in metabolomics/natural-product chemistry, why it's hard (spectra are a
+lossy, ambiguous projection of structure), and why it's practically important (drug
+discovery, biomarker identification, dereplication of known vs. novel natural products);
+(2) why this specific problem matters for Enveda — their stated mission
+(natural-product-derived drug discovery), what "helping researchers discover new
+medicines and identify disease biomarkers" concretely implies about which errors matter
+most (e.g., is a wrong scaffold worse than a wrong stereocenter for a downstream chemist?
+— the metric already tells us stereocenters don't count, but are there other
+practically-important near-misses the metric doesn't capture that should still shape
+candidate ranking, like isomers a chemist could easily distinguish afterward vs. ones
+they couldn't); read Enveda's public scientific output (the enveda-180 dataset paper, any
+published papers by the competition's named organizers) to ground this, since the test
+set's chemistry (confirmed/hypothesized natural products, NP analogs, plausible
 synthetic-in-nature molecules) is deliberately different from Enveda's own screening
-library.
+library; (3) a high-level map of how this problem has historically been solved —
+spectral library search, in-silico fragmentation (MetFrag/CFM-ID/SIRIUS-style), and how
+machine learning has reshaped the field (fingerprint prediction, retrieval+rerank,
+generative/de novo approaches) — at the level of "what are the families of approaches and
+why did the field move this way," leaving the specific 2023-2026 papers and architectures
+to Track C.
 
 **Track B — CASMI's own 10-year history (2012-2022).** This competition explicitly revives
 a real predecessor series, not just a name — the earlier CASMI challenges are themselves
@@ -89,7 +99,9 @@ whether any of the classic CASMI test sets or benchmark tooling are reusable her
 external validation data.
 
 **Track C — Broader academic state of the art (not just what one forum post cited).**
-Deliberately search beyond the top-1 author's reference list for: recent (2023-2026)
+Where Track A sketches the landscape of approach *families*, this track goes deep on the
+current technical frontier within them. Deliberately search beyond the top-1 author's
+reference list for: recent (2023-2026)
 deep-learning approaches to spectrum-to-structure prediction (e.g., MassFormer, MIST,
 transformer-based de novo SMILES/molecular-graph generation from MS/MS, contrastive
 spectrum-structure embedding methods), spectral library search and molecular networking
