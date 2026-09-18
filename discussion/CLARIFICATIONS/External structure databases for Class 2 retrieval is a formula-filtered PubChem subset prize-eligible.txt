@@ -1,0 +1,26 @@
+Question on external structure databases for candidate retrieval.
+
+The data description defines Class 2 as structures "in PubChem or the natural-products database COCONUT, so it is reachable by database retrieval." COCONUT is CC0, so that side is clear.
+
+For PubChem, NCBI's policy page notes that some records carry depositor copyright and that NCBI cannot grant third-party redistribution rights. Since inference runs with internet disabled, any use of PubChem in a submission requires packaging a subset (e.g. formula-filtered structures / InChIKeys) as a Kaggle Dataset, i.e. redistributing it.
+
+Two questions for the hosts:
+
+    Is a formula-filtered PubChem subset, packaged as a public Kaggle Dataset for offline retrieval, acceptable for a prize-eligible solution under the winner-license requirements?
+    If not, should participants restrict candidate databases to CC0 / CC-BY sources such as COCONUT, ChEBI and LIPID MAPS?
+
+A clear answer either way would help everyone build compliant pipelines early rather than discovering an issue in December. Thanks!
+
+David Healey
+Competition Host
+
+Posted 5 hours ago
+
+Yes, thank you for asking. PubChem structures for retrieval are acceptable for prize-eligible solutions.
+Reply
+React
+ممدوح
+
+Posted 11 hours ago
+
+i think it is not just a complexity, learning from top can make better world progress 

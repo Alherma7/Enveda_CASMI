@@ -1,0 +1,17 @@
+Hi — competing as tyreejones393. Quick question on the brief: "both known and novel molecules" — am I reading right that part of the test set is structures absent from public libraries? If so, that sets the ceiling for pure retrieval approaches, which is useful to know going in. Appreciate you all putting this one on. Natural products is the right fight.
+
+Best, Tyree
+
+Yeah exactly, you got it right! Some of the test molecules are completely novel and not in any public database (not even in PubChem). So pure library search will definitely hit a ceiling at some point, and we'll need some de novo / generative approach to catch the rest. Best of luck!
+Reply
+React
+Tyree Jones393
+Topic Author
+
+Posted 17 hours ago
+
+· 615th in this Competition
+
+Appreciate the straight answer — that's exactly what I needed going in. Confirms the build: retrieval where the library reaches, chemistry-first ranking where it doesn't. Good luck to you too.
+Reply
+React

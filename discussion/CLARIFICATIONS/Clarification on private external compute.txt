@@ -1,0 +1,26 @@
+Alaa Mostafa · Posted 11 hours ago
+Clarification on private external compute
+
+Hello,
+
+Could the organisers please clarify whether an individual participant may process the competition data in a secure private third-party cloud-computing environment solely for model training or inference?
+
+The environment would be accessible only to the participant. The competition data would not be published or shared with anyone outside the participant’s official Kaggle team.
+
+Would this comply with the competition’s Data Access and Data Security rules?
+
+Thank you. Alaa
+
+David Healey
+Competition Host
+
+Posted 5 hours ago
+
+You are referring to the competition training data? Yes, my understanding is that can be processed and trained on on a cloud environment.
+Reply
+React
+Jessie Grubaugh
+
+Posted 7 hours ago
+
+3n+1=1+3*n *N=10 P√np=npp=0 A+b=c=a=-(-c+b
