@@ -96,8 +96,11 @@ def test_paired_repeat_gate_uses_standard_error_not_single_repeat_spread():
     # Regression test for the exact DaT-Parkinson rung-4 bug: the CI width
     # must shrink as more (consistent) repeats are added, because it's
     # built from sd/sqrt(n), not from a fixed single-repeat sd.
+    # Fixture: same spread (std dev), only n varies. This isolates the
+    # effect of sqrt(n) in the denominator; a buggy sd-only formula (no sqrt(n))
+    # would show no narrowing and would silently pass a naive test.
     few_repeats = np.array([0.04, 0.06])
-    many_repeats = np.array([0.04, 0.06, 0.05, 0.05, 0.05, 0.05, 0.05, 0.05])
+    many_repeats = np.array([0.04, 0.06, 0.04, 0.06, 0.04, 0.06, 0.04, 0.06])
 
     few_result = evaluate.paired_repeat_gate(few_repeats)
     many_result = evaluate.paired_repeat_gate(many_repeats)
