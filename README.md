@@ -49,7 +49,7 @@ test molecule from its LC-MS/MS spectra, scored by MRR@25. See
 
 ## Next steps
 
-- [ ] Complete Section 2b research tracks (business context, CASMI 2012-2026 history,
+- [ ] Complete Section 2b research tracks (business context, CASMI 2012-2022 history,
   2023-2026 state of the art) before starting Channel 1.
 - [ ] Write the Channel 1 (library match) implementation plan.
 - [ ] Write the tier-simulation harness implementation plan (spec Section 4.2), gated on
