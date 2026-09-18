@@ -5,6 +5,10 @@ channels:
 dependencies:
   - python=3.11
   - pip
+  # The scientific stack below is installed via pip rather than conda-forge because this
+  # machine's conda 24.11.3 cannot resolve the `__win` virtual package: `conda install`
+  # fails on any conda-forge win-64 package that requires `__win >=10` (this includes
+  # rdkit and several of its dependencies). Pip wheels bypass conda's solver entirely.
   - pip:
     - numpy==2.4.6
     - pandas==3.0.5
@@ -16,5 +20,6 @@ dependencies:
     - pytest==9.1.1
     - jupyter==1.1.1
     - rdkit==2026.03.3
+    - --extra-index-url https://download.pytorch.org/whl/cu126
     - torch==2.14.0+cu126
     - kaggle==2.2.4
