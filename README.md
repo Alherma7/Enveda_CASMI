@@ -93,14 +93,16 @@ the way; items 4-6 are the real next chunk; item 7 is the main build.
     tier2_sim **4.5%** / tier3_sim **85.3%** over all structures (10.5/4.0/85.5 on a
     3,000-structure sample). The tier1_sim figure exactly reproduces Finding 1's 10.2%
     cross-library number, which is the cross-check that says the harness plumbing is right.
-- [ ] **5. Act on the tier-sim finding: COCONUT alone is not a usable candidate pool.**
-  A 4.5% / 85.3% tier2/tier3 split is nowhere near the top-1 author's ~45-55% / ~30-40%
-  estimate, and the cause is identified, not mysterious: `enveda-180` is Enveda's own
-  in-house library and is essentially absent from a natural-products database. Decide
-  between (a) adding PubChem to the candidate pool — already confirmed prize-eligible in
-  `RESOURCES.md`'s rules clarifications — or (b) restricting the tier-sim cohort to the
-  public libraries. Do not run the Channel 1 gate per-tier until this is settled; the
-  per-tier numbers would be meaningless.
+- [x] **5. Candidate-pool decision (2026-09-19): COCONUT pool, natural-product-library
+  cohort.** The 4.5% / 85.3% tier2/tier3 split over all of train is an artifact of
+  `enveda-180` (drug-like, 0.03% COCONUT overlap), not evidence COCONUT is too small for
+  the test set: COCONUT covers 99.6% of `enveda-np-examples` (249/250, re-verified) and
+  63-99% of the natural-product libraries. The plan now evaluates only on `riken`, `gnps`,
+  `massbank`, `mona`, `msdial` structures, keeps PubChem deferred, and reports MRR per
+  tier reweighted under several assumed class mixes (the forum's ~16/45/39% is
+  leaderboard-probed, not host data). Also confirmed from a forum thread: all 250
+  `enveda-np-examples` structures exist in other libraries, so never validate by
+  `ingest_lib`.
 - [ ] **6. Update `RESOURCES.md`'s `## Pretrained models & external data` entry for
   COCONUT.** It still reads "license to be confirmed before use" although the file is
   downloaded and in use. Fill in the full skill-mandated format (license + link,
@@ -108,15 +110,11 @@ the way; items 4-6 are the real next chunk; item 7 is the main build.
 
 **The main build**
 
-- [ ] **7. Revise, then execute, `docs/superpowers/plans/2026-09-18-casmi-channel1-tiersim.md`**
-  (9 tasks, 0 done). The plan is sound and executable as written, with two edits needed
-  from item 5's finding: its Global Constraints still describe the candidate pool as a
-  "stand-in" (`train`'s own `inchikey14` set), which makes tier3_sim reachable only via
-  the `forced_tier3_fraction` knob; and Task 9 Step 1 hard-codes
-  `forced_tier3_fraction=0.15`, a guess that the real measurement now replaces. Swap in
-  whichever pool item 5 selects — `tiersim.label_tiers`'s signature already takes
-  `candidate_pool_inchikeys`, so only the call sites change. Tasks 1-4 (peak cleaning,
-  entropy similarity, cosine baseline) touch none of this and can start immediately.
+- [ ] **7. Execute `docs/superpowers/plans/2026-09-18-casmi-channel1-tiersim.md`**
+  (9 tasks, 0 done). Revised on 2026-09-19 for item 5's decision: COCONUT candidate pool,
+  natural-product-library cohort, `forced_tier3_fraction=0.0`, and a reweighting cell in
+  Task 9 that reports MRR under assumed class mixes. Tasks 1-4 (peak cleaning, entropy
+  similarity, cosine baseline) can start immediately.
 - [ ] **8. Record the row-wise noise floor in this README** once Task 9 Step 4 produces it
   (spec Section 4.6) — re-measure whenever the fold structure, candidate pool, or model
   class changes.

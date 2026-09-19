@@ -46,17 +46,39 @@ nothing until then.
 - Every baseline-vs-candidate comparison is **paired** — same held-out molecule set for
   both arms — never independent unpaired arms (spec Section 4.4).
 - MRR@25 is reported **per simulated tier, not only pooled** (spec Section 4.2).
-- The tier-simulation heuristic's own validity must be spot-checked (tier balance vs. the
-  top-1 author's ~10-15/45-55/30-40% estimate, and against this project's own EDA
-  findings) before being trusted to drive per-tier decisions (spec Section 4.2).
+- The tier-simulation heuristic's own validity must be spot-checked before being trusted
+  to drive per-tier decisions (spec Section 4.2). The check is that tier1_sim's share
+  equals the cross-library-overlap share **within the evaluation cohort** (tier1_sim
+  eligibility *is* that condition), not that the tier split matches a forum estimate of
+  the test mix — see the next two bullets for why.
 - Competition data (`data/raw/`, `data/processed/`) is never committed (already
   gitignored).
-- **Documented scope simplification:** this project has not yet ingested COCONUT/PubChem
-  as external candidate-pool data. Until then, the tier-simulation harness's "candidate
-  pool" is a stand-in: the full set of `inchikey14` values present in `train.parquet`.
-  Tier 3-sim ("not in PubChem") is only reachable in this harness via the harness's own
-  deliberate exclusion knob, never "naturally", until a real external candidate-pool plan
-  replaces this stand-in. Every task below that touches this documents it inline.
+- **Candidate pool = COCONUT** (`data/raw/coconut/coconut_csv_lite-09-2026.csv`, CC0,
+  first 14 characters of `standard_inchi_key` = `inchikey14`). PubChem is deferred: it is
+  prize-eligible (host clarification) but not needed for this plan, because COCONUT
+  already covers 99.6% of `enveda-np-examples` (249/250, verified on the real data) and
+  63-99% of the natural-product libraries. Tier 3-sim is therefore "single-library and not
+  in COCONUT", reached naturally; `forced_tier3_fraction` stays available in
+  `label_tiers` but defaults to 0.0 here.
+- **Evaluation cohort = natural-product libraries only** (`riken`, `gnps`, `massbank`,
+  `mona`, `msdial`). Measured on the real train set, COCONUT covers just 9.5% of all train
+  structures because `enveda-180` (66% of unique structures, drug-like) overlaps only
+  0.03%; a tier simulation over all of train gives 10.2/4.5/85.3% (tier1/2/3), which
+  describes train's chemistry, not the test set's. Only structures present in at least one
+  of these libraries are eligible as held-out molecules.
+- **Never match the tier balance to a class-mix estimate.** The ~16/45/39% and
+  ~10-15/45-55/30-40% class mixes come from leaderboard probing, not from the host (the
+  forum poster's own arithmetic gives Class 2 ≈ 18%, not 45%). Report MRR@25 per tier,
+  then reweight the per-tier means under several assumed mixes as a sensitivity range.
+- **Never validate by `ingest_lib`.** All 250 `enveda-np-examples` structures also appear in
+  other libraries (riken 246, gnps 233, mona 231, msdial 227, pluskal_ms2 224, massbank
+  208), so holding that library out by name leaves exact library matches and inflates CV
+  to ~0.33-0.37 against a public LB of ~0.15.
+- **Channel 1 must be gated for its effect on the whole pipeline, not only its own
+  MRR.** A forum report says making library matching more aggressive lowered the LB
+  (0.152 to 0.145) by degrading Class 2 ranking. This plan only gates entropy vs cosine
+  inside Channel 1; how Channel 1 combines with the other channels needs its own gate in
+  the plan that builds the ranker.
 - **Notebook/src drift:** per the skill's own "Common mistakes" list, always restart the
   kernel and re-run from the top after a `src/` module changes underneath a notebook that
   imports it — a stale in-memory function is a silent correctness bug.
@@ -96,13 +118,25 @@ fixtures. Pick a sample that already contains the two cases the tier-simulation 
 
 Cell 3 (code):
 ```python
+coconut = pd.read_csv(
+    config.DATA_RAW_DIR / "coconut" / "coconut_csv_lite-09-2026.csv",
+    usecols=["standard_inchi_key"],
+)
+coconut_inchikey14 = set(coconut["standard_inchi_key"].dropna().str.split("-").str[0])
+
+NP_LIBS = ["riken", "gnps", "massbank", "mona", "msdial"]
+
 lib_counts = train.groupby("inchikey14")["ingest_lib"].nunique()
-multi_lib_example = lib_counts[lib_counts > 1].index[0]
-single_lib_example = lib_counts[lib_counts == 1].index[0]
+np_keys = set(train.loc[train["ingest_lib"].isin(NP_LIBS), "inchikey14"])
+multi_lib_example = next(k for k in lib_counts[lib_counts > 1].index if k in np_keys)
+# single-library, natural-product library, present in COCONUT -> tier2_sim material
+single_lib_example = next(
+    k for k in lib_counts[lib_counts == 1].index if k in np_keys and k in coconut_inchikey14
+)
 
 rng = np.random.default_rng(config.RANDOM_STATE)
 other_structures = rng.choice(
-    train.loc[~train["inchikey14"].isin([multi_lib_example, single_lib_example]), "inchikey14"].unique(),
+    sorted(np_keys - {multi_lib_example, single_lib_example}),
     size=48, replace=False,
 )
 sample_inchikeys = list(other_structures) + [multi_lib_example, single_lib_example]
@@ -765,11 +799,10 @@ def label_tiers(train_df, held_out_inchikeys, candidate_pool_inchikeys, forced_t
 
 Cell 17 (code):
 ```python
-sample_candidate_pool = set(sample_train["inchikey14"].unique())  # stand-in, see Global Constraints
-sample_tiers = label_tiers(sample_train, set(sample_inchikeys), sample_candidate_pool)
+sample_tiers = label_tiers(sample_train, set(sample_inchikeys), coconut_inchikey14)
 
 print(f"{multi_lib_example}: {sample_tiers[multi_lib_example]} (expected tier1_sim)")
-print(f"{single_lib_example}: {sample_tiers[single_lib_example]} (expected tier2_sim)")
+print(f"{single_lib_example}: {sample_tiers[single_lib_example]} (expected tier2_sim: single-library and in COCONUT)")
 print(pd.Series(sample_tiers).value_counts())
 ```
 
@@ -789,13 +822,10 @@ real competition's Class 1/2/3 split. Prototyped against real data in
 notebooks/02_channel1_library_match.ipynb before graduating here
 (structuring-ml-projects skill's graduation rule).
 
-Documented scope simplification: this project has not yet ingested
-COCONUT/PubChem as external candidate-pool data. Until that exists,
-callers pass `candidate_pool_inchikeys = set(train_df["inchikey14"])` as
-a stand-in "reachable by database retrieval" set — meaning Tier 3-sim
-("not in PubChem") is only reachable via `forced_tier3_fraction`'s
-deliberate exclusion, never "naturally", until a real external
-candidate-pool plan replaces this stand-in.
+Candidate pool: callers pass the COCONUT `inchikey14` set as
+`candidate_pool_inchikeys` (PubChem is deferred). Tier 3-sim is then
+"single-library and not in COCONUT", reached naturally;
+`forced_tier3_fraction` remains as an optional knob (default 0.0).
 """
 import numpy as np
 import pandas as pd
@@ -1772,28 +1802,40 @@ fold_train_idx, fold_val_idx = folds[0]
 fold_train_mask = pd.Series(False, index=train.index)
 fold_train_mask.iloc[fold_train_idx] = True
 
-candidate_pool_inchikeys = set(train["inchikey14"].unique())  # documented stand-in, see Global Constraints
+coconut = pd.read_csv(
+    config.DATA_RAW_DIR / "coconut" / "coconut_csv_lite-09-2026.csv",
+    usecols=["standard_inchi_key"],
+)
+candidate_pool_inchikeys = set(coconut["standard_inchi_key"].dropna().str.split("-").str[0])
+
+NP_LIBS = ["riken", "gnps", "massbank", "mona", "msdial"]  # see Global Constraints
+np_keys = set(train.loc[train["ingest_lib"].isin(NP_LIBS), "inchikey14"])
 
 rng = np.random.default_rng(config.RANDOM_STATE)
-val_inchikeys = train.iloc[fold_val_idx]["inchikey14"].unique()
+val_inchikeys = [k for k in train.iloc[fold_val_idx]["inchikey14"].unique() if k in np_keys]
 sample_size = min(3000, len(val_inchikeys))
 sampled_inchikeys = set(rng.choice(val_inchikeys, size=sample_size, replace=False))
 
 tiers = tiersim.label_tiers(
     train, sampled_inchikeys, candidate_pool_inchikeys,
-    forced_tier3_fraction=0.15, random_state=config.RANDOM_STATE,
+    forced_tier3_fraction=0.0, random_state=config.RANDOM_STATE,
 )
 
 tier_counts = pd.Series(tiers).value_counts(normalize=True) * 100
 print(tier_counts)
-print("\nTop-1 author's estimate: ~10-15% tier1 / ~45-55% tier2 / ~30-40% tier3")
+
+lib_counts = train.groupby("inchikey14")["ingest_lib"].nunique()
+cohort_multi_lib_pct = 100 * np.mean([lib_counts[k] > 1 for k in sampled_inchikeys])
+print(f"\ncross-library share within this cohort: {cohort_multi_lib_pct:.1f}% (must equal tier1_sim above)")
 ```
 
 Cell 35 (markdown): "**Finding + what this means:** [record the printed tier
-percentages once run, and cross-check tier1_sim's share against this project's own
-extended-EDA cross-library-overlap measurement (see the EDA notebook's chemical-space
-overlap section). A large mismatch is a bug in `label_tiers`, not a property of the data,
-and must be investigated before trusting any tier-level result below.]"
+percentages once run. The check is that tier1_sim's share equals the cohort's
+cross-library share printed above (they are the same condition, so a mismatch is a bug in
+`label_tiers`). Do NOT compare the split to the forum's class-mix estimates: those come
+from leaderboard probing and describe the test set, while this split describes the
+natural-product part of train. Note that this cohort's tier1_sim share will be much higher
+than the global 10.2%, because natural-product libraries overlap each other heavily.]"
 
 - [ ] **Step 2: Build the library pool and query set, run both arms**
 
@@ -1844,7 +1886,37 @@ print(per_molecule.groupby("tier")[["score_entropy", "score_cosine"]].mean())
 Cell 38 (markdown): "**Finding + what this means:** [record pooled and per-tier MRR@25
 for both arms once run. Tier1_sim MRR should be dramatically higher than tier2/tier3_sim
 for BOTH arms — Channel 1 can only find a structure that has a reference spectrum
-somewhere in the library, so a tier1_sim MRR close to tier2/tier3_sim indicates a bug.]"
+somewhere in the library, so a tier1_sim MRR close to tier2/tier3_sim indicates a bug.
+The pooled number here reflects this cohort's own tier mix, so it is not comparable to
+the leaderboard; use the reweighted table below for that.]"
+
+Cell 38b (code):
+```python
+# Class-mix estimates come from leaderboard probing, not from the host, so they are
+# used only as a sensitivity range (see Global Constraints).
+ASSUMED_MIXES = {
+    "forum_16/45/39": {"tier1_sim": 0.16, "tier2_sim": 0.45, "tier3_sim": 0.39},
+    "top1_12/50/38": {"tier1_sim": 0.12, "tier2_sim": 0.50, "tier3_sim": 0.38},
+    "class2_from_forum_arithmetic_16/18/66": {"tier1_sim": 0.16, "tier2_sim": 0.18, "tier3_sim": 0.66},
+}
+tier_means = per_molecule.groupby("tier")[["score_entropy", "score_cosine"]].mean()
+
+rows = []
+for name, mix in ASSUMED_MIXES.items():
+    rows.append({
+        "mix": name,
+        "entropy": sum(mix[t] * tier_means.loc[t, "score_entropy"] for t in mix if t in tier_means.index),
+        "cosine": sum(mix[t] * tier_means.loc[t, "score_cosine"] for t in mix if t in tier_means.index),
+    })
+print(pd.DataFrame(rows))
+```
+
+Cell 38c (markdown): "**Finding + what this means:** [record the reweighted MRR@25
+under each assumed mix. Channel 1 alone should land near the forum's library-only public
+LB of ~0.15 under the 16% Class 1 mix (tier1_sim mean x 0.16, since tier2/tier3 score ~0
+for a library match). If it lands far from that, suspect the cohort or the tier labeling
+before trusting any gate result. Any tier absent from `tier_means` is silently skipped by
+the sum above, so check all three tiers are present.]"
 
 Cell 39 (code):
 ```python
@@ -1898,8 +1970,9 @@ In `README.md`'s Progress log, add:
   `structuring-ml-projects` skill's notebook-first graduation rule. Ran the first paired
   gate (spec Section 4.4) comparing entropy weighting vs. plain cosine on [N] held-out
   molecules from fold 0: pooled MRR@25 entropy=[X], cosine=[Y]; per-tier breakdown
-  tier1_sim=[..], tier2_sim=[..], tier3_sim=[..]; tier balance [N1]%/[N2]%/[N3]% vs. the
-  top-1 author's ~10-15/45-55/30-40% estimate. Gate result: [passed/did not pass], 95% CI
+  tier1_sim=[..], tier2_sim=[..], tier3_sim=[..]; cohort tier balance [N1]%/[N2]%/[N3]%
+  (natural-product libraries, COCONUT pool); reweighted MRR@25 under the assumed class
+  mixes [range]. Gate result: [passed/did not pass], 95% CI
   [[low, high]]. Measured row-wise noise floor (spec Section 4.6, n=[N]): sd=[value] —
   re-measure whenever the fold structure, candidate pool, or model class changes.
 ```
@@ -1930,10 +2003,12 @@ git commit -m "Gate Channel 1: entropy vs cosine, tier-stratified paired compari
 
 ## What this plan deliberately does not cover
 
-- **Real COCONUT/PubChem candidate-pool ingestion** — the tier-simulation harness uses
-  `train_df`'s own `inchikey14` set as a documented stand-in (see Global Constraints).
-  Swapping in a real external candidate pool is a separate future plan; when it lands,
-  `candidate_pool_inchikeys` in Task 9 is the only call site that needs to change.
+- **PubChem as a second candidate pool** — this plan uses COCONUT only (see Global
+  Constraints). Adding a formula-filtered PubChem subset is deferred to the plan that
+  builds the Class 2 retrieval channel; when it lands, `candidate_pool_inchikeys` in
+  Task 9 is the only call site that needs to change.
+- **Combining Channel 1 with the other channels** — the forum report that more aggressive
+  library matching lowered the LB means the combined ranker needs its own gate.
 - **Channel 1 becoming the submission's `submission/main.py` entrypoint** — per spec
   Section 6, only channels that clear the Section 4 gate on the full validation cohort
   (not this plan's bounded 3000-molecule first pass) get wired into `submission/`. That
