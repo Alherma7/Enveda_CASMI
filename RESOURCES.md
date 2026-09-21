@@ -466,3 +466,56 @@ edition's data ends up used as external validation.
   including PubChem (`discussion/DATASET/Question on test set known vs novel molecules.txt`)
   — corroborates Class 3's existence and that pure retrieval has a real ceiling, independent
   of the top-1 author's own tier estimate.
+
+## Validation-design evidence for the cohort/split decision (added 2026-09-21)
+
+Question asked: is there published guidance for choosing the validation cohort and split? **No paper found
+defines the right libraries for this competition**; the literature constrains *how* to validate. Each source is
+labelled with how much of it was read: **[full]** = full text/PDF read directly, **[abstract]** = abstract only.
+
+- **Structure-disjoint (InChIKey) splits are not enough — Bushuiev et al. 2024, *MassSpecGym*, NeurIPS D&B,
+  DOI 10.52202/079017-3491 [full, arXiv 2410.23326].** Splitting by 2D InChIKey "can be compromised by minor
+  structural modifications": near-duplicate test molecules (Tanimoto > 0.85) leak. Their split clusters molecules by
+  MCES distance (single-linkage, threshold 10; 65% of molecules fall in one cluster) and stratifies by instrument
+  type, collision energy, adduct and molecule frequency. Built from MoNA, MassBank and GNPS after curation: of
+  414,049 spectra with proper metadata, 231,104 remain (44% removed) — 135,190 spectra explain < 50% of intensity by
+  formula sub-decomposition (only 926 structures), 14,699 share no peak with NIST20 spectra of the same structure,
+  9,290 have cosine < 0.2 vs NIST, 11,740 have max cosine < 0.2 to other spectra of the same structure (structures
+  with >= 4 spectra). Not natural-product-specific.
+- **Evaluate at varying structural similarity — Strobel et al. 2025, *BMC Bioinformatics*, DOI
+  10.1186/s12859-025-06194-1 [abstract].** New train/test split "at varying degrees of structural similarity"; stresses
+  the role of collision energy in prediction errors; releases the cleaning/splitting pipelines.
+- **Library cleaning and its limits — matchms library cleaning pipeline, *J Cheminf* 2024, DOI
+  10.1186/s13321-024-00878-1 [full].** On the raw GNPS library (500,569 spectra): without repair functions 83,843
+  (16.7%) would be removed (invalid annotation or parent-mass/annotation mismatch); with repair only 31,758 removed
+  and 52,084 repaired; 448,485 kept. Derived-SMILES disagreement 1.62%. Explicit limit: wrong annotations that are
+  consistent with the measured mass go unnoticed (same limit as our EDA section 7.1).
+- **Design to protect against a bad split — Hoffmann et al. 2021, *Nat Biotechnol* 39, DOI
+  10.1038/s41587-021-01045-9 [full].** Structure-disjoint evaluation, ten-fold CV on NIST (Orbitrap) **plus independent
+  datasets from other labs/instruments** (Agilent QTOF 3,291 compounds; Sciex QTOF 314 standards; CASMI 2016).
+  Non-structure-disjoint evaluation gave much better separation ("we attribute this to overlap in structures").
+  Queries whose true structure is missing from the database were **kept** (22.70% in CV, 17.29% independent).
+  Noise and single-collision-energy libraries were added to mimic real spectra; resulting rates were "substantially
+  smaller than previously reported".
+- **GNPS library quality — Wang et al. 2016, *Nat Biotechnol* 34:828, DOI 10.1038/nbt.3597 [full].** Community
+  library tiers: gold (structurally characterized synthetic/purified compounds, approved users only), silver
+  (supported by a publication), bronze (remaining putative annotations). Of 1,746 rated GNPS-Collection/Community
+  spectra, 1.7% had average rating < 2.5 stars vs 10.5% (NIST) and 20.1% (MassBank) (2016, small samples, user
+  ratings of matches). GNPS also bundles third-party libraries (MassBank, ReSpect, NIST) — overlaps between our
+  `gnps`, `massbank` and `riken` may not be independent measurements. Our train has no gnps quality-tier column.
+- **Cross-instrument transfer — Oberacher et al. 2009, *J Mass Spectrom*, DOI 10.1002/jms.1545 [abstract]:**
+  library built on QqTOF, spectra from 4 instruments/2 manufacturers/3 labs without standardization, correct top hit in
+  98.1% (22 test compounds vs 402 library compounds, several collision energies each). **Oberacher et al. 2020,
+  *Environ Sci Eur*, DOI 10.1186/s12302-020-00314-9 [abstract]:** experimental data comparable across labs and across
+  QqTOF vs ion-trap/Orbitrap; linear ion traps clearly less comparable. **No study found on timsTOF transfer.**
+  Also seen, not read: Oberacher et al. 2011, *Anal Bioanal Chem*, DOI 10.1007/s00216-010-4598-3 (quality evaluation of
+  tandem MS libraries).
+- **RIKEN ReSpect — Sawada et al. 2012, *Phytochemistry*, DOI 10.1016/j.phytochem.2012.07.007 [abstract]:** 3,595
+  plant metabolites; 76% derived from 163 literature reports, the rest authentic standards (2012 database; our `riken`
+  is larger — 15,892 structures — so the 76% may not apply).
+- **Not found / not verified:** EnvedaDark (MS2Mol's natural-product benchmark) is not on Zenodo — availability
+  unknown. CASMI 2022 needs `.msp` peak lists requested from the organizers (raw LC-MS/MS only).
+
+**Local external dataset:** CASMI 2017 (natural products, Waters SYNAPT QTOF) is in `data/external/casmi2017/`
+(gitignored). 220 of its 243 challenges (90.5%; 170 unique molecules) are already in `train.parquet` by inchikey14, so it
+is independent in measurement but not in chemistry — see `[[reference-casmi2017-external-data]]` in project memory.

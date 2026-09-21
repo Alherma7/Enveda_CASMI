@@ -23,3 +23,6 @@ __pycache__/
 # .agents/skills/ (the real files) — committing both would duplicate
 # every skill file.
 .claude/skills/
+
+# External evaluation datasets (CASMI etc.) — kept local, not redistributed
+data/external/
