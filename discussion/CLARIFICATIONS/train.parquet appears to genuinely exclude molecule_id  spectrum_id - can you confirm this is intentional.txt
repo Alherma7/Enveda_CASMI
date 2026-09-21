@@ -1,0 +1,46 @@
+Abhishek Jain · 849th in this Competition · Posted 2 days ago
+train.parquet appears to genuinely exclude molecule_id / spectrum_id - can you confirm this is intentional?
+
+Hi David / team,
+
+Quick schema clarification on train.parquet vs. the Data page description.
+
+The Data page states:
+
+    test.parquet has 12 columns (explicitly listing molecule_id and spectrum_id among them)
+    train.parquet has 18 columns, described as "the test columns above, plus" normalized_smiles, inchikey / inchikey14, molecular_formula, ingest_lib, adduct_orig, precursor_error_ppm, num_peaks
+
+That "plus" list is 8 distinct columns once inchikey and inchikey14 are counted separately (they are separate columns in the actual file). So:
+
+    12 (test) + 8 (train-only) = 20, which doesn't match the stated 18
+    12 − 2 (molecule_id, spectrum_id) + 8 = 18, which matches exactly
+
+And this second calculation is exactly what I see in the real downloaded train.parquet: df.dtypes shows 18 columns, and neither molecule_id nor spectrum_id is among them (both are present in test.parquet as expected).
+
+Could you confirm that molecule_id/spectrum_id are intentionally excluded from train.parquet, and the "plus" wording in the Data page just wasn't updated to say so explicitly? Just want to make sure this isn't a corrupted download on my end before building further pipeline logic around it.
+
+Thanks!
+React
+2 Comments
+ 
+
+This comment will be made public once posted.
+Post Comment
+kenneth uchegbu
+
+Posted 13 hours ago
+
+please how do i about creating a team?
+Reply
+React
+Frenio Redeker
+
+Posted a day ago
+
+· 874th in this Competition
+
+The way I understand it molecule_id is given so you can pool your SMILES predictions for different spectra belonging to the same molecular structure, because sumission.csvs will be rejected if they contain more than one row for each unique molecule (see quote below). Both molecule_id and spectrum_id are just identifiers for the test spectra and there is no need for them in the train set. According to the dataset description each test spectrum should have a unique spectrum_id and multiple spectra can have the same molecule_id. The number of unique molecule_ids should be 400.
+
+Quote from competition overview: "Fewer than 25 guesses is allowed but there is no penalty for a wrong guess beyond the rank it occupies. A submission is rejected if it is missing the molecule_id or smiles column, is empty, contains nulls in either column, repeats a molecule_id, or gives more than 25 semicolon-separated guesses for any molecule."
+Reply
+React

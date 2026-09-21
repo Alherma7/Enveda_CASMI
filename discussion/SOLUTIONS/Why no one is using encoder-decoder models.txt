@@ -1,0 +1,65 @@
+RISHAV KUMAR · Posted 2 days ago
+Why no one is using encoder-decoder models ?
+
+Hi was going through the code and all the shared code is around some ranker model. Why no one is training a encoder decoder based model?
+React
+6 Comments
+ 
+
+This comment will be made public once posted.
+Post Comment
+Whisper Last
+
+Posted a day ago
+
+· 489th in this Competition
+
+Do you you mean a spectrum2SMILES model? Generated SMILES might not be valid, while ranker models always choose valid ones.
+Reply
+React
+kiro
+
+Posted 21 hours ago
+
+how can ranker models rank novel structures tho? if the inchikey14 is not present in available datasets?
+Reply
+React
+RISHAV KUMAR
+Topic Author
+
+Posted 13 hours ago
+
+yes same doubt @whisperlast
+Reply
+React
+RISHAV KUMAR
+Topic Author
+
+Posted 13 hours ago
+
+yes, spectrum 2 smiles. the shared code by the organizers have an encoder decoder architecture
+Reply
+React
+RISHAV KUMAR
+Topic Author
+
+Posted 13 hours ago
+
+also can we generate the output through the model and then validate that compound is valid and then only give our top candidates something like this.
+Reply
+React
+Kamran Heydarov
+
+Posted 2 days ago
+
+· 390th in this Competition
+
+it takes long time
+Reply
+React
+RISHAV KUMAR
+Topic Author
+
+Posted 13 hours ago
+
+long time to compte or like long time to build it ? 

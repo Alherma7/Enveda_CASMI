@@ -1,0 +1,102 @@
+starkhushi · 97th in this Competition · Posted 2 days ago
+Six variants, one plateau at 0.33–0.34: what am I missing?
+
+Hi everyone. I've been working my way up the retrieval ladder and have now hit a wall I can't reason my way past. I'm hoping the more experienced people here (Grandmasters, Masters, and anyone with a real mass-spec background) can tell me which of my assumptions is wrong. My modeling notebook, which covers the retrieval pipeline up to the gated library term, is here: CASMI 2026 Modeling Retrieval.
+How I got here
+
+With my own pipeline (candidate pool = train ∪ COCONUT, entropy library search, analog propagation, in-silico fragmentation):
+Step 	Public LB
+Spectral library search 	0.158
++ COCONUT candidates ranked by analog propagation 	0.223
++ newer COCONUT release 	0.243
++ gated library term 	0.250
++ in-silico fragmentation channel 	0.283
+I then moved to the stronger public pipeline by @prvsiyan (four channels + fingerprint model + calibrated ranker). Huge credit to him: it's the best-documented work in this competition. 	
+Where I'm stuck
+
+Every change I've tried since then lands inside a band the size of the noise:
+Variant 	Public LB
+A. Public pipeline as published 	0.335
+B. + the popular fork's settings (8.5 ppm, sim⁴, 100 analogs, W1 0.45, ChEBI/LIPID MAPS) 	0.335
+C. + two extra fingerprint models I trained (new seeds), 4-model ensemble 	0.337
+D. My two models instead of the originals 	0.330
+E. C + derivative candidates (±O, ±CH₂, ±hexose, +acetyl, ±2H applied to strong analogs) 	0.335
+F. Two-ranker engine (prvsiyan ranker 0.65 + @megayak's 7-library ranker 0.35), as published by @haideptry 	0.323
+For scale: prvsiyan measured that resubmitting the same notebook moves the score by ~0.006 because of the ranker's random seed. So everything from 0.330 to 0.337 is effectively one number, while the top of the LB is at 0.36. 	
+The three things I don't understand
+
+1. My fingerprint models looked much better offline, then did nothing on the LB. I rebuilt the training data and trained two more spectrum→fingerprint models. On my held-out split (a random 2% of structures) they reached hard-negative top-1 of 0.694 and 0.640. Swapping them in alone scored lower (0.330) than the originals. My guess is that a random structure split is far too easy: near-identical molecules leak across it. How are you splitting validation for the fingerprint model — by scaffold, by source library, or by something else? 2. The domain gap. The test set is 100% timsTOF, and the public fingerprint models reportedly score ~0.80 on the public libraries they were trained on but ~0.49 on held-out timsTOF natural products. I'm now fine-tuning the existing models with half of every batch drawn from timsTOF spectra, validating on enveda-np-examples. But the only large timsTOF source is enveda-180, which is drug-like chemistry. Is instrument matching worth more than chemistry matching here? Has anyone seen fine-tuning on enveda-180 help or hurt? 3. Is ~0.34 a ceiling for retrieval? Derivative candidates fired on the hidden test and still didn't help (0.337 → 0.335). A bigger pool keeps hurting (PubChem is catastrophic, as prvsiyan measured). That makes me suspect a large share of the hidden test is Class 3, which retrieval can never reach. For those above 0.35: is the gain coming from better ranking of the same pool, from a different pool, or from generating structures?
+What I'd most like to hear
+
+    A validation setup that actually orders configurations the way the LB does. The enveda-np-examples split doesn't, for me.
+    Whether anyone has made a de novo / generative component add anything, given the "generation can hurt before it helps" argument in another thread.
+    From anyone with MS/MS experience: is there a physics-based signal (isotope patterns, charge-carrier rules, collision-energy behaviour) that the four current channels ignore? Thanks in advance.
+
+React
+3 Comments
+ 
+
+This comment will be made public once posted.
+Post Comment
+DancingLumberjack
+
+Posted 2 days ago
+
+· 295th in this Competition
+
+Your third question — "is ~0.34 a retrieval ceiling, and are the top teams gaining from better ranking, a different pool, or generation?" — is answerable from CV, and our answer is ranking, not the pool. Numbers, then the method, because the method is the part that took us longest to get right.
+
+We ran a per-query failure taxonomy on 250 held-out natural-product structures under the class-2 condition (every spectrum of the held-out structure removed from every library — see below). Of the queries not ranked first:
+bucket 	queries 	MRR headroom
+truth absent from the candidate set (recall) 	4 (1.6 %) 	+0.016
+truth present, ranked 2–25 	100 (40 %) 	+0.274
+truth present, ranked > 25 	6 (2.4 %) 	+0.024
+
+Ranking beats recall about 17:1 in available MRR. Expanding the pool cannot buy what is not missing: of the 4 recall failures, 2 were formula mismatches, 1 fell outside a ±10 ppm window, 1 is absent from COCONUT.
+
+Two details inside the ranking bucket that surprised us:
+
+    The truth is usually not short of analog evidence — its mass-shifted analog score is already ~90 % of the best candidate's (median), and only 2 % of ranking failures are analog-poor. Stronger analog propagation is not what separates the truth from the isomer that beat it.
+    The winner is usually not a close analogue of the truth — median Tanimoto between them is 0.48, only 20 % above 0.7. These are structurally different molecules of the same formula.
+
+So the plateau looks like isomer discrimination after analogs have spoken, and the failures are concentrated: 36 of our 250 sit at rank 2 and 23 at rank 3.
+
+On fingerprint models that look better offline and do nothing on the leaderboard. Two measurement traps cost us real submissions:
+
+    A random 2 % split of structures is contaminated. The 250 enveda-np-examples structures also have 55,599 spectra in riken / gnps / mona / massbank / pluskal_ms2 / msdial / drug_plus / masaryk. Holding out by ingest_lib, or by a random split that only removes some rows, leaves the structure in the library and a plain spectral search finds it. Hold out by InChIKey14 across every library, and check it: run your library search on the holdout and require zero exact InChIKey14 self-matches (we get best cosine 0.000). If it returns any, every number downstream is inflated.
+
+    Your CV probably has more spectra per molecule than the test — and the fix has a trap in it. The public test copy averages 3.03 spectra per molecule; our held-out sets average 4.34 and 4.99. Resampling CV molecules to the test's count distribution — rebuilding the fingerprint scores and any cross-spectrum aggregates from the same sample — gives the honest effect size at test-like counts, and that is the right instrument for ranking candidate features against each other. For one aggregation feature we measured +0.019 at our own counts and +0.0065 ± 0.0033 count-matched (5 draws). The trap: those two numbers are on different scales, so whatever you use to translate a CV delta into an expected leaderboard delta must be built from CV numbers measured the same way. We mixed them once — applied a translation fitted on full-count CV to a count-matched CV number — and under-predicted a submission by 4×. Measured consistently it was fine: full-count CV predicted +0.006 for that feature and the leaderboard moved +0.008, inside the resubmission noise you and prvsiyan measured. Two practical notes: a single resampled draw is worth ±0.011 on this metric, so one draw is not evidence — average five or more; and capping k at the spectra a molecule actually has drags the realised mean below your target (we landed at 2.5 aiming for 3.03 before compensating), so report the sampler's realised mean next to the test's.
+
+On the domain gap. Worth checking what the instrument label selects in your pool before fine-tuning on it. In train.parquet there are 1,154,969 timsTOF rows and 1,153,785 of them are enveda-180; only 1,184 lie outside it, and those belong to the 250 np-examples structures. So "fine-tune on timsTOF" is in practice "fine-tune on enveda-180 chemistry" — it can teach the instrument's fragmentation style but not natural-product chemistry, and the 0.80-vs-0.49 gap you are seeing is at least partly a chemistry gap wearing an instrument label.
+
+On the noise floor: your reading matches ours. Our last several submissions span 0.318–0.327 and only the ends of that range are distinguishable; we treat anything under ~0.006 as unmeasurable from one submission.
+Reply
+React
+starkhushi
+Topic Author
+
+Posted 16 hours ago
+
+· 97th in this Competition
+
+This is extremely helpful, especially the 17:1 ranking-vs-recall result. That changes how I’m thinking about the plateau — I was leaning toward missing candidates/Class 3, but your failure taxonomy suggests there’s much more to gain from isomer discrimination and ranking.
+
+The InChIKey14 holdout point is also exactly the validation issue I suspected. I’ll rebuild my fingerprint validation around that and match the spectra-per-molecule distribution to the test before judging new features.
+
+Really appreciate you sharing the actual numbers and methodology — this gives me a much more concrete direction to test.
+Reply
+1
+Evsprakash
+
+Posted 2 days ago
+Area 	Criticality 	Why
+MS/MS interpretation 	🔴 Very high 	You must infer molecular structure from fragment ions rather than simply identify a known compound.
+Machine learning 	🔴 Very high 	The problem naturally supports supervised, unsupervised/self-supervised, and potentially reinforcement-learning approaches.
+Chemical knowledge 	🔴 Very high 	Fragmentation rules, neutral losses, adducts, formula constraints and substructures strongly affect predictions.
+Large-scale data processing 	🔴 Very high 	~2.5 million spectra and ~275k structures require efficient preprocessing and indexing.
+Spectral similarity/search 	🔴 Very high 	Class-1 compounds can potentially be recovered through reference-spectrum matching.
+Structure retrieval 	🔴 Very high 	Class-2 molecules require connecting spectra to external chemical databases.
+De novo prediction 	🔴🔴 Extreme 	Class-3 compounds aren't in PubChem, so database lookup alone cannot solve them.
+Multi-spectrum aggregation 	🔴 Very high 	One molecule can have 1–16 spectra; you need one final ranked list per molecule.
+Model validation 	🔴 Very high 	Random spectrum-level splitting can produce misleadingly good results because the same molecule may occur in multiple spectra/libraries.
+Computational resources 	🟠 High 	3 GB input is manageable, but training large neural models from scratch can become computationally expensive.

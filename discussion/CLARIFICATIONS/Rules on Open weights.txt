@@ -1,0 +1,20 @@
+Barno Barno · 252nd in this Competition · Posted 14 hours ago
+Rules on Open weights?
+
+Are all open weights models fair game or does one have to check & make sure if their training corpus/training data source is openly available ?
+React
+1 Comment
+ 
+
+This comment will be made public once posted.
+Post Comment
+David Healey
+Competition Host
+
+Posted 8 hours ago
+
+Good question. We can’t blanket approve all open weights models. It should be fine as long as the open weight model is distributed in compliance with the license for the data it was trained on.
+
+For example there are proprietary commercial mass spec data sets that restrict redistribution of themselves or derivatives like model weights. Publishing such model weights under an open source license would still be in violation.
+Reply
+1

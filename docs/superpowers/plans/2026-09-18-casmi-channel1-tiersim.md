@@ -74,6 +74,20 @@ nothing until then.
   other libraries (riken 246, gnps 233, mona 231, msdial 227, pluskal_ms2 224, massbank
   208), so holding that library out by name leaves exact library matches and inflates CV
   to ~0.33-0.37 against a public LB of ~0.15.
+- **Holdout self-check (forum thread "Six variants, one plateau…", self-reported).** For any
+  held-out set meant to mimic Class 2/3, hold out by `inchikey14` **across every library**
+  (all of that structure's spectra removed from the reference library), then verify: run
+  library search on the holdout and require **zero exact `inchikey14` self-matches**. Any
+  self-match means every downstream number is inflated. tier2_sim/tier3_sim must pass this;
+  tier1_sim is the deliberate exception (its other-library spectra stay).
+- **Match the test's spectra-per-molecule when judging aggregation features.** Public test
+  averages ~3.03 spectra/molecule; typical CV holdouts average 4.3-5.0, which inflates any
+  cross-spectrum aggregation gain (one feature: +0.019 at CV counts vs +0.0065 count-matched).
+  Resample holdout molecules to the test's count distribution, average >=5 draws (one draw is
+  ~±0.011 MRR), report the sampler's realised mean next to 3.03, and never mix a full-count
+  CV delta with a count-matched one when translating to an expected LB delta.
+- **Noise floor: ~0.006 MRR@25.** Resubmitting the same notebook moves the LB ~0.006 (ranker
+  seed); treat smaller differences — in CV or LB — as unmeasurable from one run.
 - **Channel 1 must be gated for its effect on the whole pipeline, not only its own
   MRR.** A forum report says making library matching more aggressive lowered the LB
   (0.152 to 0.145) by degrading Class 2 ranking. This plan only gates entropy vs cosine
