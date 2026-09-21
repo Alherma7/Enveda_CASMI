@@ -103,6 +103,7 @@ the way; items 4-6 are the real next chunk; item 7 is the main build.
   leaderboard-probed, not host data). Also confirmed from a forum thread: all 250
   `enveda-np-examples` structures exist in other libraries, so never validate by
   `ingest_lib`.
+  **SUPERSEDED (2026-09-21):** the COCONUT-only pool and the 5-library cohort were replaced. With the competition's pool (PubChem or COCONUT) 93.9% of the train is in PubChem and tier 3 is only 5.9% (0.17% in a 4-library cohort); a library match cannot score tier 2/3 anyway. See the amendment at the top of the Channel 1 plan and `notebooks/01_eda.ipynb` sections 10-11.
 - [ ] **6. Update `RESOURCES.md`'s `## Pretrained models & external data` entry for
   COCONUT.** It still reads "license to be confirmed before use" although the file is
   downloaded and in use. Fill in the full skill-mandated format (license + link,
@@ -111,9 +112,7 @@ the way; items 4-6 are the real next chunk; item 7 is the main build.
 **The main build**
 
 - [ ] **7. Execute `docs/superpowers/plans/2026-09-18-casmi-channel1-tiersim.md`**
-  (9 tasks, 0 done). Revised on 2026-09-19 for item 5's decision: COCONUT candidate pool,
-  natural-product-library cohort, `forced_tier3_fraction=0.0`, and a reweighting cell in
-  Task 9 that reports MRR under assumed class mixes. Tasks 1-4 (peak cleaning, entropy
+  (9 tasks, 0 done). Amended on 2026-09-21 (see the amendment at the top of the plan): two levels (tier 1 vs none), independent-measurement queries (`enveda-np-examples`, CASMI 2017 use B), a metric-free near-duplicate rule, similarity-cluster splits beyond Channel 1, and no forced-tier-3 sweep. Tasks 1-4 (peak cleaning, entropy
   similarity, cosine baseline) can start immediately.
 - [ ] **8. Record the row-wise noise floor in this README** once Task 9 Step 4 produces it
   (spec Section 4.6) — re-measure whenever the fold structure, candidate pool, or model

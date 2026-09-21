@@ -2,6 +2,55 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
+## AMENDMENT 2026-09-21 — supersedes any conflicting text below (read this first)
+
+Source: EDA notebook `notebooks/01_eda.ipynb` sections 7-11 and an independent audit whose key claims were
+re-verified against the data. Where this amendment conflicts with a Global Constraint or a Task below,
+**this amendment wins**; tasks not mentioned here are unchanged.
+
+1. **Scope: two levels, not three.** Channel 1 is a library match, so a held-out molecule whose spectra are all
+   removed cannot be retrieved: tier2_sim and tier3_sim score ~0 by construction (Task 9 already says so).
+   Report **tier1_sim** (a reference spectrum from an independent source remains) versus **no reference**.
+   Do NOT run a `forced_tier3_fraction` sweep; keep `label_tiers` and `forced_tier3_fraction` (default 0.0) in
+   code, unused. Tier 2/3, the candidate pool (PubChem or COCONUT; +-10 ppm windows have a median of 5,839
+   unique 2D candidates, `data/processed/pubchem_window_sizes.parquet`) and the class-mix reweighting belong to
+   the database-retrieval channel plan. **Never cite a pooled MRR of a tier-1-only cohort as a leaderboard
+   estimate**; keep the regression constraint below (0.152 -> 0.145).
+2. **Evaluation sets (report-only unless stated).**
+   (a) *Primary:* `enveda-np-examples` spectra (250 molecules, timsTOF) as queries. Remove from the reference
+   ONLY np-examples' own spectra and keep the other libraries' spectra of the same molecules (no other library
+   holds copies of them: 0 of 483 pairs with cosine >= 0.99). Report with and without its 35/80 eV single-energy
+   rows (20.8%, no equivalent elsewhere). It measures Class 1 only, optimistically ("deliberately common"
+   compounds). Standard error at n=250 is about +-0.025: never tune parameters on it.
+   (b) *CASMI 2017, use B:* the 149 molecules already in the train (structures stay in the reference; precursor
+   from PEPMASS or the MS1 base peak; adduct inferred). n=149, about +-0.033, report-only. Use A is dropped
+   (only 21 new molecules).
+   (c) *Support set:* the large cohort {riken, massbank, mona, msdial} with near-duplicates collapsed (rule 3);
+   `gnps` only as a sensitivity analysis (repeat with and without it).
+3. **Near-duplicate rule (metric-free, so the entropy-vs-cosine comparison is not biased).** Two spectra of the
+   same molecule and adduct from different libraries are near-duplicates if the collision-energy difference is
+   <= 10 eV (or unknown in both), both have >= 7 peaks, and either (a) same number of peaks, m/z within 0.0006 Da
+   and intensities within 0.002, or (b) all peaks of the shorter are in the longer (2 mDa), their intensities agree
+   within 0.02, and the longer has <= 10% extra intensity outside them. Keep the member with more peaks. For every
+   query, remove its near-duplicates from the reference. Report how much tier 1 of the cohort drops (80.7% today):
+   with the rule (lower bound of the inflation) and with cosine >= 0.99 (sensitivity). The rule is conservative
+   (it missed 122 of 807 pairs with cosine >= 0.99). Evidence: notebook 11.1.
+4. **Splits.** inchikey14-disjoint is necessary but not sufficient (29.5% of held-out tier-2 molecules have an
+   analog with Tanimoto > 0.85, notebook 11.2). For anything beyond Channel 1, cluster by structure similarity
+   (single linkage, Tanimoto >= 0.85) and hold out whole clusters.
+5. **Power.** The standard error of an MRR is about 0.40/sqrt(n) (assumption; replace with the measured value):
+   n=250 +-0.025, n=149 +-0.033, n=1,900 +-0.009. The project noise floor is 0.006, so no set below ~4,400
+   molecules can arbitrate a 0.006 difference; small sets inform only.
+6. **Preprocessing (Tasks 2 and 7).** `clean_spectrum` receives `precursor_mz` and drops peaks above precursor +
+   2 Da (train). Intensity floor and minimum peak count are parameters chosen by MRR, never defaults; report MRR by
+   base-peak-intensity tranche. Never filter or weight by the raw `precursor_error_ppm` column (it is wrong for
+   `[M+CH2O2-H]-`: 50,785 rows in pluskal_ms2); recompute ppm from formula + adduct with a per-row tolerance from
+   the decimals of `precursor_mz`. Recompute molecular formulas from SMILES (charged forms exist). The reference
+   index (Task 7) carries `energy_known`, `documented_adduct` and the recomputed ppm, and supports a per-molecule
+   spectra cap parameter.
+7. **Reference vs query.** The cohort defines which molecules are QUERIED; the reference library is always the
+   whole train minus the query's own spectra and its near-duplicates.
+
 **Goal:** Build Channel 1 (direct library match via spectral similarity) end-to-end —
 entropy-weighted similarity (reproducing the top-1 forum solution, sourced against Li et
 al. 2021) plus a plain-cosine baseline (via `matchms`, per `data/dataset.txt`'s own
@@ -53,19 +102,7 @@ nothing until then.
   the test mix — see the next two bullets for why.
 - Competition data (`data/raw/`, `data/processed/`) is never committed (already
   gitignored).
-- **Candidate pool = COCONUT** (`data/raw/coconut/coconut_csv_lite-09-2026.csv`, CC0,
-  first 14 characters of `standard_inchi_key` = `inchikey14`). PubChem is deferred: it is
-  prize-eligible (host clarification) but not needed for this plan, because COCONUT
-  already covers 99.6% of `enveda-np-examples` (249/250, verified on the real data) and
-  63-99% of the natural-product libraries. Tier 3-sim is therefore "single-library and not
-  in COCONUT", reached naturally; `forced_tier3_fraction` stays available in
-  `label_tiers` but defaults to 0.0 here.
-- **Evaluation cohort = natural-product libraries only** (`riken`, `gnps`, `massbank`,
-  `mona`, `msdial`). Measured on the real train set, COCONUT covers just 9.5% of all train
-  structures because `enveda-180` (66% of unique structures, drug-like) overlaps only
-  0.03%; a tier simulation over all of train gives 10.2/4.5/85.3% (tier1/2/3), which
-  describes train's chemistry, not the test set's. Only structures present in at least one
-  of these libraries are eligible as held-out molecules.
+- **Candidate pool and evaluation cohort: SUPERSEDED by the amendment at the top of this plan.** (Previously: COCONUT as the pool and a 5-library natural-product cohort, both replaced; see notebook sections 10-11.)
 - **Never match the tier balance to a class-mix estimate.** The ~16/45/39% and
   ~10-15/45-55/30-40% class mixes come from leaderboard probing, not from the host (the
   forum poster's own arithmetic gives Class 2 ≈ 18%, not 45%). Report MRR@25 per tier,
