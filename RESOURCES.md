@@ -425,6 +425,22 @@ edition's data ends up used as external validation.
 
 ## Papers (read before implementing the corresponding channel)
 - Li et al. 2021 — spectral entropy similarity (Channel 1)
+- **Channel 1 open question ANSWERED, 2026-09-22** (`notebooks/02_channel1_library_match.ipynb`,
+  Task 9): *does entropy weighting actually beat plain cosine on our own harness?* **Yes, and
+  the spec Section 4.4 paired gate passes** — but the margin is small. On 1,146
+  near-duplicate-corrected tier1_sim molecules from a 3,000-structure fold-0 cohort
+  ({riken, massbank, mona, msdial}), MRR@25 was **0.6995 (entropy) vs 0.6778 (cosine)**;
+  paired per-molecule delta **+0.0218, 95% CI [0.0128, 0.0307]** (t-interval), bootstrap CI
+  [0.0130, 0.0307]. Above the measured 0.0118 cohort noise floor, so the verdict is real
+  rather than resampling noise. Adopted on our own measurement, not inherited from the
+  top-1 solution's self-report. Caveat for later channels: 0.70 vs 0.68 means the
+  similarity metric is **not** where Channel 1's remaining headroom is.
+- **Near-duplicate inflation, measured (same run):** 52.8% of this cohort's tier1_sim
+  molecules had a reserved cross-library reference spectrum that is a re-upload of their own
+  query spectrum under `src/dedup.py`'s metric-free rule (70.7% under a cosine >= 0.99
+  sensitivity check), dropping usable tier1_sim from 80.97% to 38.2%. Any published or
+  self-measured "library search recovers X% of Class 1" number built on multi-library
+  overlap should be read with this in mind.
 - Watrous et al. 2012 — molecular networking / mass-shift propagation (Channel 2)
 - Huber et al. 2023 (MS2Query) — analog/molecular-networking search beyond GNPS cosine,
   directly comparable to Channel 2's mass-shift propagation (Track C)

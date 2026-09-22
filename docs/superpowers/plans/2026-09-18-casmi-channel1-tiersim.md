@@ -1822,6 +1822,22 @@ git commit -m "Prototype+graduate src.channel1 (retrieval + submission-format co
 
 ## Task 9: The Gate — Full Tier-Stratified Evaluation and Paired Comparison
 
+> **DONE 2026-09-22, per the AMENDMENT at the top of this file, not per the literal steps
+> below.** The step text that follows still describes the superseded three-tier / COCONUT-pool
+> / class-mix-reweighted design; the amendment's point 1 removed all three from Channel 1.
+> What actually ran is in `notebooks/02_channel1_library_match.ipynb`'s "Tarea 9" section
+> (with its real outputs committed): tier1_sim vs. no reference on a 3,000-structure
+> {riken, massbank, mona, msdial} cohort with near-duplicates collapsed first, plus the two
+> report-only sets. **Result: the gate PASSES** — MRR@25 entropy 0.6995 vs cosine 0.6778 on
+> 1,146 corrected tier1_sim molecules, paired delta +0.0218, 95% CI [0.0128, 0.0307],
+> bootstrap CI [0.0130, 0.0307]; near-duplicate rule 52.8% (cosine>=0.99: 70.7%), dropping
+> usable tier1_sim from 80.97% to 38.2%; noise floor sd 0.0118; `enveda-np-examples` 0.9309
+> (0.9464 without its 35/80 eV-only rows), CASMI 2017 use B 0.8362. Full write-up in
+> `README.md`'s Progress log and its "Row-wise noise floor" section.
+>
+> Running it on this machine at all needed three separately measured fixes — see the
+> notebook's Task 9 preamble and commits e173a51, 60271ee, 3985938, d23e17b, ecfc94e.
+
 **Files:**
 - Modify: `notebooks/02_channel1_library_match.ipynb`
 - Modify: `README.md`, `RESOURCES.md`
@@ -1838,7 +1854,7 @@ git commit -m "Prototype+graduate src.channel1 (retrieval + submission-format co
 `src.candidates`, `src.channel1` module imports — not the notebook-local copies from
 Tasks 2-8's prototyping cells. Restart the kernel before this task's first cell.
 
-- [ ] **Step 1: Build one fold's full tier-labeled cohort**
+- [x] **Step 1: Build one fold's full tier-labeled cohort**
 
 Cell 34 (code):
 ```python
@@ -1888,7 +1904,7 @@ from leaderboard probing and describe the test set, while this split describes t
 natural-product part of train. Note that this cohort's tier1_sim share will be much higher
 than the global 10.2%, because natural-product libraries overlap each other heavily.]"
 
-- [ ] **Step 2: Build the library pool and query set, run both arms**
+- [x] **Step 2: Build the library pool and query set, run both arms**
 
 Cell 36 (code):
 ```python
@@ -1917,7 +1933,7 @@ answers = {key: smiles_lookup[key] for key in sampled_inchikeys if key in smiles
 print(f"answers: {len(answers)} (of {len(sampled_inchikeys)} sampled)")
 ```
 
-- [ ] **Step 3: Score pooled and per-tier MRR@25, run the paired gate**
+- [x] **Step 3: Score pooled and per-tier MRR@25, run the paired gate**
 
 Cell 37 (code):
 ```python
@@ -1988,7 +2004,7 @@ before running, per Section 4.5): pass condition is `gate_result.ci_low > 0`. If
 4.10's symmetric gate — entropy weighting does NOT get treated as better by default just
 because the top-1 solution used it.]"
 
-- [ ] **Step 4: Measure the row-wise noise floor (spec Section 4.6)**
+- [x] **Step 4: Measure the row-wise noise floor (spec Section 4.6)**
 
 Cell 41 (code):
 ```python
@@ -2011,7 +2027,7 @@ the fold structure, candidate pool, or model class changes. Any future single-ar
 delta smaller than roughly this magnitude is not distinguishable from resampling noise at
 this cohort size without either a bigger cohort or a paired comparison.]"
 
-- [ ] **Step 5: Update `README.md` and `RESOURCES.md`**
+- [x] **Step 5: Update `README.md` and `RESOURCES.md`**
 
 In `README.md`'s Progress log, add:
 ```markdown
@@ -2043,7 +2059,7 @@ In `RESOURCES.md`, add directly below the `## Papers` section's Li et al. 2021 e
   4.10, not silently adopted from the top-1 solution's own self-reported number.]
 ```
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add notebooks/02_channel1_library_match.ipynb README.md RESOURCES.md

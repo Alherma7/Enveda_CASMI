@@ -46,6 +46,64 @@ test molecule from its LC-MS/MS spectra, scored by MRR@25. See
     (100%) as Tier-1-sim — expected for a rule that doesn't yet incorporate candidate-pool
     exclusion or COCONUT/PubChem reachability. Confirms the `inchikey14`/`ingest_lib`
     plumbing works end-to-end; the real tier-sim rule is deferred to the Channel 1 plan.
+- **Channel 1 (library match) + tier-simulation harness — Tasks 1-9 of
+  `docs/superpowers/plans/2026-09-18-casmi-channel1-tiersim.md` are done.** Prototyped and
+  graduated `src/similarity.py`, `src/tiersim.py`, `src/candidates.py`, `src/channel1.py`
+  (plus `src/dedup.py`, `src/evalsets.py`, `src/casmi2017.py`) in
+  `notebooks/02_channel1_library_match.ipynb`, per the `structuring-ml-projects` skill's
+  notebook-first graduation rule. Task 9 ran the plan's paired gate (spec Section 4.4) on
+  the real `train.parquet`, tier1_sim vs. no reference, with near-duplicates collapsed
+  first (plan amendment point 3):
+  - **Cohort**: 3,000 structures sampled from fold 0's validation side, restricted to
+    {riken, massbank, mona, msdial}; 11,974 query spectra (capped at 5/molecule, realised
+    3.99, against the public test's ~3.03); reference = the rest of train, 2,044,800 rows.
+  - **Harness sanity check passed**: tier1_sim share 80.97% equals the cohort's
+    cross-library share 80.97% exactly (they are the same condition, so a mismatch would
+    be a `label_tiers` bug), and matches the EDA's independently measured 80.7%.
+  - **Near-duplicate correction**: 52.8% of tier1_sim molecules have a reserved reference
+    spectrum that is a re-upload of their own query spectrum by the metric-free rule
+    (70.7% by the cosine >= 0.99 sensitivity check). Collapsing them drops usable tier1_sim
+    from **80.97% to 38.2%** of the cohort — i.e. more than half of this cohort's apparent
+    Class-1 recall was the same measurement found twice.
+  - **Gate result — entropy weighting beats plain cosine, and the gate PASSES.** MRR@25 on
+    the 1,146 corrected tier1_sim molecules: **entropy 0.6995, cosine 0.6778**. Paired
+    per-molecule delta **+0.0218, 95% CI [0.0128, 0.0307]** (t-interval), bootstrap CI
+    [0.0130, 0.0307] over 10,000 resamples. Pre-registered pass rule (CI strictly above 0)
+    met. Molecules with no surviving reference score 0.0330 in *both* arms — the
+    tier1-vs-none separation the harness requires. (That floor is not 0 because MRR@25
+    matches on the *tautomer-canonical* InChIKey14, so a different train `inchikey14` can
+    still be a correct answer; see spec Section 1.)
+  - **Report-only evaluation sets** (amendment point 2, never used for tuning): whole-train
+    reference, entropy arm. `enveda-np-examples` **MRR@25 0.9309** (250 molecules),
+    **0.9464** excluding its 35/80 eV-only rows (228 molecules) — optimistic, these are
+    deliberately common compounds. CASMI 2017 "use B" **MRR@25 0.8362** (149 molecules)
+    measured on a different instrument (Waters SYNAPT QTOF) from every train library, so
+    Channel 1 does transfer across instruments.
+  - **Runtime/footprint**: the whole of Task 9 completes in **10.2 minutes at a 3.3 GB RSS
+    peak** on the user's 16 GB laptop. Getting there needed three fixes, each measured
+    against the real file: never materialising the 6.05 GB of spectral columns
+    (`data.load_metadata` + `data.load_rows_by_position`), prefiltering the reference to
+    the 23.0% of rows a +-8.5 ppm query window can actually reach
+    (`candidates.reachable_row_mask`, result-preserving), and hoisting `CosineGreedy` out
+    of the pairwise call (1,084 us -> 28 us per pair).
+
+## Row-wise noise floor (spec Section 4.6)
+
+**sd = 0.0118 MRR@25**, measured 2026-09-22 by resampling the 1,146 corrected tier1_sim
+molecules of the Channel 1 gate cohort (entropy arm, 2,000 resamples); 95% spread
+[0.6771, 0.7236] around a mean of 0.6995. Any single-arm MRR@25 difference smaller than
+roughly this is not distinguishable from resampling noise at this cohort size without
+either a bigger cohort or a paired comparison — the Channel 1 gate's own +0.0218 effect is
+comfortably above it, which is why that verdict stands.
+
+This also **validates the plan amendment's power assumption** (point 5, "the standard error
+of an MRR is about 0.40/sqrt(n) — assumption; replace with the measured value"): at
+n = 1,146 that formula predicts 0.0118, and the measured value is 0.0118. Treat it as
+measured from here on.
+
+Re-measure whenever the fold structure, candidate pool, or model class changes. Note this
+is the *cohort-size* noise floor and is separate from the ~0.006 leaderboard
+resubmission noise recorded in the Channel 1 plan's Global Constraints.
 
 ## Next steps
 
@@ -111,9 +169,27 @@ the way; items 4-6 are the real next chunk; item 7 is the main build.
 
 **The main build**
 
-- [ ] **7. Execute `docs/superpowers/plans/2026-09-18-casmi-channel1-tiersim.md`**
-  (9 tasks, 0 done). Amended on 2026-09-21 (see the amendment at the top of the plan): two levels (tier 1 vs none), independent-measurement queries (`enveda-np-examples`, CASMI 2017 use B), a metric-free near-duplicate rule, similarity-cluster splits beyond Channel 1, and no forced-tier-3 sweep. Tasks 1-4 (peak cleaning, entropy
-  similarity, cosine baseline) can start immediately.
-- [ ] **8. Record the row-wise noise floor in this README** once Task 9 Step 4 produces it
-  (spec Section 4.6) — re-measure whenever the fold structure, candidate pool, or model
-  class changes.
+- [x] **7. Execute `docs/superpowers/plans/2026-09-18-casmi-channel1-tiersim.md`**
+  (9 tasks, 9 done, 2026-09-22). Amended on 2026-09-21 (see the amendment at the top of
+  the plan): two levels (tier 1 vs none), independent-measurement queries
+  (`enveda-np-examples`, CASMI 2017 use B), a metric-free near-duplicate rule,
+  similarity-cluster splits beyond Channel 1, and no forced-tier-3 sweep. Results in the
+  Progress log above.
+- [x] **8. Record the row-wise noise floor in this README** (spec Section 4.6) — done, see
+  the "Row-wise noise floor" section above.
+
+**After the Channel 1 gate**
+
+- [ ] **9. Channel 1 uses entropy weighting.** The gate settled spec Section 5's open
+  question on our own harness (+0.0218 MRR@25, 95% CI [0.0128, 0.0307]). Note the effect
+  is real but *small* next to the metric's own level (0.70 vs 0.68), so do not spend
+  further effort tuning the similarity metric — the headroom is elsewhere.
+- [ ] **10. Treat any cross-library "Class 1" number as inflated until deduplicated.**
+  52.8% of this cohort's tier1_sim molecules were the same measurement re-uploaded by a
+  second library. Any later channel that is evaluated on multi-library structures needs
+  the same `src/dedup.py` correction, or its recall is measuring re-upload rates.
+- [ ] **11. Next channel: database retrieval (Class 2).** Channel 1 scores ~0.03 on every
+  molecule without a surviving reference, which is 61.8% of even this deliberately
+  Class-1-rich cohort — that gap is the whole remaining problem, and a library match
+  cannot close it by construction. The candidate pool (PubChem/COCONUT) and the class-mix
+  reweighting that the amendment moved out of Channel 1 belong to that plan.
