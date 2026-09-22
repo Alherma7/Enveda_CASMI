@@ -1,0 +1,158 @@
+"""Spectral peak cleaning and similarity scoring.
+
+Peak cleaning and the entropy-weighted similarity metric reproduce the
+public top-1 CASMI 2026 forum solution's approach
+(discussion/SOLUTIONS/0-339-top-1-4-channel-transformer-analog-ensemble.ipynb,
+cell "Evidence Channels"), sourced against Li et al. 2021 (spectral entropy
+similarity, RESOURCES.md "Papers"). `cosine_similarity` (Task 4) is the
+plain-cosine alternative named in `data/dataset.txt`'s "Other resources"
+section, used to answer spec Section 5's Channel 1 open question: does
+entropy weighting actually beat plain cosine on our harness? Prototyped
+against real data in notebooks/02_channel1_library_match.ipynb before
+graduating here (structuring-ml-projects skill's graduation rule).
+"""
+import numpy as np
+from matchms import Spectrum
+from matchms.similarity import CosineGreedy
+
+
+def clean_spectrum(
+    mz: np.ndarray,
+    intensities: np.ndarray,
+    intensity_floor: float = 0.002,
+    max_peaks: int = 256,
+    intensity_power: float = 1.0,
+    entropy_weight: bool = True,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Floor + top-K peak selection, then convert intensities to a
+    probability distribution (`intensity ** intensity_power`, normalized).
+
+    If `entropy_weight`, spectra whose raw spectral entropy is below 3.0
+    nats (dominated by one or a few peaks) get their probabilities
+    reweighted by `p ** (0.25 + 0.25 * entropy)` before renormalizing —
+    pulls weight toward minor peaks for low-information spectra, matching
+    the top-1 solution's `ENT_WEIGHT` behavior.
+
+    Returns `(mz, probabilities)`, both sorted by ascending `mz`, with
+    `probabilities.sum() == 1.0`. Returns two empty arrays if `mz` is
+    empty or every intensity is non-positive.
+    """
+    mz = np.asarray(mz, dtype=np.float64)
+    intensities = np.asarray(intensities, dtype=np.float64)
+    if len(mz) == 0:
+        return np.empty(0), np.empty(0)
+
+    max_intensity = intensities.max()
+    if max_intensity <= 0:
+        return np.empty(0), np.empty(0)
+
+    keep = intensities >= intensity_floor * max_intensity
+    mz, intensities = mz[keep], intensities[keep]
+
+    if len(mz) > max_peaks:
+        keep_idx = np.argsort(intensities)[-max_peaks:]
+        mz, intensities = mz[keep_idx], intensities[keep_idx]
+
+    order = np.argsort(mz)
+    mz, intensities = mz[order], intensities[order]
+
+    weighted = intensities**intensity_power
+    total = weighted.sum()
+    if total <= 0:
+        return np.empty(0), np.empty(0)
+    probs = weighted / total
+
+    if entropy_weight:
+        nonzero = probs > 0
+        spectral_entropy = float(-(probs[nonzero] * np.log(probs[nonzero])).sum())
+        if spectral_entropy < 3.0:
+            w = 0.25 + 0.25 * spectral_entropy
+            probs = probs**w
+            probs = probs / probs.sum()
+
+    return mz, probs
+
+
+def _entropy(probs: np.ndarray) -> float:
+    nonzero = probs > 0
+    return float(-(probs[nonzero] * np.log(probs[nonzero])).sum())
+
+
+def entropy_similarity(
+    query_mz: np.ndarray,
+    query_probs: np.ndarray,
+    ref_mz: np.ndarray,
+    ref_probs: np.ndarray,
+    tolerance: float = 0.01,
+) -> float:
+    """Spectral-entropy similarity between two already-cleaned spectra
+    (`clean_spectrum` output), matching the top-1 forum solution's
+    `entropy_sim` and sourced against Li et al. 2021's entropy-similarity
+    formula: merge peaks within `tolerance` Da (summing aligned
+    intensities), then
+    `1 - (2*S_merged - S_query - S_ref) / ln(4)`, where `S` is Shannon
+    entropy of each (re-normalized) probability distribution. Returns 0.0
+    if either spectrum has no peaks. Prototyped in
+    notebooks/02_channel1_library_match.ipynb against a real cross-library
+    same-structure pair before graduating here.
+    """
+    query_mz = np.asarray(query_mz, dtype=np.float64)
+    query_probs = np.asarray(query_probs, dtype=np.float64)
+    ref_mz = np.asarray(ref_mz, dtype=np.float64)
+    ref_probs = np.asarray(ref_probs, dtype=np.float64)
+    if len(query_mz) == 0 or len(ref_mz) == 0:
+        return 0.0
+
+    s_query = _entropy(query_probs)
+    s_ref = _entropy(ref_probs)
+
+    merged = []
+    i = j = 0
+    while i < len(query_mz) and j < len(ref_mz):
+        diff = query_mz[i] - ref_mz[j]
+        if diff < -tolerance:
+            merged.append(query_probs[i]); i += 1
+        elif diff > tolerance:
+            merged.append(ref_probs[j]); j += 1
+        else:
+            merged.append(query_probs[i] + ref_probs[j]); i += 1; j += 1
+    merged.extend(query_probs[i:])
+    merged.extend(ref_probs[j:])
+
+    merged_arr = np.asarray(merged, dtype=np.float64)
+    total = merged_arr.sum()
+    if total <= 0:
+        return 0.0
+    merged_probs = merged_arr / total
+    s_merged = _entropy(merged_probs)
+
+    return 1.0 - (2.0 * s_merged - s_query - s_ref) / np.log(4.0)
+
+
+def cosine_similarity(
+    query_mz: np.ndarray,
+    query_probs: np.ndarray,
+    ref_mz: np.ndarray,
+    ref_probs: np.ndarray,
+    tolerance: float = 0.01,
+) -> float:
+    """Plain cosine similarity between two already-cleaned spectra, via
+    `matchms.similarity.CosineGreedy` — the plain-cosine baseline named in
+    `data/dataset.txt`'s "Other resources" section, used to answer spec
+    Section 5's Channel 1 open question against `entropy_similarity`.
+    Returns 0.0 if either spectrum has no peaks. Prototyped in
+    notebooks/02_channel1_library_match.ipynb before graduating here.
+    """
+    query_mz = np.asarray(query_mz, dtype=np.float64)
+    ref_mz = np.asarray(ref_mz, dtype=np.float64)
+    if len(query_mz) == 0 or len(ref_mz) == 0:
+        return 0.0
+
+    query_spectrum = Spectrum(
+        mz=query_mz, intensities=np.asarray(query_probs, dtype=np.float64), metadata={}
+    )
+    ref_spectrum = Spectrum(
+        mz=ref_mz, intensities=np.asarray(ref_probs, dtype=np.float64), metadata={}
+    )
+    result = CosineGreedy(tolerance=tolerance).pair(ref_spectrum, query_spectrum)
+    return float(result["score"])

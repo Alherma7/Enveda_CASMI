@@ -14,7 +14,7 @@ dependencies:
     - pandas==3.0.5
     - pyarrow==25.0.1
     - scikit-learn==1.9.1
-    - scipy==1.17.1
+    - scipy==1.16.3
     - matplotlib==3.11.2
     - numba==0.67.0
     - pytest==9.1.1
@@ -23,3 +23,8 @@ dependencies:
     - --extra-index-url https://download.pytorch.org/whl/cu126
     - torch==2.14.0+cu126
     - kaggle==2.2.4
+    # matchms pulled its own pynndescent/numba/networkx chain, which requires
+    # scipy<1.17 (downgraded from 1.17.1) and networkx 3.4.2 (from 3.6.1) --
+    # both re-pinned above/below to the versions actually resolved in the env.
+    - matchms==0.33.1
+    - networkx==3.4.2
