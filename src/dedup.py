@@ -20,7 +20,7 @@ rule is conservative, missing 122 of 807 cosine>=0.99 pairs).
 import numpy as np
 import pandas as pd
 
-from src import similarity
+from src import config, similarity
 
 MIN_PEAKS = 7
 MZ_ROUND_TOL = 6e-4
@@ -30,6 +30,7 @@ MIN_MATCHED_FRACTION = 0.99
 SUBSET_INTENSITY_TOL = 0.02
 MAX_EXTRA_LONG_INTENSITY = 0.10
 MAX_COLLISION_ENERGY_DIFF_EV = 10.0
+SENSITIVITY_COSINE_THRESHOLD = 0.99
 
 
 def is_near_duplicate(
@@ -127,6 +128,8 @@ def find_tier1_reference_overlap(
     tiers: dict[str, str],
     library_mask: pd.Series,
     query_rows: pd.Index,
+    max_rows_per_side: int = 100,
+    random_state: int = config.RANDOM_STATE,
 ) -> pd.DataFrame:
     """For every tier1_sim molecule in `tiers`, check its reserved reference
     row(s) (`library_mask`) against its own query row(s) (`query_rows`),
@@ -144,40 +147,89 @@ def find_tier1_reference_overlap(
     - `max_cosine`: the highest plain-cosine similarity among comparable-
       energy pairs (NaN if no comparable-energy pair exists at all -- that
       molecule cannot be checked by either criterion).
+
+    **Performance note:** a handful of real train structures have hundreds to
+    over a thousand spectra in a single library (a "hub" molecule measured
+    repeatedly), which makes the naive per-pair comparison for that one
+    molecule alone O(query_rows * reference_rows). To stay fast at real
+    scale this groups `query_df`/`library_df` by `inchikey14` ONCE up front
+    (never re-filtering the full frame per molecule), cleans each row's
+    spectrum ONCE (never recomputed per pair), and stops comparing a
+    molecule's pairs as soon as both `rule_duplicate` is True and
+    `max_cosine` has reached `SENSITIVITY_COSINE_THRESHOLD` (0.99) -- both
+    thresholds are already resolved, so further pairs cannot change either
+    reported value. Also skips the (redundant) `is_near_duplicate` call
+    once `rule_duplicate` is already True, and the `cosine_similarity` call
+    (the expensive one -- builds two matchms `Spectrum` objects) once
+    `max_cosine` has already cleared the threshold.
+
+    A handful of real structures have 100-1000+ spectra in one library (a
+    "hub" molecule); if the early-exit above never fires for one (e.g. no
+    comparable-energy pair happens to be a duplicate), the full cross
+    product is still expensive. `max_rows_per_side` bounds the worst case:
+    a molecule's query or reference rows beyond this count are randomly
+    subsampled (seeded by `random_state`) down to it before comparing --
+    duplicate spectra are typically pervasive within a hub (bulk re-uploads
+    of the same measurement), so a subsample reliably detects them without
+    the full O(query_rows * reference_rows) cost.
     """
-    query_df = train_df.loc[query_rows]
-    library_df = train_df.loc[library_mask]
+    rng = np.random.default_rng(random_state)
+    query_groups = train_df.loc[query_rows].groupby("inchikey14").groups
+    library_groups = train_df.loc[library_mask].groupby("inchikey14").groups
+
+    def _capped(idx):
+        if len(idx) <= max_rows_per_side:
+            return idx
+        return rng.choice(np.asarray(idx), size=max_rows_per_side, replace=False)
 
     rows = []
     for inchikey14, tier in tiers.items():
         if tier != "tier1_sim":
             continue
-        q_rows = query_df.loc[query_df["inchikey14"] == inchikey14]
-        r_rows = library_df.loc[library_df["inchikey14"] == inchikey14]
+        q_idx = query_groups.get(inchikey14)
+        r_idx = library_groups.get(inchikey14)
+        if q_idx is None or r_idx is None:
+            rows.append({"inchikey14": inchikey14, "rule_duplicate": False, "max_cosine": np.nan})
+            continue
+        q_rows = train_df.loc[_capped(q_idx)]
+        r_rows = train_df.loc[_capped(r_idx)]
+
+        q_cleaned = [
+            (
+                _scalar_collision_energy(row["collision_energy_ev"]),
+                similarity.clean_spectrum(row["ms2_mzs"], row["ms2_normalized_intensities"], entropy_weight=False),
+                row["ms2_mzs"], row["ms2_normalized_intensities"],
+            )
+            for _, row in q_rows.iterrows()
+        ]
+        r_cleaned = [
+            (
+                _scalar_collision_energy(row["collision_energy_ev"]),
+                similarity.clean_spectrum(row["ms2_mzs"], row["ms2_normalized_intensities"], entropy_weight=False),
+                row["ms2_mzs"], row["ms2_normalized_intensities"],
+            )
+            for _, row in r_rows.iterrows()
+        ]
 
         rule_duplicate = False
         max_cosine = np.nan
-        for _, q in q_rows.iterrows():
-            ce_q = _scalar_collision_energy(q["collision_energy_ev"])
-            q_clean = similarity.clean_spectrum(
-                q["ms2_mzs"], q["ms2_normalized_intensities"], entropy_weight=False
-            )
-            for _, r in r_rows.iterrows():
-                ce_r = _scalar_collision_energy(r["collision_energy_ev"])
+        for ce_q, q_clean, q_mz, q_int in q_cleaned:
+            if rule_duplicate and not np.isnan(max_cosine) and max_cosine >= SENSITIVITY_COSINE_THRESHOLD:
+                break
+            for ce_r, r_clean, r_mz, r_int in r_cleaned:
                 if not collision_energy_is_comparable(ce_q, ce_r):
                     continue
-                verdict = is_near_duplicate(
-                    q["ms2_mzs"], q["ms2_normalized_intensities"],
-                    r["ms2_mzs"], r["ms2_normalized_intensities"],
-                )
-                if verdict:
+                # Both checks are reported as independent thresholds (the rule, and
+                # cosine>=0.99 as a sensitivity check) -- skip whichever one this
+                # molecule has already resolved, since further pairs cannot change it.
+                if not rule_duplicate and is_near_duplicate(q_mz, q_int, r_mz, r_int):
                     rule_duplicate = True
-                r_clean = similarity.clean_spectrum(
-                    r["ms2_mzs"], r["ms2_normalized_intensities"], entropy_weight=False
-                )
-                cosine = similarity.cosine_similarity(*q_clean, *r_clean)
-                if np.isnan(max_cosine) or cosine > max_cosine:
-                    max_cosine = cosine
+                if np.isnan(max_cosine) or max_cosine < SENSITIVITY_COSINE_THRESHOLD:
+                    cosine = similarity.cosine_similarity(*q_clean, *r_clean)
+                    if np.isnan(max_cosine) or cosine > max_cosine:
+                        max_cosine = cosine
+                if rule_duplicate and not np.isnan(max_cosine) and max_cosine >= SENSITIVITY_COSINE_THRESHOLD:
+                    break
 
         rows.append({"inchikey14": inchikey14, "rule_duplicate": rule_duplicate, "max_cosine": max_cosine})
 

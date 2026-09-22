@@ -90,16 +90,27 @@ def build_library_pool_mask(
     elsewhere" while leaving its other library's rows free to be scored
     as a query in `build_query_rows`. Prototyped in
     notebooks/02_channel1_library_match.ipynb before graduating here.
+
+    **Performance note (2026-09-22 fix):** the original version re-filtered
+    the full `train_df` (`train_df["inchikey14"] == inchikey14`) once per
+    tier1_sim molecule -- O(molecules * len(train_df)), the same bug class
+    that caused a 99-minute Task 9 runaway in `dedup.find_tier1_reference_overlap`
+    the same day. This version restricts to tier1_sim rows once, then groups
+    once, so each molecule's rows are a O(1) dict lookup.
     """
     rng = np.random.default_rng(random_state)
     mask = fold_train_mask.copy()
-    for inchikey14, tier in sorted(tiers.items()):
-        if tier != "tier1_sim":
-            continue
-        rows = train_df.index[train_df["inchikey14"] == inchikey14]
-        libs = sorted(train_df.loc[rows, "ingest_lib"].unique())
+    tier1_keys = sorted(k for k, tier in tiers.items() if tier == "tier1_sim")
+    if not tier1_keys:
+        return mask
+
+    tier1_rows = train_df.loc[train_df["inchikey14"].isin(tier1_keys)]
+    groups = tier1_rows.groupby("inchikey14")
+    for inchikey14 in tier1_keys:
+        group = groups.get_group(inchikey14)
+        libs = sorted(group["ingest_lib"].unique())
         reference_lib = rng.choice(np.array(libs, dtype=object))
-        reference_rows = rows[train_df.loc[rows, "ingest_lib"] == reference_lib]
+        reference_rows = group.index[group["ingest_lib"] == reference_lib]
         mask.loc[reference_rows] = True
     return mask
 
