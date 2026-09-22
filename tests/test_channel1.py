@@ -76,6 +76,16 @@ def test_predict_channel1_cosine_arm_also_ranks_the_matching_candidate_first():
     assert predictions["m1"][0][0] == "AAAA"
 
 
+def test_predict_channel1_cosine_arm_falls_back_when_library_has_no_precomputed_spectra():
+    query_df, library_df = _make_query_and_library()
+    library = candidates.build_reference_library(library_df, entropy_weight=False)
+    library.cleaned_spectra = None  # simulate a library built without the precomputed cache
+
+    predictions = channel1.predict_channel1(query_df, library, ppm_window=8.5, entropy_weight=False)
+
+    assert predictions["m1"][0][0] == "AAAA"
+
+
 def test_inchikey14_to_smiles_picks_one_representative_smiles_per_structure():
     train_df = pd.DataFrame({"inchikey14": ["AAAA", "AAAA", "BBBB"], "normalized_smiles": ["CCO", "CCO", "CCN"]})
 

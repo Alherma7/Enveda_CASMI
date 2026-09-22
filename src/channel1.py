@@ -62,16 +62,28 @@ def predict_channel1(
         )
         if len(query_mz) == 0:
             continue
+        # Built once per query row (not once per candidate below) -- matchms Spectrum
+        # construction has real overhead, and a query row can match many candidates.
+        query_spectrum = similarity.build_spectrum(query_mz, query_probs) if not entropy_weight else None
 
         cand_idx = candidates_within_ppm(library, target_mass, ppm_window)
         for i in cand_idx:
-            ref_mz, ref_probs = library.cleaned_mz[i], library.cleaned_probs[i]
-            if len(ref_mz) == 0:
-                continue
             if entropy_weight:
+                ref_mz, ref_probs = library.cleaned_mz[i], library.cleaned_probs[i]
+                if len(ref_mz) == 0:
+                    continue
                 score = similarity.entropy_similarity(query_mz, query_probs, ref_mz, ref_probs, mz_tolerance)
             else:
-                score = similarity.cosine_similarity(query_mz, query_probs, ref_mz, ref_probs, mz_tolerance)
+                # Prefer the library's precomputed Spectrum (built once in
+                # build_reference_library, reused across every query that matches this
+                # row) -- fall back to building it here only if the caller passed a
+                # library that wasn't built with entropy_weight=False.
+                ref_spectrum = (
+                    library.cleaned_spectra[i]
+                    if library.cleaned_spectra is not None
+                    else similarity.build_spectrum(library.cleaned_mz[i], library.cleaned_probs[i])
+                )
+                score = similarity.cosine_similarity_from_spectra(query_spectrum, ref_spectrum, mz_tolerance)
             key = library.inchikey14[i]
             if score > best_score[molecule_id].get(key, -1.0):
                 best_score[molecule_id][key] = score

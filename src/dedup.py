@@ -194,29 +194,25 @@ def find_tier1_reference_overlap(
         q_rows = train_df.loc[_capped(q_idx)]
         r_rows = train_df.loc[_capped(r_idx)]
 
-        q_cleaned = [
-            (
+        def _prepare(row):
+            clean_mz, clean_probs = similarity.clean_spectrum(
+                row["ms2_mzs"], row["ms2_normalized_intensities"], entropy_weight=False
+            )
+            return (
                 _scalar_collision_energy(row["collision_energy_ev"]),
-                similarity.clean_spectrum(row["ms2_mzs"], row["ms2_normalized_intensities"], entropy_weight=False),
+                similarity.build_spectrum(clean_mz, clean_probs),
                 row["ms2_mzs"], row["ms2_normalized_intensities"],
             )
-            for _, row in q_rows.iterrows()
-        ]
-        r_cleaned = [
-            (
-                _scalar_collision_energy(row["collision_energy_ev"]),
-                similarity.clean_spectrum(row["ms2_mzs"], row["ms2_normalized_intensities"], entropy_weight=False),
-                row["ms2_mzs"], row["ms2_normalized_intensities"],
-            )
-            for _, row in r_rows.iterrows()
-        ]
+
+        q_cleaned = [_prepare(row) for _, row in q_rows.iterrows()]
+        r_cleaned = [_prepare(row) for _, row in r_rows.iterrows()]
 
         rule_duplicate = False
         max_cosine = np.nan
-        for ce_q, q_clean, q_mz, q_int in q_cleaned:
+        for ce_q, q_spectrum, q_mz, q_int in q_cleaned:
             if rule_duplicate and not np.isnan(max_cosine) and max_cosine >= SENSITIVITY_COSINE_THRESHOLD:
                 break
-            for ce_r, r_clean, r_mz, r_int in r_cleaned:
+            for ce_r, r_spectrum, r_mz, r_int in r_cleaned:
                 if not collision_energy_is_comparable(ce_q, ce_r):
                     continue
                 # Both checks are reported as independent thresholds (the rule, and
@@ -225,7 +221,7 @@ def find_tier1_reference_overlap(
                 if not rule_duplicate and is_near_duplicate(q_mz, q_int, r_mz, r_int):
                     rule_duplicate = True
                 if np.isnan(max_cosine) or max_cosine < SENSITIVITY_COSINE_THRESHOLD:
-                    cosine = similarity.cosine_similarity(*q_clean, *r_clean)
+                    cosine = similarity.cosine_similarity_from_spectra(q_spectrum, r_spectrum)
                     if np.isnan(max_cosine) or cosine > max_cosine:
                         max_cosine = cosine
                 if rule_duplicate and not np.isnan(max_cosine) and max_cosine >= SENSITIVITY_COSINE_THRESHOLD:

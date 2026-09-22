@@ -54,6 +54,18 @@ def test_build_reference_library_stores_cleaned_spectra_per_row():
         assert probs.sum() == pytest.approx(1.0)
 
 
+def test_build_reference_library_precomputes_matchms_spectra_only_for_cosine_arm():
+    library_df = _make_library_df()
+
+    cosine_library = candidates.build_reference_library(library_df, entropy_weight=False)
+    entropy_library = candidates.build_reference_library(library_df, entropy_weight=True)
+
+    assert cosine_library.cleaned_spectra is not None
+    assert len(cosine_library.cleaned_spectra) == 2
+    assert all(spectrum is not None for spectrum in cosine_library.cleaned_spectra)
+    assert entropy_library.cleaned_spectra is None
+
+
 def test_build_reference_library_strips_peaks_above_precursor_plus_2da():
     library_df = _make_library_df()
     # AAAA's precursor is ~101.0073; add a peak at 200.0, far above precursor+2

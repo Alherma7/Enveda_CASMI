@@ -144,6 +144,37 @@ def entropy_similarity(
     return 1.0 - (2.0 * s_merged - s_query - s_ref) / np.log(4.0)
 
 
+def build_spectrum(mz: np.ndarray, probs: np.ndarray) -> "Spectrum | None":
+    """Build a `matchms.Spectrum` from an already-cleaned spectrum, or
+    `None` if it has no peaks. Building a `Spectrum` has real overhead
+    (matchms validation/metadata handling); this is split out from
+    `cosine_similarity` so a caller that scores the SAME spectrum against
+    many others (a reference-library row matched against many queries, or
+    a query row matched against many candidates) can build it once and
+    reuse it via `cosine_similarity_from_spectra`, instead of rebuilding it
+    on every pairwise call.
+    """
+    mz = np.asarray(mz, dtype=np.float64)
+    if len(mz) == 0:
+        return None
+    return Spectrum(mz=mz, intensities=np.asarray(probs, dtype=np.float64), metadata={})
+
+
+def cosine_similarity_from_spectra(
+    query_spectrum: "Spectrum | None",
+    ref_spectrum: "Spectrum | None",
+    tolerance: float = 0.01,
+) -> float:
+    """Same metric as `cosine_similarity`, but takes already-built
+    `matchms.Spectrum` objects (from `build_spectrum`) instead of raw
+    arrays, skipping the (non-trivial) construction cost on every call.
+    Returns 0.0 if either spectrum is `None` (no peaks)."""
+    if query_spectrum is None or ref_spectrum is None:
+        return 0.0
+    result = CosineGreedy(tolerance=tolerance).pair(ref_spectrum, query_spectrum)
+    return float(result["score"])
+
+
 def cosine_similarity(
     query_mz: np.ndarray,
     query_probs: np.ndarray,
@@ -157,17 +188,12 @@ def cosine_similarity(
     Section 5's Channel 1 open question against `entropy_similarity`.
     Returns 0.0 if either spectrum has no peaks. Prototyped in
     notebooks/02_channel1_library_match.ipynb before graduating here.
-    """
-    query_mz = np.asarray(query_mz, dtype=np.float64)
-    ref_mz = np.asarray(ref_mz, dtype=np.float64)
-    if len(query_mz) == 0 or len(ref_mz) == 0:
-        return 0.0
 
-    query_spectrum = Spectrum(
-        mz=query_mz, intensities=np.asarray(query_probs, dtype=np.float64), metadata={}
+    Builds a fresh `Spectrum` for each argument on every call -- callers
+    that score the same spectrum repeatedly (a reference row against many
+    queries, or vice versa) should use `build_spectrum` once per row and
+    `cosine_similarity_from_spectra` instead.
+    """
+    return cosine_similarity_from_spectra(
+        build_spectrum(query_mz, query_probs), build_spectrum(ref_mz, ref_probs), tolerance
     )
-    ref_spectrum = Spectrum(
-        mz=ref_mz, intensities=np.asarray(ref_probs, dtype=np.float64), metadata={}
-    )
-    result = CosineGreedy(tolerance=tolerance).pair(ref_spectrum, query_spectrum)
-    return float(result["score"])

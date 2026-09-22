@@ -164,3 +164,32 @@ def test_cosine_similarity_is_near_zero_for_disjoint_spectra():
 def test_cosine_similarity_returns_zero_for_empty_input():
     assert similarity.cosine_similarity(np.array([]), np.array([]), np.array([100.0]), np.array([1.0])) == 0.0
     assert similarity.cosine_similarity(np.array([100.0]), np.array([1.0]), np.array([]), np.array([])) == 0.0
+
+
+def test_build_spectrum_returns_none_for_empty_input():
+    assert similarity.build_spectrum(np.array([]), np.array([])) is None
+
+
+def test_build_spectrum_returns_a_spectrum_for_nonempty_input():
+    spectrum = similarity.build_spectrum(np.array([100.0, 200.0]), np.array([0.5, 0.5]))
+    assert spectrum is not None
+
+
+def test_cosine_similarity_from_spectra_matches_cosine_similarity():
+    mz = np.array([100.0, 150.0, 200.0])
+    probs = np.array([0.2, 0.5, 0.3])
+    other_mz, other_probs = np.array([100.0, 160.0]), np.array([0.6, 0.4])
+
+    direct = similarity.cosine_similarity(mz, probs, other_mz, other_probs)
+    via_spectra = similarity.cosine_similarity_from_spectra(
+        similarity.build_spectrum(mz, probs), similarity.build_spectrum(other_mz, other_probs)
+    )
+
+    assert via_spectra == pytest.approx(direct)
+
+
+def test_cosine_similarity_from_spectra_returns_zero_when_either_spectrum_is_none():
+    spectrum = similarity.build_spectrum(np.array([100.0]), np.array([1.0]))
+    assert similarity.cosine_similarity_from_spectra(None, spectrum) == 0.0
+    assert similarity.cosine_similarity_from_spectra(spectrum, None) == 0.0
+    assert similarity.cosine_similarity_from_spectra(None, None) == 0.0

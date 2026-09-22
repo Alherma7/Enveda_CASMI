@@ -19,6 +19,14 @@ class ReferenceLibrary:
     neutral_mass: np.ndarray
     cleaned_mz: list
     cleaned_probs: list
+    cleaned_spectra: list | None = None
+    """One `matchms.Spectrum` (or `None` for an empty spectrum) per row,
+    built once here instead of on every pairwise `cosine_similarity` call
+    a reference row is scored in -- a row can be re-scored against many
+    different queries over a run. Only populated when `build_reference_library`
+    is called with `entropy_weight=False` (`entropy_similarity` doesn't use
+    matchms, so building these for the entropy-weighted library would be
+    pure waste)."""
 
 
 def build_reference_library(
@@ -35,6 +43,10 @@ def build_reference_library(
     `candidates_within_ppm`. Rows whose adduct is outside `config.ADDUCTS`
     (the ten test-set adducts) are dropped — see
     `src/features.py::neutral_mass`'s coverage note.
+
+    When `entropy_weight=False`, also builds each row's `matchms.Spectrum`
+    once (`cleaned_spectra`), so `channel1.predict_channel1`'s cosine arm
+    never has to rebuild it per query match.
     """
     neutral_mass = features.neutral_mass(
         library_df["precursor_mz"].to_numpy(), library_df["adduct"].to_numpy()
@@ -51,6 +63,7 @@ def build_reference_library(
     intensities = library_df["ms2_normalized_intensities"].to_numpy()[order]
 
     cleaned_mz, cleaned_probs = [], []
+    cleaned_spectra = [] if not entropy_weight else None
     for mz, intensity, pmz in zip(mzs, intensities, precursor_mz):
         clean_mz, clean_probs = similarity.clean_spectrum(
             mz,
@@ -63,12 +76,15 @@ def build_reference_library(
         )
         cleaned_mz.append(clean_mz)
         cleaned_probs.append(clean_probs)
+        if cleaned_spectra is not None:
+            cleaned_spectra.append(similarity.build_spectrum(clean_mz, clean_probs))
 
     return ReferenceLibrary(
         inchikey14=inchikey14,
         neutral_mass=neutral_mass,
         cleaned_mz=cleaned_mz,
         cleaned_probs=cleaned_probs,
+        cleaned_spectra=cleaned_spectra,
     )
 
 
