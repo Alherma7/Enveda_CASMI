@@ -1,0 +1,119 @@
+"""Tier-simulation harness (spec Section 4.2).
+
+Labels held-out molecules into simulated novelty tiers so Channel
+evaluations can report MRR@25 per tier, not only pooled, mirroring the
+real competition's Class 1/2/3 split. Prototyped against real data in
+notebooks/02_channel1_library_match.ipynb before graduating here
+(structuring-ml-projects skill's graduation rule).
+
+Candidate pool: callers pass the COCONUT `inchikey14` set as
+`candidate_pool_inchikeys` (PubChem is deferred). Tier 3-sim is then
+"single-library and not in COCONUT", reached naturally;
+`forced_tier3_fraction` remains as an optional knob (default 0.0).
+
+AMENDMENT 2026-09-21 (see the Channel 1 plan's amendment): Channel 1 itself
+only evaluates tier1_sim vs. no reference — tier2_sim/tier3_sim and the
+candidate-pool choice belong to the later database-retrieval channel. This
+module still builds all three tiers because it is a reusable component, but
+Channel 1's own evaluation does not consume the tier2_sim/tier3_sim split.
+"""
+import numpy as np
+import pandas as pd
+
+from src import config
+
+
+def label_tiers(
+    train_df: pd.DataFrame,
+    held_out_inchikeys: set[str],
+    candidate_pool_inchikeys: set[str],
+    forced_tier3_fraction: float = 0.0,
+    random_state: int = config.RANDOM_STATE,
+) -> dict[str, str]:
+    """Label each `inchikey14` in `held_out_inchikeys` into one of
+    `"tier1_sim"`, `"tier2_sim"`, `"tier3_sim"` (spec Section 4.2):
+
+    - tier1_sim: the structure was measured by more than one `ingest_lib`
+      in `train_df` — one library's spectra can be reserved as "library"
+      reference while another library's spectra are held out as "query",
+      simulating "already has public reference spectra" (Class 1).
+    - tier2_sim: single-library structure, present in
+      `candidate_pool_inchikeys` — reachable by retrieval but not by
+      direct library match (Class 2).
+    - tier3_sim: not in `candidate_pool_inchikeys` (naturally, or via
+      `forced_tier3_fraction` deliberately reassigning a random subset of
+      otherwise-tier2_sim molecules) — simulates "not in PubChem" (Class 3).
+
+    `forced_tier3_fraction` never reassigns tier1_sim molecules: a
+    structure with public reference spectra is definitionally a known
+    structure, so forcing it into "not in any database" would
+    misrepresent the real Class 1/3 relationship.
+    """
+    lib_counts = train_df.groupby("inchikey14")["ingest_lib"].nunique()
+
+    forced_tier3: set[str] = set()
+    if forced_tier3_fraction > 0:
+        eligible = sorted(
+            key
+            for key in held_out_inchikeys
+            if key in candidate_pool_inchikeys and lib_counts.get(key, 0) <= 1
+        )
+        n_force = int(round(forced_tier3_fraction * len(eligible)))
+        if n_force > 0:
+            rng = np.random.default_rng(random_state)
+            chosen = rng.choice(np.array(eligible, dtype=object), size=n_force, replace=False)
+            forced_tier3 = set(chosen)
+
+    tiers = {}
+    for key in held_out_inchikeys:
+        if key in forced_tier3:
+            tiers[key] = "tier3_sim"
+        elif lib_counts.get(key, 0) > 1:
+            tiers[key] = "tier1_sim"
+        elif key in candidate_pool_inchikeys:
+            tiers[key] = "tier2_sim"
+        else:
+            tiers[key] = "tier3_sim"
+    return tiers
+
+
+def build_library_pool_mask(
+    train_df: pd.DataFrame,
+    fold_train_mask: pd.Series,
+    tiers: dict[str, str],
+    random_state: int = config.RANDOM_STATE,
+) -> pd.Series:
+    """The "library" side of a tier-simulation evaluation: `fold_train_mask`
+    plus, for each tier1_sim held-out molecule, exactly one of its
+    `ingest_lib`s' rows (chosen deterministically via `random_state`),
+    simulating "this structure already has public reference spectra
+    elsewhere" while leaving its other library's rows free to be scored
+    as a query in `build_query_rows`. Prototyped in
+    notebooks/02_channel1_library_match.ipynb before graduating here.
+    """
+    rng = np.random.default_rng(random_state)
+    mask = fold_train_mask.copy()
+    for inchikey14, tier in sorted(tiers.items()):
+        if tier != "tier1_sim":
+            continue
+        rows = train_df.index[train_df["inchikey14"] == inchikey14]
+        libs = sorted(train_df.loc[rows, "ingest_lib"].unique())
+        reference_lib = rng.choice(np.array(libs, dtype=object))
+        reference_rows = rows[train_df.loc[rows, "ingest_lib"] == reference_lib]
+        mask.loc[reference_rows] = True
+    return mask
+
+
+def build_query_rows(
+    train_df: pd.DataFrame,
+    tiers: dict[str, str],
+    library_pool_mask: pd.Series,
+) -> pd.Index:
+    """Rows to use as query evidence: every row belonging to a held-out
+    `inchikey14` (a key of `tiers`) that was NOT reserved into the library
+    pool. For tier1_sim molecules this is their non-reserved library's
+    rows; for tier2_sim/tier3_sim molecules (single-library, nothing
+    reserved) this is all of their rows.
+    """
+    held_out_mask = train_df["inchikey14"].isin(tiers.keys())
+    return train_df.index[held_out_mask & ~library_pool_mask]
