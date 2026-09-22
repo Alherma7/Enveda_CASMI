@@ -73,6 +73,32 @@ def test_clean_spectrum_entropy_weighting_leaves_high_entropy_spectra_unchanged(
     np.testing.assert_allclose(weighted, unweighted)
 
 
+def test_clean_spectrum_drops_peaks_above_precursor_plus_2da():
+    mz = np.array([100.0, 200.0, 203.5, 300.0])  # precursor=200 -> keep <= 202
+    intensities = np.array([10.0, 10.0, 10.0, 10.0])
+
+    out_mz, _ = similarity.clean_spectrum(
+        mz, intensities, precursor_mz=200.0, intensity_floor=0.0, entropy_weight=False
+    )
+
+    assert list(out_mz) == [100.0, 200.0]
+
+
+def test_clean_spectrum_precursor_filter_is_a_noop_when_none():
+    mz = np.array([100.0, 200.0, 300.0])
+    intensities = np.array([10.0, 10.0, 10.0])
+
+    without_precursor = similarity.clean_spectrum(
+        mz, intensities, intensity_floor=0.0, entropy_weight=False
+    )
+    with_none_precursor = similarity.clean_spectrum(
+        mz, intensities, precursor_mz=None, intensity_floor=0.0, entropy_weight=False
+    )
+
+    np.testing.assert_array_equal(without_precursor[0], with_none_precursor[0])
+    np.testing.assert_array_equal(without_precursor[1], with_none_precursor[1])
+
+
 def test_entropy_similarity_is_one_for_identical_spectra():
     mz = np.array([100.0, 200.0])
     probs = np.array([0.5, 0.5])

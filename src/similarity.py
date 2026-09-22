@@ -19,13 +19,21 @@ from matchms.similarity import CosineGreedy
 def clean_spectrum(
     mz: np.ndarray,
     intensities: np.ndarray,
+    precursor_mz: float | None = None,
     intensity_floor: float = 0.002,
     max_peaks: int = 256,
     intensity_power: float = 1.0,
     entropy_weight: bool = True,
 ) -> tuple[np.ndarray, np.ndarray]:
-    """Floor + top-K peak selection, then convert intensities to a
-    probability distribution (`intensity ** intensity_power`, normalized).
+    """Optional precursor filter, floor + top-K peak selection, then
+    convert intensities to a probability distribution
+    (`intensity ** intensity_power`, normalized).
+
+    If `precursor_mz` is given (Channel 1 plan amendment 2026-09-21, point
+    6), peaks with `mz > precursor_mz + 2` are dropped first — they cannot
+    be real fragments (heavier than the intact precursor) and are isotope/
+    multimer noise. `precursor_mz=None` (default) skips this step, matching
+    the pre-amendment behavior used by the Task 3/4 pairwise comparisons.
 
     If `entropy_weight`, spectra whose raw spectral entropy is below 3.0
     nats (dominated by one or a few peaks) get their probabilities
@@ -35,12 +43,19 @@ def clean_spectrum(
 
     Returns `(mz, probabilities)`, both sorted by ascending `mz`, with
     `probabilities.sum() == 1.0`. Returns two empty arrays if `mz` is
-    empty or every intensity is non-positive.
+    empty, every intensity is non-positive, or the precursor filter drops
+    every peak.
     """
     mz = np.asarray(mz, dtype=np.float64)
     intensities = np.asarray(intensities, dtype=np.float64)
     if len(mz) == 0:
         return np.empty(0), np.empty(0)
+
+    if precursor_mz is not None and not np.isnan(precursor_mz):
+        keep_precursor = mz <= precursor_mz + 2.0
+        mz, intensities = mz[keep_precursor], intensities[keep_precursor]
+        if len(mz) == 0:
+            return np.empty(0), np.empty(0)
 
     max_intensity = intensities.max()
     if max_intensity <= 0:
