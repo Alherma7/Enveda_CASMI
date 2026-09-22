@@ -1239,7 +1239,7 @@ git commit -m "Prototype+graduate src.tiersim library-pool/query-row assignment"
 - Produces: `candidates.ReferenceLibrary` (dataclass), `candidates.build_reference_library`,
   `candidates.candidates_within_ppm`.
 
-- [ ] **Step 1: Prototype in the notebook — check the ppm window returns a sane candidate count on real masses**
+- [x] **Step 1: Prototype in the notebook — check the ppm window returns a sane candidate count on real masses**
 
 Cell 23 (markdown): "**What we're doing:** build a neutral-mass-sorted index over
 `sample_train` and check that a real molecule's own neutral mass, queried at the top-1
@@ -1310,7 +1310,7 @@ in its own ppm window and that a target 50 Da away returns nothing — if the mo
 doesn't find itself, `features.neutral_mass` or the ppm arithmetic has a sign/scale bug
 that would silently break every later Channel 1 result.]"
 
-- [ ] **Step 2: Graduate to `src/candidates.py`**
+- [x] **Step 2: Graduate to `src/candidates.py`**
 
 ```python
 """Reference-spectra library index for Channel 1 (library match, spec Section 5).
@@ -1389,7 +1389,7 @@ def candidates_within_ppm(
     return np.arange(lo, hi)
 ```
 
-- [ ] **Step 3: Write the unit test**
+- [x] **Step 3: Write the unit test**
 
 ```python
 # tests/test_candidates.py
@@ -1470,12 +1470,12 @@ def test_candidates_within_ppm_excludes_masses_outside_the_window():
     assert len(idx_far) == 0
 ```
 
-- [ ] **Step 4: Run the test**
+- [x] **Step 4: Run the test**
 
 Run: `pytest tests/test_candidates.py -v`
 Expected: 5 passed.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add notebooks/02_channel1_library_match.ipynb src/candidates.py tests/test_candidates.py
