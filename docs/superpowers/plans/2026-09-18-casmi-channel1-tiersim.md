@@ -807,7 +807,7 @@ git commit -m "Prototype+graduate src.similarity.cosine_similarity via matchms (
   candidate_pool_inchikeys: set[str], forced_tier3_fraction: float = 0.0, random_state:
   int = config.RANDOM_STATE) -> dict[str, str]`.
 
-- [ ] **Step 1: Prototype in the notebook — verify the known multi/single-library examples land where expected**
+- [x] **Step 1: Prototype in the notebook — verify the known multi/single-library examples land where expected**
 
 Cell 15 (markdown): "**What we're doing:** spec Section 4.2 defines tier1_sim as 'has
 reference spectra remaining in the fold's library side.' Since `split_by_inchikey14`
@@ -862,7 +862,7 @@ landed on the expected tier once run; record the overall sample's tier split —
 50 structures this won't match the top-1 author's real-scale percentages yet, that
 validation happens on the full held-out cohort in Task 9.]"
 
-- [ ] **Step 2: Graduate to `src/tiersim.py`**
+- [x] **Step 2: Graduate to `src/tiersim.py`**
 
 ```python
 """Tier-simulation harness (spec Section 4.2).
@@ -938,7 +938,7 @@ def label_tiers(
     return tiers
 ```
 
-- [ ] **Step 3: Write the unit test**
+- [x] **Step 3: Write the unit test**
 
 ```python
 # tests/test_tiersim.py
@@ -1024,12 +1024,12 @@ def test_label_tiers_is_deterministic_given_random_state():
     assert tiers_a == tiers_b
 ```
 
-- [ ] **Step 4: Run the test**
+- [x] **Step 4: Run the test**
 
 Run: `pytest tests/test_tiersim.py -v`
 Expected: 6 passed.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add notebooks/02_channel1_library_match.ipynb src/tiersim.py tests/test_tiersim.py
@@ -1050,7 +1050,7 @@ git commit -m "Prototype+graduate src.tiersim.label_tiers (spec Section 4.2)"
   pd.Series`, `tiersim.build_query_rows(train_df: pd.DataFrame, tiers: dict[str, str],
   library_pool_mask: pd.Series) -> pd.Index`.
 
-- [ ] **Step 1: Prototype in the notebook — verify the multi-library example gets split correctly**
+- [x] **Step 1: Prototype in the notebook — verify the multi-library example gets split correctly**
 
 Cell 19 (markdown): "**What we're doing:** for `multi_lib_example` (tier1_sim), exactly
 one of its two libraries' rows should end up in the library pool, and the other should
@@ -1093,7 +1093,7 @@ Cell 22 (markdown): "**Finding + what this means:** [confirm both counts are exa
 once run — a 0 or 2 here means `build_library_pool_mask`/`build_query_rows` has a bug,
 since a tier1_sim molecule must have exactly one library reserved and the rest queried.]"
 
-- [ ] **Step 2: Graduate to `src/tiersim.py`**
+- [x] **Step 2: Graduate to `src/tiersim.py`**
 
 Append (verbatim) to `src/tiersim.py`:
 
@@ -1140,7 +1140,7 @@ def build_query_rows(
     return train_df.index[held_out_mask & ~library_pool_mask]
 ```
 
-- [ ] **Step 3: Write the unit test**
+- [x] **Step 3: Write the unit test**
 
 ```python
 # append to tests/test_tiersim.py
@@ -1213,12 +1213,12 @@ def test_build_query_rows_returns_all_rows_for_single_library_held_out_molecules
     assert list(query_rows) == [2]
 ```
 
-- [ ] **Step 4: Run the test**
+- [x] **Step 4: Run the test**
 
 Run: `pytest tests/test_tiersim.py -v`
 Expected: 11 passed.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add notebooks/02_channel1_library_match.ipynb src/tiersim.py tests/test_tiersim.py
