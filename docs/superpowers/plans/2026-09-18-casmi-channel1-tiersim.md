@@ -1497,7 +1497,7 @@ git commit -m "Prototype+graduate src.candidates.ReferenceLibrary (ppm-window in
 - Produces: `channel1.predict_channel1(...)`, `channel1.inchikey14_to_smiles(...)`,
   `channel1.to_submission_format(...)`.
 
-- [ ] **Step 1: Prototype in the notebook — run Channel 1 on the real prototyping sample and eyeball the result**
+- [x] **Step 1: Prototype in the notebook — run Channel 1 on the real prototyping sample and eyeball the result**
 
 Cell 27 (markdown): "**What we're doing:** tie everything together and run Channel 1 on
 `multi_lib_example`'s query spectrum against `sample_library`. Its own structure should
@@ -1555,7 +1555,7 @@ Cell 30 (markdown): "**Finding + what this means:** [confirm `multi_lib_example`
 at or near the top of its own top-5 once run. If it doesn't, stop and debug here — do not
 proceed to Task 9's full-scale gated comparison on top of an unverified retrieval loop.]"
 
-- [ ] **Step 2: Prototype the submission-format conversion**
+- [x] **Step 2: Prototype the submission-format conversion**
 
 Cell 31 (code):
 ```python
@@ -1581,7 +1581,7 @@ print(proto_submission[multi_lib_example])
 Cell 33 (markdown): "**Finding + what this means:** [confirm the output is a list of
 valid-looking SMILES strings, length <= 5, once run.]"
 
-- [ ] **Step 3: Graduate to `src/channel1.py`**
+- [x] **Step 3: Graduate to `src/channel1.py`**
 
 ```python
 """Channel 1: direct library match via spectral similarity (spec Section 5).
@@ -1698,7 +1698,7 @@ def to_submission_format(
     return submission
 ```
 
-- [ ] **Step 4: Write the unit test**
+- [x] **Step 4: Write the unit test**
 
 ```python
 # tests/test_channel1.py
@@ -1806,12 +1806,12 @@ def test_to_submission_format_skips_candidates_missing_from_the_smiles_lookup():
     assert submission == {"m1": ["CCO"]}
 ```
 
-- [ ] **Step 5: Run the test**
+- [x] **Step 5: Run the test**
 
 Run: `pytest tests/test_channel1.py -v`
 Expected: 7 passed.
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add notebooks/02_channel1_library_match.ipynb src/channel1.py tests/test_channel1.py
