@@ -1,0 +1,115 @@
+"""Channel 1: direct library match via spectral similarity (spec Section 5).
+
+Prototyped against real data in notebooks/02_channel1_library_match.ipynb
+before graduating here (structuring-ml-projects skill's graduation rule).
+"""
+from collections import defaultdict
+
+import numpy as np
+import pandas as pd
+
+from src import config, features, similarity
+from src.candidates import ReferenceLibrary, candidates_within_ppm
+
+
+def predict_channel1(
+    query_df: pd.DataFrame,
+    library: ReferenceLibrary,
+    ppm_window: float = 8.5,
+    entropy_weight: bool = True,
+    intensity_floor: float = 0.002,
+    max_peaks: int = 256,
+    intensity_power: float = 1.0,
+    mz_tolerance: float = 0.01,
+) -> dict[str, list[tuple[str, float]]]:
+    """For each `molecule_id` in `query_df`, score every library candidate
+    within `ppm_window` ppm of any of its spectra's neutral mass, keeping
+    the MAX similarity per candidate `inchikey14` across all of the
+    molecule's spectra (mirrors the top-1 solution's `lib_sim`). Returns
+    `molecule_id -> [(inchikey14, score), ...]` sorted by descending score.
+
+    **Design note:** groups by whatever is in `query_df`'s `molecule_id`
+    column — for a real submission that is the competition's own
+    `molecule_id`, but for the tier-simulation harness the caller
+    deliberately sets `query_df["molecule_id"] = query_df["inchikey14"]`
+    so held-out spectra aggregate by structure, matching how
+    `split_by_inchikey14` groups folds.
+
+    Each query spectrum is cleaned with its own row's `precursor_mz`
+    (Channel 1 plan amendment point 6 — query spectra are train data too).
+    Rows whose adduct is outside `config.ADDUCTS`, or whose spectrum is
+    empty after `similarity.clean_spectrum`, contribute no evidence and
+    are silently skipped.
+    """
+    query_neutral_mass = features.neutral_mass(
+        query_df["precursor_mz"].to_numpy(), query_df["adduct"].to_numpy()
+    )
+    best_score: dict[str, dict[str, float]] = defaultdict(dict)
+
+    for row_idx, (_, row) in enumerate(query_df.iterrows()):
+        target_mass = query_neutral_mass[row_idx]
+        if np.isnan(target_mass):
+            continue
+        molecule_id = row["molecule_id"]
+        query_mz, query_probs = similarity.clean_spectrum(
+            row["ms2_mzs"],
+            row["ms2_normalized_intensities"],
+            precursor_mz=row["precursor_mz"],
+            intensity_floor=intensity_floor,
+            max_peaks=max_peaks,
+            intensity_power=intensity_power,
+            entropy_weight=entropy_weight,
+        )
+        if len(query_mz) == 0:
+            continue
+
+        cand_idx = candidates_within_ppm(library, target_mass, ppm_window)
+        for i in cand_idx:
+            ref_mz, ref_probs = library.cleaned_mz[i], library.cleaned_probs[i]
+            if len(ref_mz) == 0:
+                continue
+            if entropy_weight:
+                score = similarity.entropy_similarity(query_mz, query_probs, ref_mz, ref_probs, mz_tolerance)
+            else:
+                score = similarity.cosine_similarity(query_mz, query_probs, ref_mz, ref_probs, mz_tolerance)
+            key = library.inchikey14[i]
+            if score > best_score[molecule_id].get(key, -1.0):
+                best_score[molecule_id][key] = score
+
+    return {
+        molecule_id: sorted(scores.items(), key=lambda item: -item[1])
+        for molecule_id, scores in best_score.items()
+    }
+
+
+def inchikey14_to_smiles(train_df: pd.DataFrame) -> dict[str, str]:
+    """One representative `normalized_smiles` per `inchikey14` (first
+    occurrence). Exact choice among duplicates doesn't matter for scoring:
+    `evaluate.mrr_at_25` matches by re-derived InChIKey14, not by string
+    equality, so any valid SMILES reducing to that InChIKey14 is
+    equivalent."""
+    return (
+        train_df.drop_duplicates("inchikey14")
+        .set_index("inchikey14")["normalized_smiles"]
+        .to_dict()
+    )
+
+
+def to_submission_format(
+    ranked_predictions: dict[str, list[tuple[str, float]]],
+    smiles_lookup: dict[str, str],
+    topn: int = config.TOPN,
+) -> dict[str, list[str]]:
+    """Convert `predict_channel1`'s `inchikey14`-ranked output into the
+    `molecule_id -> [smiles, ...]` shape `evaluate.mrr_at_25` expects.
+    Candidates with no entry in `smiles_lookup` are dropped rather than
+    raising."""
+    submission = {}
+    for molecule_id, ranked in ranked_predictions.items():
+        smiles_list = [
+            smiles_lookup[inchikey14]
+            for inchikey14, _score in ranked[:topn]
+            if inchikey14 in smiles_lookup
+        ]
+        submission[molecule_id] = smiles_list
+    return submission
