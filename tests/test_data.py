@@ -15,6 +15,85 @@ def test_load_raw_data_reads_parquet(tmp_path):
     pd.testing.assert_frame_equal(result.reset_index(drop=True), expected)
 
 
+def _write_multi_row_group_parquet(path, n_rows=300, row_group_size=64):
+    """A parquet file with several row groups and a variable-length list
+    column — the shape `load_rows_by_position` has to stream."""
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+
+    frame = pd.DataFrame(
+        {
+            "idx": np.arange(n_rows),
+            "name": [f"row{i}" for i in range(n_rows)],
+            "peaks": [np.arange(float(i % 5 + 1)) for i in range(n_rows)],
+        }
+    )
+    pq.write_table(pa.Table.from_pandas(frame, preserve_index=False), path,
+                   row_group_size=row_group_size)
+    return frame
+
+
+def test_load_metadata_reads_only_the_requested_columns(tmp_path):
+    path = tmp_path / "fixture.parquet"
+    _write_multi_row_group_parquet(path)
+
+    result = data.load_metadata(path, columns=["idx", "name"])
+
+    assert list(result.columns) == ["idx", "name"]
+    assert len(result) == 300
+
+
+def test_load_rows_by_position_returns_exactly_those_rows(tmp_path):
+    path = tmp_path / "fixture.parquet"
+    expected = _write_multi_row_group_parquet(path)
+
+    result = data.load_rows_by_position(path, [5, 70, 71, 299], columns=["idx", "name"])
+
+    assert list(result["idx"]) == [5, 70, 71, 299]
+    assert list(result["name"]) == list(expected.loc[[5, 70, 71, 299], "name"])
+
+
+def test_load_rows_by_position_indexes_by_original_row_position(tmp_path):
+    path = tmp_path / "fixture.parquet"
+    _write_multi_row_group_parquet(path)
+
+    result = data.load_rows_by_position(path, [130, 4, 4, 200], columns=["idx"])
+
+    assert list(result.index) == [4, 130, 200]  # deduplicated and ascending
+    assert list(result["idx"]) == [4, 130, 200]
+
+
+def test_load_rows_by_position_preserves_variable_length_array_cells(tmp_path):
+    path = tmp_path / "fixture.parquet"
+    _write_multi_row_group_parquet(path)
+
+    result = data.load_rows_by_position(path, [3, 199], columns=["peaks"])
+
+    np.testing.assert_array_equal(result.loc[3, "peaks"], np.arange(4.0))
+    np.testing.assert_array_equal(result.loc[199, "peaks"], np.arange(5.0))
+
+
+def test_load_rows_by_position_matches_a_full_read(tmp_path):
+    path = tmp_path / "fixture.parquet"
+    _write_multi_row_group_parquet(path)
+    wanted = [0, 1, 63, 64, 65, 128, 299]
+
+    streamed = data.load_rows_by_position(path, wanted, columns=["idx", "name"])
+    full = data.load_raw_data(path).loc[wanted, ["idx", "name"]]
+
+    pd.testing.assert_frame_equal(streamed, full)
+
+
+def test_load_rows_by_position_returns_an_empty_frame_for_no_rows(tmp_path):
+    path = tmp_path / "fixture.parquet"
+    _write_multi_row_group_parquet(path)
+
+    result = data.load_rows_by_position(path, [], columns=["idx"])
+
+    assert len(result) == 0
+    assert list(result.columns) == ["idx"]
+
+
 def _make_grouped_fixture():
     # 5 unique inchikey14 groups, with 2-5 rows each (mimics multiple spectra
     # per structure) — the exact scenario a row-level split would leak.
