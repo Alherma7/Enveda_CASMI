@@ -148,7 +148,7 @@ nothing until then.
   structure (tier1_sim material) and at least one single-library structure, rather than a
   purely random slice that might miss both cases.
 
-- [ ] **Step 1: Load real data and pick a realistic prototyping sample**
+- [x] **Step 1: Load real data and pick a realistic prototyping sample**
 
 Cell 1 (code):
 ```python
@@ -198,7 +198,7 @@ print(f"multi-library example: {multi_lib_example} ({lib_counts[multi_lib_exampl
 print(f"single-library example: {single_lib_example}")
 ```
 
-- [ ] **Step 2: Commit the notebook skeleton**
+- [x] **Step 2: Commit the notebook skeleton**
 
 ```bash
 git add notebooks/02_channel1_library_match.ipynb
@@ -221,7 +221,7 @@ git commit -m "Start Channel 1 notebook: real-data prototyping sample"
   float = 1.0, entropy_weight: bool = True) -> tuple[np.ndarray, np.ndarray]`. Every later
   task calls this before scoring a spectrum.
 
-- [ ] **Step 1: Prototype in the notebook against a real spectrum**
+- [x] **Step 1: Prototype in the notebook against a real spectrum**
 
 Cell 4 (markdown): "**What we're doing:** reproduce the top-1 forum solution's peak
 cleaning (floor + top-K + optional entropy-adaptive reweighting) — sourced against Li et
@@ -292,7 +292,7 @@ whether the cleaned spectrum's shape still looks like a plausible fragmentation 
 once run — a cleaned spectrum with 0 peaks, or one that discarded the base peak, signals
 a bug before this function ever reaches `src/`.]"
 
-- [ ] **Step 2: Graduate to `src/similarity.py`**
+- [x] **Step 2: Graduate to `src/similarity.py`**
 
 Move the function from Cell 5 verbatim into `src/similarity.py`, adding the module
 docstring and function docstring below (this is the same code — the notebook cell already
@@ -372,7 +372,7 @@ def clean_spectrum(
     return mz, probs
 ```
 
-- [ ] **Step 3: Write the unit test (known inputs, per the skill's step 5 — plumbing, not model quality)**
+- [x] **Step 3: Write the unit test (known inputs, per the skill's step 5 — plumbing, not model quality)**
 
 ```python
 # tests/test_similarity.py
@@ -451,12 +451,12 @@ def test_clean_spectrum_entropy_weighting_leaves_high_entropy_spectra_unchanged(
     np.testing.assert_allclose(weighted, unweighted)
 ```
 
-- [ ] **Step 4: Run the test**
+- [x] **Step 4: Run the test**
 
 Run: `pytest tests/test_similarity.py -v`
 Expected: 7 passed.
 
-- [ ] **Step 5: Commit notebook + src + test together**
+- [x] **Step 5: Commit notebook + src + test together**
 
 ```bash
 git add notebooks/02_channel1_library_match.ipynb src/similarity.py tests/test_similarity.py
@@ -475,7 +475,7 @@ git commit -m "Prototype+graduate src.similarity.clean_spectrum (top-1 peak clea
 - Produces: `similarity.entropy_similarity(query_mz: np.ndarray, query_probs: np.ndarray,
   ref_mz: np.ndarray, ref_probs: np.ndarray, tolerance: float = 0.01) -> float`.
 
-- [ ] **Step 1: Prototype in the notebook — check it actually separates same-structure from different-structure spectra**
+- [x] **Step 1: Prototype in the notebook — check it actually separates same-structure from different-structure spectra**
 
 Cell 8 (markdown): "**What we're doing:** the whole point of a similarity metric is to
 score a same-structure pair higher than a different-structure pair. Prototype
@@ -549,7 +549,7 @@ different for direct comparison (worth checking `adduct`/`collision_energy_ev` f
 rows), or the metric itself has a bug. Either way, this is a real signal-quality check to
 resolve before graduating.]"
 
-- [ ] **Step 2: Graduate to `src/similarity.py`**
+- [x] **Step 2: Graduate to `src/similarity.py`**
 
 Append `_entropy` and `entropy_similarity` (verbatim from Cell 9) to `src/similarity.py`,
 with this docstring on `entropy_similarity`:
@@ -575,7 +575,7 @@ def entropy_similarity(
     """
 ```
 
-- [ ] **Step 3: Write the unit test**
+- [x] **Step 3: Write the unit test**
 
 ```python
 # append to tests/test_similarity.py
@@ -629,12 +629,12 @@ def test_entropy_similarity_is_symmetric():
     assert forward == pytest.approx(backward)
 ```
 
-- [ ] **Step 4: Run the test**
+- [x] **Step 4: Run the test**
 
 Run: `pytest tests/test_similarity.py -v`
 Expected: 12 passed.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add notebooks/02_channel1_library_match.ipynb src/similarity.py tests/test_similarity.py
@@ -654,7 +654,7 @@ git commit -m "Prototype+graduate src.similarity.entropy_similarity (Li et al. 2
   ref_mz: np.ndarray, ref_probs: np.ndarray, tolerance: float = 0.01) -> float` — the
   baseline arm for Channel 1's Section 5 open question.
 
-- [ ] **Step 1: Install `matchms`**
+- [x] **Step 1: Install `matchms`**
 
 Run: `conda run -n casmi2026 pip install matchms`
 (Per this project's memory: local conda cannot resolve conda-forge's `__win` virtual
@@ -668,7 +668,7 @@ Add to `environment.yml`'s `pip:` list:
       # torch: ...
 ```
 
-- [ ] **Step 2: Prototype in the notebook — same sanity check as Task 3, different metric**
+- [x] **Step 2: Prototype in the notebook — same sanity check as Task 3, different metric**
 
 Cell 12 (code):
 ```python
@@ -709,7 +709,7 @@ score compares to entropy_similarity's (Task 3) on the identical pair — an ear
 informal read on the Section 5 open question, to be settled properly by the full paired
 gate in Task 9, not decided here.]"
 
-- [ ] **Step 3: Graduate to `src/similarity.py`**
+- [x] **Step 3: Graduate to `src/similarity.py`**
 
 Append (verbatim) to `src/similarity.py`:
 
@@ -747,7 +747,7 @@ def cosine_similarity(
     return float(result["score"])
 ```
 
-- [ ] **Step 4: Write the unit test**
+- [x] **Step 4: Write the unit test**
 
 ```python
 # append to tests/test_similarity.py
@@ -780,12 +780,12 @@ def test_cosine_similarity_returns_zero_for_empty_input():
     assert similarity.cosine_similarity(np.array([100.0]), np.array([1.0]), np.array([]), np.array([])) == 0.0
 ```
 
-- [ ] **Step 5: Run the test**
+- [x] **Step 5: Run the test**
 
 Run: `pytest tests/test_similarity.py -v`
 Expected: 15 passed.
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add notebooks/02_channel1_library_match.ipynb src/similarity.py tests/test_similarity.py environment.yml
