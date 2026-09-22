@@ -18,6 +18,9 @@ overlap between the rule and cosine>=0.99 on comparable-energy pairs; the
 rule is conservative, missing 122 of 807 cosine>=0.99 pairs).
 """
 import numpy as np
+import pandas as pd
+
+from src import similarity
 
 MIN_PEAKS = 7
 MZ_ROUND_TOL = 6e-4
@@ -106,3 +109,76 @@ def collision_energy_is_comparable(ce1: float | None, ce2: float | None) -> bool
     if ce1_known != ce2_known:
         return False
     return abs(ce1 - ce2) <= MAX_COLLISION_ENERGY_DIFF_EV
+
+
+def _scalar_collision_energy(collision_energy_ev) -> float | None:
+    """Reduce a possibly multi-value `collision_energy_ev` cell (some rows
+    are a merged/stacked-energy spectrum) to one comparable number via its
+    mean. `None`/empty stays `None` ("unknown")."""
+    if collision_energy_ev is None:
+        return None
+    arr = np.atleast_1d(collision_energy_ev).astype(np.float64)
+    arr = arr[~np.isnan(arr)]
+    return float(arr.mean()) if len(arr) else None
+
+
+def find_tier1_reference_overlap(
+    train_df: pd.DataFrame,
+    tiers: dict[str, str],
+    library_mask: pd.Series,
+    query_rows: pd.Index,
+) -> pd.DataFrame:
+    """For every tier1_sim molecule in `tiers`, check its reserved reference
+    row(s) (`library_mask`) against its own query row(s) (`query_rows`),
+    restricted to comparable-energy pairs (`collision_energy_is_comparable`).
+
+    Answers the Channel 1 plan amendment's point 3: "report how much tier 1
+    of the cohort drops, with the rule (lower bound) and with cosine >= 0.99
+    (sensitivity)" -- so both checks are computed together here, one pass
+    over the same pairs.
+
+    Returns a DataFrame indexed by `inchikey14` (only tier1_sim molecules)
+    with columns:
+    - `rule_duplicate`: True if any comparable-energy pair is a near-duplicate
+      by `is_near_duplicate`.
+    - `max_cosine`: the highest plain-cosine similarity among comparable-
+      energy pairs (NaN if no comparable-energy pair exists at all -- that
+      molecule cannot be checked by either criterion).
+    """
+    query_df = train_df.loc[query_rows]
+    library_df = train_df.loc[library_mask]
+
+    rows = []
+    for inchikey14, tier in tiers.items():
+        if tier != "tier1_sim":
+            continue
+        q_rows = query_df.loc[query_df["inchikey14"] == inchikey14]
+        r_rows = library_df.loc[library_df["inchikey14"] == inchikey14]
+
+        rule_duplicate = False
+        max_cosine = np.nan
+        for _, q in q_rows.iterrows():
+            ce_q = _scalar_collision_energy(q["collision_energy_ev"])
+            q_clean = similarity.clean_spectrum(
+                q["ms2_mzs"], q["ms2_normalized_intensities"], entropy_weight=False
+            )
+            for _, r in r_rows.iterrows():
+                ce_r = _scalar_collision_energy(r["collision_energy_ev"])
+                if not collision_energy_is_comparable(ce_q, ce_r):
+                    continue
+                verdict = is_near_duplicate(
+                    q["ms2_mzs"], q["ms2_normalized_intensities"],
+                    r["ms2_mzs"], r["ms2_normalized_intensities"],
+                )
+                if verdict:
+                    rule_duplicate = True
+                r_clean = similarity.clean_spectrum(
+                    r["ms2_mzs"], r["ms2_normalized_intensities"], entropy_weight=False
+                )
+                cosine = similarity.cosine_similarity(*q_clean, *r_clean)
+                if np.isnan(max_cosine) or cosine > max_cosine:
+                    max_cosine = cosine
+
+        rows.append({"inchikey14": inchikey14, "rule_duplicate": rule_duplicate, "max_cosine": max_cosine})
+
+    return pd.DataFrame(rows).set_index("inchikey14")
