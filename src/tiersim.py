@@ -128,3 +128,42 @@ def build_query_rows(
     """
     held_out_mask = train_df["inchikey14"].isin(tiers.keys())
     return train_df.index[held_out_mask & ~library_pool_mask]
+
+
+def cap_rows_per_molecule(
+    train_df: pd.DataFrame,
+    rows: pd.Index,
+    max_rows: int,
+    random_state: int = config.RANDOM_STATE,
+    group_col: str = "inchikey14",
+) -> pd.Index:
+    """At most `max_rows` of `rows` per `group_col` value, sampled without
+    replacement and seeded by `random_state`; molecules with fewer rows keep
+    all of them. Returns an ascending `pd.Index`.
+
+    Two reasons Channel 1's evaluation needs this, both from the plan:
+
+    - *Query side (Global Constraint "Match the test's spectra-per-molecule
+      when judging aggregation features").* `predict_channel1` keeps the MAX
+      similarity per candidate across all of a molecule's query spectra, so
+      more spectra per molecule mechanically inflates MRR. The public test
+      set averages ~3.03 spectra/molecule while the support cohort's raw
+      query set averages ~34, which would make the gate's MRR
+      un-translatable to the leaderboard.
+    - *Reference side (amendment point 6, "supports a per-molecule spectra
+      cap parameter").* A few real structures have 100-1,300+ spectra in one
+      library; uncapped they dominate both runtime and memory without adding
+      information.
+    """
+    if len(rows) == 0:
+        return pd.Index([], dtype=np.int64)
+    rng = np.random.default_rng(random_state)
+    kept = []
+    for _key, index in sorted(
+        train_df.loc[rows].groupby(group_col, observed=True).groups.items()
+    ):
+        index = np.asarray(index)
+        if len(index) > max_rows:
+            index = rng.choice(index, size=max_rows, replace=False)
+        kept.append(index)
+    return pd.Index(np.sort(np.concatenate(kept)))

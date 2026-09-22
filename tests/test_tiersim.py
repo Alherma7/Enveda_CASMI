@@ -141,3 +141,67 @@ def test_build_query_rows_returns_all_rows_for_single_library_held_out_molecules
     query_rows = tiersim.build_query_rows(train_df, tiers, library_mask)
 
     assert list(query_rows) == [2]
+
+
+def _make_capped_train_df():
+    # K1 has 5 rows, K2 has 2, K3 has 1
+    return pd.DataFrame(
+        {
+            "inchikey14": ["K1"] * 5 + ["K2"] * 2 + ["K3"],
+            "ingest_lib": ["gnps"] * 8,
+        }
+    )
+
+
+def test_cap_rows_per_molecule_limits_each_molecule_to_max_rows():
+    train_df = _make_capped_train_df()
+
+    capped = tiersim.cap_rows_per_molecule(train_df, train_df.index, max_rows=2, random_state=42)
+
+    counts = train_df.loc[capped, "inchikey14"].value_counts()
+    assert counts["K1"] == 2
+    assert counts["K2"] == 2
+    assert counts["K3"] == 1
+
+
+def test_cap_rows_per_molecule_keeps_every_row_when_under_the_cap():
+    train_df = _make_capped_train_df()
+
+    capped = tiersim.cap_rows_per_molecule(train_df, train_df.index, max_rows=10, random_state=42)
+
+    assert list(capped) == list(train_df.index)
+
+
+def test_cap_rows_per_molecule_only_returns_rows_it_was_given():
+    train_df = _make_capped_train_df()
+    rows = pd.Index([0, 1, 2, 5])  # three K1 rows and one K2 row
+
+    capped = tiersim.cap_rows_per_molecule(train_df, rows, max_rows=2, random_state=42)
+
+    assert set(capped).issubset(set(rows))
+    assert train_df.loc[capped, "inchikey14"].value_counts()["K1"] == 2
+
+
+def test_cap_rows_per_molecule_returns_an_ascending_index():
+    train_df = _make_capped_train_df()
+
+    capped = tiersim.cap_rows_per_molecule(train_df, train_df.index, max_rows=3, random_state=42)
+
+    assert list(capped) == sorted(capped)
+
+
+def test_cap_rows_per_molecule_is_deterministic_given_random_state():
+    train_df = _make_capped_train_df()
+
+    first = tiersim.cap_rows_per_molecule(train_df, train_df.index, max_rows=2, random_state=7)
+    second = tiersim.cap_rows_per_molecule(train_df, train_df.index, max_rows=2, random_state=7)
+
+    assert list(first) == list(second)
+
+
+def test_cap_rows_per_molecule_handles_an_empty_row_set():
+    train_df = _make_capped_train_df()
+
+    capped = tiersim.cap_rows_per_molecule(train_df, pd.Index([]), max_rows=2, random_state=42)
+
+    assert len(capped) == 0
