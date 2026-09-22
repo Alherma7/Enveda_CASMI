@@ -6,6 +6,8 @@ reduced to the first block of their InChIKey (InChIKey14); a prediction is
 correct when the two InChIKey14s match. This means stereocenters and
 tautomer form are never penalized.
 """
+from functools import lru_cache
+
 import numpy as np
 import rdkit
 from rdkit import Chem, RDLogger
@@ -24,9 +26,21 @@ RDLogger.DisableLog("rdApp.*")
 _TAUTOMER_ENUMERATOR = rdMolStandardize.TautomerEnumerator()
 
 
+@lru_cache(maxsize=500_000)
 def canonicalize_to_inchikey14(smiles: str) -> str | None:
     """Reduce a SMILES string to its tautomer-canonical InChIKey14, or None
-    if the SMILES doesn't parse."""
+    if the SMILES doesn't parse.
+
+    Memoized: the function is pure (same SMILES -> same key), and a single
+    MRR@25 evaluation calls it repeatedly on the same strings -- the same
+    candidate structure appears in many molecules' top-25 lists, and every
+    paired comparison scores the same candidate lists twice (once per arm).
+    Measured at ~35 ms per uncached call (RDKit tautomer canonicalization
+    dominates), so the cache is the difference between minutes and hours on
+    a full-cohort gate. Clear it with
+    `canonicalize_to_inchikey14.cache_clear()` if RDKit is ever reconfigured
+    mid-process.
+    """
     mol = Chem.MolFromSmiles(smiles)
     if mol is None:
         return None

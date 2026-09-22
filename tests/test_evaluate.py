@@ -123,3 +123,20 @@ def test_paired_bootstrap_ci_is_ordered_and_deterministic_given_seed():
 
     assert low_a <= high_a
     assert (low_a, high_a) == (low_b, high_b)
+
+
+def test_canonicalize_to_inchikey14_is_memoized():
+    """A full gate calls this tens of thousands of times on the same strings
+    (~35 ms each uncached); the cache is what keeps scoring in minutes."""
+    evaluate.canonicalize_to_inchikey14.cache_clear()
+
+    first = evaluate.canonicalize_to_inchikey14(GLUCOSE_FLAT)
+    hits_before = evaluate.canonicalize_to_inchikey14.cache_info().hits
+    second = evaluate.canonicalize_to_inchikey14(GLUCOSE_FLAT)
+
+    assert first == second == GLUCOSE_INCHIKEY14
+    assert evaluate.canonicalize_to_inchikey14.cache_info().hits == hits_before + 1
+
+
+def test_canonicalize_to_inchikey14_still_returns_none_for_unparseable_smiles():
+    assert evaluate.canonicalize_to_inchikey14("not-a-smiles") is None
