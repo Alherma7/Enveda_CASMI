@@ -28,9 +28,23 @@ def split_by_inchikey14(
     so a caller-side row shuffle has no effect on which group lands in which
     fold. Passing `shuffle=True` makes sklearn shuffle the groups internally
     before bin-packing, and `random_state` seeds that shuffle.
+
+    **Performance note (2026-09-22 fix):** `group_col` as `df[group_col].to_numpy()`
+    is numpy `object` dtype for a string column (like `inchikey14`) -- boxed
+    Python `str`, not numpy's native fixed-width unicode. `GroupKFold`'s
+    internals call `np.isin` on the groups array, and `np.isin` on `object`
+    dtype falls back to an O(len(groups) * len(test_group_ids)) per-element
+    Python `__eq__` loop instead of its fast sorted/hashed path -- confirmed
+    (via a synthetic reproduction at this project's real scale, 2.5M rows /
+    ~275k unique `inchikey14`) to take 3+ minutes for just the first fold.
+    This was the actual root cause of a real multi-hour stall this session,
+    initially misdiagnosed as a memory problem. Integer codes
+    (`pd.factorize`) carry the exact same group identity/equality
+    information `GroupKFold` needs and let `np.isin` use its fast path --
+    measured well under a second at the same real scale.
     """
     gkf = GroupKFold(n_splits=n_splits, shuffle=True, random_state=random_state)
-    groups = df[group_col].to_numpy()
+    groups = pd.factorize(df[group_col])[0]
     return list(gkf.split(np.zeros(len(df)), groups=groups))
 
 

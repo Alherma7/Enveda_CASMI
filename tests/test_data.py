@@ -115,6 +115,35 @@ def test_split_by_inchikey14_different_random_state_gives_different_assignment()
     )
 
 
+def test_split_by_inchikey14_is_fast_on_large_object_dtype_string_groups():
+    # Regression test for a real incident: np.isin (used internally by
+    # GroupKFold) falls back to an O(rows * groups_per_fold) Python-level
+    # loop on numpy `object` dtype (which is what a pandas string column's
+    # .to_numpy() produces -- boxed Python str, not numpy's native
+    # fixed-width unicode). At this project's real scale (2.5M rows, ~275k
+    # unique inchikey14) that took 3+ minutes for a single fold and was
+    # the actual root cause of a multi-hour stall initially misdiagnosed as
+    # a memory problem. This fixture is far smaller (50k rows, 5k groups)
+    # but large enough that the O(n*m) fallback would take well over the
+    # time budget below, while the fixed (factorize-based) implementation
+    # finishes in a small fraction of it.
+    import time
+
+    rng = np.random.default_rng(0)
+    n_groups = 5000
+    group_ids = np.array([f"KEY{i:06d}ABCDEF"[:14] for i in range(n_groups)], dtype=object)
+    groups = rng.choice(group_ids, size=50_000, replace=True)
+    df = pd.DataFrame({"inchikey14": groups, "value": rng.random(len(groups))})
+    assert df["inchikey14"].to_numpy().dtype == object
+
+    start = time.time()
+    folds = data.split_by_inchikey14(df, n_splits=5, random_state=42)
+    elapsed = time.time() - start
+
+    assert len(folds) == 5
+    assert elapsed < 10.0, f"split_by_inchikey14 took {elapsed:.1f}s on object-dtype groups (regression)"
+
+
 def test_save_output_writes_csv(tmp_path):
     path = tmp_path / "out.csv"
     df = pd.DataFrame({"molecule_id": ["m1"], "smiles": ["CCO"]})
