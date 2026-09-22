@@ -193,3 +193,44 @@ def test_cosine_similarity_from_spectra_returns_zero_when_either_spectrum_is_non
     assert similarity.cosine_similarity_from_spectra(None, spectrum) == 0.0
     assert similarity.cosine_similarity_from_spectra(spectrum, None) == 0.0
     assert similarity.cosine_similarity_from_spectra(None, None) == 0.0
+
+
+def test_cosine_greedy_instances_are_reused_per_tolerance():
+    """The hot-path optimization: one CosineGreedy per tolerance, not one per
+    pairwise call (measured 28 us vs 1,084 us per pair on real spectra)."""
+    first = similarity._cosine_greedy(0.01)
+    second = similarity._cosine_greedy(0.01)
+    other = similarity._cosine_greedy(0.005)
+
+    assert first is second
+    assert other is not first
+    assert other.tolerance == 0.005
+
+
+def test_cosine_similarity_is_unchanged_by_the_reused_instance():
+    """Reusing the instance and skipping metadata harmonization must not move
+    any score — this is the guard that the speedup stayed result-preserving."""
+    from matchms import Spectrum
+    from matchms.similarity import CosineGreedy
+
+    mz, probs = np.array([100.0, 150.0, 200.0]), np.array([0.2, 0.5, 0.3])
+    other_mz, other_probs = np.array([100.005, 150.0, 300.0]), np.array([0.4, 0.4, 0.2])
+
+    fresh = float(
+        CosineGreedy(tolerance=0.01)
+        .pair(
+            Spectrum(mz=other_mz, intensities=other_probs, metadata={}),
+            Spectrum(mz=mz, intensities=probs, metadata={}),
+        )["score"]
+    )
+
+    assert similarity.cosine_similarity(mz, probs, other_mz, other_probs) == pytest.approx(fresh)
+
+
+def test_build_spectrum_keeps_the_cleaned_peaks_verbatim():
+    mz, probs = np.array([100.0, 150.0]), np.array([0.25, 0.75])
+
+    spectrum = similarity.build_spectrum(mz, probs)
+
+    np.testing.assert_allclose(spectrum.peaks.mz, mz)
+    np.testing.assert_allclose(spectrum.peaks.intensities, probs)
