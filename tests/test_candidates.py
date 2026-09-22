@@ -96,3 +96,55 @@ def test_candidates_within_ppm_excludes_masses_outside_the_window():
     assert list(idx) == [0]
     idx_far = candidates.candidates_within_ppm(library, target_mass=150.0, ppm_window=8.5)
     assert len(idx_far) == 0
+
+
+def test_reachable_row_mask_keeps_only_rows_inside_some_query_window():
+    library_mass = np.array([100.0, 200.0, 300.0, 400.0])
+
+    mask = candidates.reachable_row_mask(library_mass, np.array([200.0, 400.0]), ppm_window=8.5)
+
+    assert list(mask) == [False, True, False, True]
+
+
+def test_reachable_row_mask_covers_every_row_a_window_spans():
+    library_mass = np.array([100.0, 100.0000005, 100.000001, 500.0])
+
+    mask = candidates.reachable_row_mask(library_mass, np.array([100.0]), ppm_window=8.5)
+
+    assert list(mask) == [True, True, True, False]
+
+
+def test_reachable_row_mask_agrees_with_candidates_within_ppm():
+    """The mask must be exactly the union of `candidates_within_ppm`'s hits --
+    that equivalence is what makes prefiltering result-preserving."""
+    rng = np.random.default_rng(0)
+    library_mass = np.sort(rng.uniform(100.0, 900.0, size=500))
+    query_mass = rng.uniform(100.0, 900.0, size=20)
+    library = candidates.ReferenceLibrary(
+        inchikey14=np.arange(500), neutral_mass=library_mass, cleaned_mz=[], cleaned_probs=[]
+    )
+
+    mask = candidates.reachable_row_mask(library_mass, query_mass, ppm_window=500.0)
+
+    expected = np.zeros(500, dtype=bool)
+    for mass in query_mass:
+        expected[candidates.candidates_within_ppm(library, mass, ppm_window=500.0)] = True
+    assert mask.sum() > 0
+    np.testing.assert_array_equal(mask, expected)
+
+
+def test_reachable_row_mask_ignores_nan_query_masses():
+    library_mass = np.array([100.0, 200.0])
+
+    mask = candidates.reachable_row_mask(library_mass, np.array([np.nan, 200.0]), ppm_window=8.5)
+
+    assert list(mask) == [False, True]
+
+
+def test_reachable_row_mask_returns_all_false_when_there_are_no_valid_queries():
+    library_mass = np.array([100.0, 200.0])
+
+    mask = candidates.reachable_row_mask(library_mass, np.array([np.nan]), ppm_window=8.5)
+
+    assert not mask.any()
+    assert len(mask) == 2
