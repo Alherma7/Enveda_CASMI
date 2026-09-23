@@ -121,7 +121,7 @@ def test_fast_channel2_rr_matches_score_arms_across_params(tmp_path):
         200.0, pool_mod.window(pool, 200.0, 8.5), np.array([1, 0], dtype=np.int64), np.array([0.9, 0.6])
     )
     evidence = {"T": ev}
-    lib = {"T": [("D2", 0.3)]}
+    lib = {"T": [("D2", 0.3), ("A2", 0.25)]}  # A2 (260 Da) is a library hit outside the ppm window
     padding = pd.DataFrame({"inchikey14": ["X"], "neutral_mass": [200.0]})
     prepared = class2eval.prepare_molecules(evidence, lib, pool, index, frozenset())
     for params in [
@@ -131,6 +131,7 @@ def test_fast_channel2_rr_matches_score_arms_across_params(tmp_path):
         channel2.Channel2Params(n_analog=1, sim_power=6.0, w=4.0),
         channel2.Channel2Params(n_analog=1, sim_power=6.0, w=4.0, gate_tau=0.2),  # D2's 0.3 hit is gated
         channel2.Channel2Params(gate_tau=0.5),  # gate never fires
+        channel2.Channel2Params(gate_tau=1e-9, w=16.0),  # every library hit first
     ]:
         slow = class2eval.score_arms(evidence, lib, pool, index, params, padding, frozenset())
         expected = slow.loc[slow["arm"] == "channel2", "rr"].to_numpy()

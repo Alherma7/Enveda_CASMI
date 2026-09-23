@@ -98,8 +98,16 @@ def _restrict_analogs(evidence: MoleculeEvidence, index: AnalogIndex, params: Ch
     return rows[inside][: params.n_analog], sims[inside][: params.n_analog]
 
 
-def _candidates(evidence: MoleculeEvidence, pool: CandidatePool, exclude: frozenset) -> np.ndarray:
+def _candidates(evidence: MoleculeEvidence, pool: CandidatePool, exclude: frozenset, lib_hits=()) -> np.ndarray:
+    """Pool rows in the ppm window, plus every Channel 1 library hit that is in
+    the pool even when it falls outside the window -- Channel 1 matches
+    measured masses to measured masses, so an imprecise precursor label (e.g.
+    2-decimal riken rows) can put the true structure's exact mass beyond
+    ±ppm_window; the first gate run lost 0.056 Class-1 MRR@25 this way."""
     cand = evidence.candidates
+    extra = [pool.row_of[key] for key in lib_hits if key in pool.row_of]
+    if extra:
+        cand = np.union1d(cand, np.asarray(extra, dtype=np.int64))
     if exclude and len(cand):
         keep = np.fromiter((key not in exclude for key in pool.inchikey14[cand]), dtype=bool, count=len(cand))
         cand = cand[keep]
@@ -114,7 +122,7 @@ def rank_evidence(
     params: Channel2Params,
     exclude: frozenset = frozenset(),
 ) -> list[str]:
-    cand = _candidates(evidence, pool, exclude)
+    cand = _candidates(evidence, pool, exclude, lib_hits)
     if len(cand) == 0:
         return []
     keys = pool.inchikey14[cand]

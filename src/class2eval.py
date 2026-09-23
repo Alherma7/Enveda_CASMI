@@ -130,13 +130,13 @@ def prepare_molecules(evidence, lib_predictions, pool, index, exclude) -> list:
     padding then never changes the truth's rank."""
     prepared = []
     for truth, ev in evidence.items():
-        cand = channel2._candidates(ev, pool, exclude)
+        lib_hits = dict(lib_predictions.get(truth, []))
+        cand = channel2._candidates(ev, pool, exclude, lib_hits)
         keys = pool.inchikey14[cand]
         hit = np.flatnonzero(keys == truth)
         if len(hit) == 0:
             prepared.append(None)
             continue
-        lib_hits = dict(lib_predictions.get(truth, []))
         prepared.append(
             PreparedMolecule(
                 truth_position=int(hit[0]),

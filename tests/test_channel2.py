@@ -98,3 +98,12 @@ def test_confidence_gate_keeps_confident_library_hits_on_top(tmp_path):
     assert gated["m1"][0] == "Y"
     below = channel2.predict_channel2(query, pool, index, lib, channel2.Channel2Params(w=4.0, gate_tau=0.95))
     assert below["m1"][0] == "X"  # 0.9 < tau: the gate does not fire
+
+
+def test_library_hits_outside_the_ppm_window_stay_candidates(tmp_path):
+    # R (186 Da) is 14 Da from the query's mass, far outside ±8.5 ppm, but Channel 1
+    # matched it (an imprecise precursor label); Channel 2 must not drop it
+    pool, index, query = _setup(tmp_path)
+    ranked = channel2.predict_channel2(query, pool, index, {"m1": [("R", 0.95)]}, channel2.Channel2Params(gate_tau=0.9))
+    assert ranked["m1"][0] == "R"
+    assert set(ranked["m1"]) == {"R", "X", "Y"}
