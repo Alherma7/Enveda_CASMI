@@ -87,6 +87,16 @@ test molecule from its LC-MS/MS spectra, scored by MRR@25. See
     (`candidates.reachable_row_mask`, result-preserving), and hoisting `CosineGreedy` out
     of the pairwise call (1,084 us -> 28 us per pair).
 
+- **Channel 2 candidate pool built (2026-09-23, `scripts/build_pool.py`, 89 s).** 726,800
+  unique structures: 477,252 from COCONUT (738,827 rows; 261,571 duplicate keys after
+  largest-fragment reduction, 4 unparsable) + 249,548 train structures not in COCONUT.
+  7,702 charged and 2,081 multi-fragment entries (largest fragment kept), flagged not
+  dropped. Keyed by **plain** InChIKey14 -- train's own convention (5,000/5,000 checked);
+  the metric's tautomer-canonical key differs for ~4%, which broke truth matching in the
+  first probe. Validation against the EDA: share of each library's structures whose pool
+  entry comes from COCONUT = np-examples 0.996, riken 0.792, mona 0.811, msdial 0.804,
+  massbank 0.635, gnps 0.373, enveda-180 0.000 -- matches EDA section 6 exactly.
+
 ## Row-wise noise floor (spec Section 4.6)
 
 **sd = 0.0118 MRR@25**, measured 2026-09-22 by resampling the 1,146 corrected tier1_sim
