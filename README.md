@@ -123,6 +123,20 @@ test molecule from its LC-MS/MS spectra, scored by MRR@25. See
   cross-lab matches score lower and fall under the gate -- the tuning Class-1 condition was an
   unvalidated substitute for test-like Class 1. Not shipped.
 
+- **Channel 2, third gate run (2026-09-23, report cohort's third look, EXPLORATORY / post hoc,
+  user-approved).** Diagnosis of run 2 confirmed the substitute failure: truths' Channel 1
+  score >= 0.95 in 76% of tuning Class-1 cases (median 1.000, re-uploaded duplicates) vs 1.8%
+  in np-examples (median 0.838). "Channel 1 hits first" (tau -> 0) is safe for Class 1 by
+  construction but collapses tuning Class 2 to 0.058 (below mass-only 0.090). Tau curve on
+  tuning (n=100, p=1, w=16): 0.95 0.1591, 0.90 0.1588, 0.80 0.1571, 0.70 0.1558, 0.60 0.1534,
+  0.50 0.1457, 0.30 0.1198. Picked **tau = 0.80** (lowest within 1 sd of the best; rule chosen
+  after run 2). Report cohort: Class 2 **0.440** (CI [+0.398, +0.482]); Class 1 **0.911 ->
+  0.860** (delta -0.052, CI [-0.079, -0.025]) -- still fails the strict no-regression rule.
+  Expected-value argument (not the pre-registered rule): Channel-1-only LB 0.151 implies ~17%
+  Class 1 in the hidden test; Channel 2 lowers the total only if Class 1 outnumbers Class 2
+  by > 8.5x. Next: a test-like Class-1 tuning condition (dedup'd references or half of
+  np-examples) so the strict rule can be met.
+
 ## Row-wise noise floor (spec Section 4.6)
 
 **sd = 0.0118 MRR@25**, measured 2026-09-22 by resampling the 1,146 corrected tier1_sim
