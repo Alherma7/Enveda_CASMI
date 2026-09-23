@@ -142,4 +142,5 @@ plan amendment; and `RESOURCES.md` now carries the COCONUT and PubChem data entr
 - [x] **12. First real Kaggle submission (2026-09-23): Channel 1 only.** Entropy library
   match against all of train plus nearest-mass padding to 25 guesses (`src/submission.py`,
   notebook `alherma7/casmi2026-channel1-submission`, 2.4 min on the visible test).
-  Public LB score: _pending_.
+  Public LB score: **0.151** -- exactly the ~0.15 the forum reports for library-match-only
+  pipelines, so the packaging, offline run and submission format are validated end to end.
