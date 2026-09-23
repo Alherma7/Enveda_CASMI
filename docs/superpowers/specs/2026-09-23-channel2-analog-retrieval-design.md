@@ -83,8 +83,8 @@ structure kept in the pool only as described below.
      massbank, mona, msdial, gnps). `w`, `SIM_POWER`, `N_ANALOG` and `ANALOG_WIN` are chosen
      here only.
    - *Report cohort:* the 250 `enveda-np-examples` molecules (timsTOF, the hidden test's
-     own pipeline). Nothing is tuned on it; it is measured once, for the final tuned configuration against the baselines,
-     in the final comparison. External reference point: the forum's ~0.73 for a full
+     own pipeline). Nothing is tuned on it; it is measured once, for the final tuned
+     configuration against the baselines. External reference point: the forum's ~0.73 for a full
      trained ranker under the same condition (not our baseline, only context).
 2. **Pool-membership trap.** Train structures are in the pool, so a held-out truth would
    always be a candidate. In the harness the truth counts as present **only if it is in
