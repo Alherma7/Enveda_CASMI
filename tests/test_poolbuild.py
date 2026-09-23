@@ -39,3 +39,9 @@ def test_assemble_pool_dedupes_prefers_coconut_and_reports():
     assert report["coconut_duplicates"] == 1
     assert report["train_unparsable"] == 1
     assert report["train_key_mismatch"] == 0
+
+
+def test_key_follows_train_convention_plain_inchikey_not_tautomer_canonical():
+    # train's inchikey14 is the plain InChIKey of normalized_smiles (5000/5000 checked);
+    # the tautomer-canonical key of this structure would be KRIUNPBAQZGFQA instead
+    assert poolbuild.describe_structure("O=C1c2ccccc2-c2n[nH]c3cccc1c23")["inchikey14"] == "ACPOUJIDANTYHO"

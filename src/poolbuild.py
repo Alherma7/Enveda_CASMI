@@ -1,18 +1,25 @@
 """Offline (RDKit) construction of the Channel 2 candidate pool
 (Channel 2 spec, Section 3.1). Not imported by the Kaggle notebook.
 
-Per structure: keep the largest fragment (salts/mixtures), tautomer-
-canonical InChIKey14 via `evaluate.canonicalize_to_inchikey14` (the
-metric's own key, RDKit 2026.03.3), neutral monoisotopic mass of that
-fragment, Morgan radius-2 2048-bit fingerprint packed to 256 bytes.
-Charged and multi-fragment entries are flagged and counted, not dropped.
+Per structure: keep the largest fragment (salts/mixtures), plain
+InChIKey14 (first block of RDKit's `MolToInchiKey`), neutral monoisotopic
+mass of that fragment, Morgan radius-2 2048-bit fingerprint packed to 256
+bytes. Charged and multi-fragment entries are flagged and counted, not
+dropped.
+
+Key convention: train's `inchikey14` column is the plain InChIKey14 of its
+`normalized_smiles` (checked on 5,000 random train structures, 5,000/5,000),
+NOT the metric's tautomer-canonical key (`evaluate.canonicalize_to_inchikey14`
+differs for ~4% of structures). The pool follows train's convention so pool,
+Channel 1 and held-out-truth keys are comparable and COCONUT/train
+duplicates collapse. Cost: two tautomer forms can survive as separate
+candidates, so key-based harness RR can slightly understate the metric;
+Kaggle scoring is unaffected (the metric canonicalizes submitted SMILES).
 """
 import numpy as np
 import pandas as pd
 from rdkit import Chem, RDLogger
 from rdkit.Chem import rdFingerprintGenerator, rdMolDescriptors
-
-from src import evaluate
 
 RDLogger.DisableLog("rdApp.*")
 FP_BITS = 2048
@@ -30,9 +37,10 @@ def describe_structure(smiles: str) -> dict | None:
     if multi_fragment:
         mol = max(fragments, key=lambda fragment: fragment.GetNumHeavyAtoms())
     main_smiles = Chem.MolToSmiles(mol)
-    key = evaluate.canonicalize_to_inchikey14(main_smiles)
-    if key is None:
+    inchikey = Chem.MolToInchiKey(mol)
+    if not inchikey:
         return None
+    key = inchikey.split("-")[0]
     return {
         "inchikey14": key,
         "smiles": main_smiles,
