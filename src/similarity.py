@@ -12,8 +12,10 @@ against real data in notebooks/02_channel1_library_match.ipynb before
 graduating here (structuring-ml-projects skill's graduation rule).
 """
 import numpy as np
-from matchms import Spectrum
-from matchms.similarity import CosineGreedy
+
+# matchms is imported lazily inside the cosine-only helpers below: the entropy
+# path (the one Channel 1's gate chose) needs only numpy, and the Kaggle
+# submission notebook runs offline where matchms may not be installed.
 
 
 def clean_spectrum(
@@ -162,6 +164,8 @@ def build_spectrum(mz: np.ndarray, probs: np.ndarray) -> "Spectrum | None":
     itself a measurable cost. Peak values, and therefore every score, are
     unaffected.
     """
+    from matchms import Spectrum
+
     mz = np.asarray(mz, dtype=np.float64)
     if len(mz) == 0:
         return None
@@ -173,10 +177,10 @@ def build_spectrum(mz: np.ndarray, probs: np.ndarray) -> "Spectrum | None":
     )
 
 
-_COSINE_GREEDY_BY_TOLERANCE: dict[float, CosineGreedy] = {}
+_COSINE_GREEDY_BY_TOLERANCE: dict = {}
 
 
-def _cosine_greedy(tolerance: float) -> CosineGreedy:
+def _cosine_greedy(tolerance: float) -> "CosineGreedy":
     """One `CosineGreedy` instance per tolerance, reused across calls.
 
     **Performance note (2026-09-22):** `CosineGreedy(...)` was previously
@@ -191,6 +195,8 @@ def _cosine_greedy(tolerance: float) -> CosineGreedy:
     """
     greedy = _COSINE_GREEDY_BY_TOLERANCE.get(tolerance)
     if greedy is None:
+        from matchms.similarity import CosineGreedy
+
         greedy = CosineGreedy(tolerance=tolerance)
         _COSINE_GREEDY_BY_TOLERANCE[tolerance] = greedy
     return greedy

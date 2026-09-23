@@ -1,0 +1,146 @@
+"""Build a competition `submission.csv` from Channel 1 (library match) alone.
+
+The competition is a code competition: a Kaggle notebook reads the hidden
+test parquet offline and must write one row per `molecule_id`, with 1-25
+semicolon-separated SMILES and no nulls (overview.txt, "Submission File").
+This module is the whole pipeline behind that notebook, so the notebook
+itself stays a thin wrapper and the logic is unit-tested here.
+
+Channel 1 only proposes structures that have a reference spectrum within
+the ppm window. Molecules it cannot fill (no reference, or fewer than
+`topn` candidates) are padded with the train structures closest in neutral
+mass -- not a real retrieval channel, just a guarantee that every row has
+25 valid guesses instead of being rejected or left short.
+"""
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+
+from src import candidates, channel1, config, data, features
+
+FALLBACK_SMILES = "CCO"
+"""Last-resort guess for a molecule with no usable neutral mass at all
+(every spectrum on an adduct outside `config.ADDUCTS`). The sample
+submission uses the same placeholder."""
+
+
+def structure_mass_table(meta: pd.DataFrame) -> pd.DataFrame:
+    """One row per train `inchikey14` with its median neutral mass over the
+    rows whose adduct is in `config.ADDUCTS`, sorted by mass. Used only for
+    the nearest-mass padding."""
+    mass = features.neutral_mass(meta["precursor_mz"].to_numpy(), meta["adduct"].to_numpy())
+    table = (
+        pd.DataFrame({"inchikey14": meta["inchikey14"].to_numpy(), "neutral_mass": mass})
+        .dropna(subset=["neutral_mass"])
+        .groupby("inchikey14", sort=False)["neutral_mass"]
+        .median()
+        .reset_index()
+    )
+    return table.sort_values("neutral_mass", ignore_index=True)
+
+
+def molecule_masses(test_df: pd.DataFrame) -> dict[str, float]:
+    """Median neutral mass per `molecule_id` across its spectra (NaN when
+    none of its adducts is in `config.ADDUCTS`). Multi-adduct neutral masses
+    agree to a median ~1.2 ppm (EDA section 4), so the median is safe."""
+    mass = features.neutral_mass(test_df["precursor_mz"].to_numpy(), test_df["adduct"].to_numpy())
+    return (
+        pd.Series(mass, index=test_df["molecule_id"].to_numpy())
+        .groupby(level=0)
+        .median()
+        .to_dict()
+    )
+
+
+def pad_with_nearest_mass(
+    ranked_keys: list[str],
+    target_mass: float,
+    structure_table: pd.DataFrame,
+    topn: int = config.TOPN,
+) -> list[str]:
+    """Append the train structures closest to `target_mass` (skipping ones
+    already in `ranked_keys`) until the list has `topn` entries. Returns
+    `ranked_keys[:topn]` unchanged when it is already full or the mass is
+    NaN."""
+    keys = list(dict.fromkeys(ranked_keys))[:topn]
+    if len(keys) >= topn or np.isnan(target_mass) or structure_table.empty:
+        return keys
+    distance = np.abs(structure_table["neutral_mass"].to_numpy() - target_mass)
+    seen = set(keys)
+    for i in np.argsort(distance, kind="stable"):
+        key = structure_table["inchikey14"].iat[i]
+        if key not in seen:
+            keys.append(key)
+            seen.add(key)
+            if len(keys) == topn:
+                break
+    return keys
+
+
+def format_submission(
+    molecule_ids,
+    ranked_keys_by_molecule: dict[str, list[str]],
+    smiles_lookup: dict[str, str],
+    topn: int = config.TOPN,
+) -> pd.DataFrame:
+    """One row per unique `molecule_id` (in first-seen order), SMILES joined
+    by ';'. Keys missing from `smiles_lookup` are dropped; a molecule left
+    with nothing gets `FALLBACK_SMILES`, so the file never has an empty
+    cell."""
+    rows = []
+    for molecule_id in dict.fromkeys(molecule_ids):
+        smiles = [
+            smiles_lookup[key]
+            for key in ranked_keys_by_molecule.get(molecule_id, [])
+            if key in smiles_lookup
+        ][:topn]
+        rows.append({"molecule_id": molecule_id, "smiles": ";".join(smiles or [FALLBACK_SMILES])})
+    return pd.DataFrame(rows, columns=["molecule_id", "smiles"])
+
+
+def build_channel1_submission(
+    train_path: Path,
+    test_path: Path,
+    ppm_window: float = 8.5,
+    topn: int = config.TOPN,
+    log=print,
+) -> pd.DataFrame:
+    """End to end: read the test, build a reference library from only the
+    train rows some test spectrum's ppm window can reach
+    (`candidates.reachable_row_mask`, result-preserving), rank with the
+    entropy arm of `channel1.predict_channel1` (the arm the Channel 1 gate
+    chose), pad to `topn` by nearest mass and format."""
+    test_df = pd.read_parquet(test_path)
+    log(f"test: {len(test_df):,} spectra, {test_df['molecule_id'].nunique():,} molecules")
+
+    meta = data.load_metadata(train_path)
+    train_mass = features.neutral_mass(meta["precursor_mz"].to_numpy(), meta["adduct"].to_numpy())
+    test_mass = features.neutral_mass(test_df["precursor_mz"].to_numpy(), test_df["adduct"].to_numpy())
+
+    valid_positions = np.flatnonzero(~np.isnan(train_mass))
+    order = valid_positions[np.argsort(train_mass[valid_positions], kind="stable")]
+    reachable = candidates.reachable_row_mask(train_mass[order], test_mass, ppm_window)
+    positions = order[reachable]
+    log(f"train: {len(meta):,} rows, {len(positions):,} reachable from the test windows")
+
+    library_df = data.load_rows_by_position(train_path, positions)
+    library = candidates.build_reference_library(library_df, entropy_weight=True)
+    del library_df
+
+    ranked = channel1.predict_channel1(test_df, library, ppm_window=ppm_window, entropy_weight=True)
+    log(f"channel 1 found candidates for {len(ranked):,} molecules")
+
+    structure_table = structure_mass_table(meta)
+    masses = molecule_masses(test_df)
+    ranked_keys = {
+        molecule_id: pad_with_nearest_mass(
+            [key for key, _score in ranked.get(molecule_id, [])],
+            masses.get(molecule_id, np.nan),
+            structure_table,
+            topn,
+        )
+        for molecule_id in test_df["molecule_id"].unique()
+    }
+    smiles_lookup = channel1.inchikey14_to_smiles(meta)
+    return format_submission(test_df["molecule_id"], ranked_keys, smiles_lookup, topn)
