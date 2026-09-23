@@ -1,0 +1,14 @@
+{
+  "id": "alherma7/casmi2026-channel2-submission",
+  "title": "casmi2026-channel2-submission",
+  "code_file": "channel2_submission.py",
+  "language": "python",
+  "kernel_type": "script",
+  "is_private": true,
+  "enable_gpu": false,
+  "enable_tpu": false,
+  "enable_internet": false,
+  "dataset_sources": ["alherma7/casmi2026-src", "alherma7/casmi2026-pool"],
+  "competition_sources": ["enveda-CASMI26-molecule-id-mass-spectra"],
+  "kernel_sources": []
+}

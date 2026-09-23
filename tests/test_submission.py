@@ -86,3 +86,63 @@ def test_build_channel1_submission_end_to_end(tmp_path):
     # exact spectral match first, the other same-mass structure next, then nearest-mass padding
     assert frame.loc[0, "smiles"] == "CCO;CCN;CCCCCC"
     assert frame.loc[1, "smiles"] == submission.FALLBACK_SMILES
+
+
+def test_shipped_channel2_params_are_the_exploratory_third_run_choice():
+    from src import channel2
+
+    assert channel2.SHIPPED_PARAMS == channel2.Channel2Params(
+        analog_window_da=200.0, n_analog=100, sim_power=1.0, w=16.0, gate_tau=0.8
+    )
+
+
+def test_build_channel2_submission_end_to_end(tmp_path):
+    from src import pool as pool_mod
+
+    train = pd.DataFrame(
+        {
+            "ingest_lib": ["lib"] * 2,
+            "adduct": ["[M+H]+"] * 2,
+            "inchikey14": ["AAAA", "RRRR"],
+            "normalized_smiles": ["CCO", "CCCO"],
+            "precursor_mz": [100.0 + PROTON, 86.0 + PROTON],
+            "num_peaks": [2, 2],
+            "ms2_mzs": [[50.0, 60.0], [60.0, 90.0]],
+            "ms2_normalized_intensities": [[1.0, 0.5], [1.0, 0.5]],
+            "collision_energy_ev": [[20.0]] * 2,
+        }
+    )
+    test = pd.DataFrame(
+        {
+            "molecule_id": ["m1", "m2", "m3"],
+            "precursor_mz": [100.0 + PROTON, 200.0 + PROTON, 50.0],
+            "adduct": ["[M+H]+", "[M+H]+", "[M+2H]2+"],
+            "ms2_mzs": [[50.0, 60.0], [74.0, 104.0], [40.0]],
+            "ms2_normalized_intensities": [[1.0, 0.5], [1.0, 0.5], [1.0]],
+        }
+    )
+    train.to_parquet(tmp_path / "train.parquet")
+    test.to_parquet(tmp_path / "test.parquet")
+    dense = np.zeros((3, 2048), np.uint8)
+    dense[0, [1, 2]] = 1
+    dense[1, [1, 2]] = 1
+    dense[2, [1, 2, 3]] = 1
+    frame = pd.DataFrame(
+        {
+            "inchikey14": ["AAAA", "RRRR", "XXXX"],
+            "smiles": ["CCO", "CCCO", "CCCCO"],
+            "neutral_mass": [100.0, 86.0, 200.0],
+            "source": ["train", "train", "coconut"],
+        }
+    )
+    pool_mod.save_pool(frame, np.packbits(dense, axis=1), tmp_path / "pool")
+
+    result = submission.build_channel2_submission(
+        tmp_path / "train.parquet", tmp_path / "test.parquet", tmp_path / "pool", topn=3, log=lambda _m: None
+    )
+
+    assert result["molecule_id"].tolist() == ["m1", "m2", "m3"]
+    assert result.loc[0, "smiles"].split(";")[0] == "CCO"  # library match
+    assert result.loc[1, "smiles"].split(";")[0] == "CCCCO"  # the only pool candidate in m2's window
+    assert result.loc[2, "smiles"] == submission.FALLBACK_SMILES
+    assert (result["smiles"].str.len() > 0).all()

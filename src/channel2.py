@@ -32,6 +32,12 @@ class Channel2Params:
     gate_tau: float = float("inf")
 
 
+SHIPPED_PARAMS = Channel2Params(analog_window_da=200.0, n_analog=100, sim_power=1.0, w=16.0, gate_tau=0.8)
+"""The configuration sent to Kaggle (2026-09-23). EXPLORATORY: it does not
+meet the pre-registered Class-1 no-regression rule (report cohort Class 1
+0.911 -> 0.860, Class 2 0.000 -> 0.440); shipped on an expected-value
+argument the user approved -- see README Progress log, "third gate run"."""
+
 GATE_BONUS = 1e6
 """Added to gated candidates' scores; larger than any lib + w * analog."""
 

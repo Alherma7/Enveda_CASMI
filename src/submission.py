@@ -1,4 +1,6 @@
-"""Build a competition `submission.csv` from Channel 1 (library match) alone.
+"""Build a competition `submission.csv`: Channel 1 alone
+(`build_channel1_submission`) or Channel 1 + Channel 2
+(`build_channel2_submission`, candidate pool + analog propagation).
 
 The competition is a code competition: a Kaggle notebook reads the hidden
 test parquet offline and must write one row per `molecule_id`, with 1-25
@@ -17,7 +19,8 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from src import candidates, channel1, config, data, features
+from src import analogs, candidates, channel1, channel2, config, data, features
+from src import pool as pool_mod
 
 FALLBACK_SMILES = "CCO"
 """Last-resort guess for a molecule with no usable neutral mass at all
@@ -143,4 +146,57 @@ def build_channel1_submission(
         for molecule_id in test_df["molecule_id"].unique()
     }
     smiles_lookup = channel1.inchikey14_to_smiles(meta)
+    return format_submission(test_df["molecule_id"], ranked_keys, smiles_lookup, topn)
+
+
+def build_channel2_submission(
+    train_path: Path,
+    test_path: Path,
+    pool_dir: Path,
+    params: channel2.Channel2Params | None = None,
+    ppm_window: float = 8.5,
+    topn: int = config.TOPN,
+    log=print,
+) -> pd.DataFrame:
+    """Channel 1 + Channel 2 (Channel 2 spec, Section 3.2): the same Channel 1
+    steps as `build_channel1_submission`, then pool candidates (plus every
+    Channel 1 hit) ranked by `channel2.rank_evidence` with
+    `channel2.SHIPPED_PARAMS` unless `params` is given, padded by nearest
+    mass and formatted."""
+    params = params or channel2.SHIPPED_PARAMS
+    test_df = pd.read_parquet(test_path)
+    log(f"test: {len(test_df):,} spectra, {test_df['molecule_id'].nunique():,} molecules")
+
+    meta = data.load_metadata(train_path)
+    train_mass = features.neutral_mass(meta["precursor_mz"].to_numpy(), meta["adduct"].to_numpy())
+    test_mass = features.neutral_mass(test_df["precursor_mz"].to_numpy(), test_df["adduct"].to_numpy())
+    valid_positions = np.flatnonzero(~np.isnan(train_mass))
+    order = valid_positions[np.argsort(train_mass[valid_positions], kind="stable")]
+    positions = order[candidates.reachable_row_mask(train_mass[order], test_mass, ppm_window)]
+    library_df = data.load_rows_by_position(train_path, positions)
+    library = candidates.build_reference_library(library_df, entropy_weight=True)
+    del library_df
+    lib_predictions = channel1.predict_channel1(test_df, library, ppm_window=ppm_window, entropy_weight=True)
+    del library
+    log(f"channel 1 done: {len(lib_predictions):,} molecules with library candidates")
+
+    pool = pool_mod.load_pool(pool_dir)
+    rep_df = data.load_rows_by_position(train_path, analogs.representative_rows(meta))
+    index = analogs.build_analog_index(rep_df, pool)
+    del rep_df
+    log(f"pool {len(pool.inchikey14):,} structures; analog index {len(index.inchikey14):,}")
+
+    ranked = channel2.predict_channel2(test_df, pool, index, lib_predictions, params)
+    log(f"channel 2 done with {params}")
+
+    structure_table = structure_mass_table(meta)
+    masses = molecule_masses(test_df)
+    ranked_keys = {
+        molecule_id: pad_with_nearest_mass(
+            ranked.get(molecule_id, []), masses.get(molecule_id, np.nan), structure_table, topn
+        )
+        for molecule_id in test_df["molecule_id"].unique()
+    }
+    smiles_lookup = channel1.inchikey14_to_smiles(meta)
+    smiles_lookup.update(zip(pool.inchikey14, pool.smiles))
     return format_submission(test_df["molecule_id"], ranked_keys, smiles_lookup, topn)
