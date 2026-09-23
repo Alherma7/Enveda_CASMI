@@ -197,6 +197,9 @@ def build_channel2_submission(
         )
         for molecule_id in test_df["molecule_id"].unique()
     }
-    smiles_lookup = channel1.inchikey14_to_smiles(meta)
-    smiles_lookup.update(zip(pool.inchikey14, pool.smiles))
+    # Train's own SMILES win over the pool's for shared keys: the pool keeps COCONUT's
+    # form, and the metric's tautomer canonicalization maps the two forms to different
+    # keys for 0.7% of the 26,262 train structures also in COCONUT (2,000-sample check).
+    smiles_lookup = dict(zip(pool.inchikey14, pool.smiles))
+    smiles_lookup.update(channel1.inchikey14_to_smiles(meta))
     return format_submission(test_df["molecule_id"], ranked_keys, smiles_lookup, topn)

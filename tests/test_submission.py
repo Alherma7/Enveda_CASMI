@@ -146,3 +146,45 @@ def test_build_channel2_submission_end_to_end(tmp_path):
     assert result.loc[1, "smiles"].split(";")[0] == "CCCCO"  # the only pool candidate in m2's window
     assert result.loc[2, "smiles"] == submission.FALLBACK_SMILES
     assert (result["smiles"].str.len() > 0).all()
+
+
+def test_channel2_submission_prefers_train_smiles_over_pool_smiles(tmp_path):
+    # a structure in both train and COCONUT: the pool row carries COCONUT's SMILES, but the
+    # metric's tautomer canonicalization can map the two forms to different keys (0.7% of
+    # overlapping structures), so the submission must send train's own SMILES
+    from src import pool as pool_mod
+
+    train = pd.DataFrame(
+        {
+            "ingest_lib": ["lib"],
+            "adduct": ["[M+H]+"],
+            "inchikey14": ["AAAA"],
+            "normalized_smiles": ["TRAIN_FORM"],
+            "precursor_mz": [100.0 + PROTON],
+            "num_peaks": [2],
+            "ms2_mzs": [[50.0, 60.0]],
+            "ms2_normalized_intensities": [[1.0, 0.5]],
+            "collision_energy_ev": [[20.0]],
+        }
+    )
+    test = pd.DataFrame(
+        {
+            "molecule_id": ["m1"],
+            "precursor_mz": [100.0 + PROTON],
+            "adduct": ["[M+H]+"],
+            "ms2_mzs": [[50.0, 60.0]],
+            "ms2_normalized_intensities": [[1.0, 0.5]],
+        }
+    )
+    train.to_parquet(tmp_path / "train.parquet")
+    test.to_parquet(tmp_path / "test.parquet")
+    frame = pd.DataFrame(
+        {"inchikey14": ["AAAA"], "smiles": ["COCONUT_FORM"], "neutral_mass": [100.0], "source": ["coconut"]}
+    )
+    pool_mod.save_pool(frame, np.zeros((1, 256), np.uint8), tmp_path / "pool")
+
+    result = submission.build_channel2_submission(
+        tmp_path / "train.parquet", tmp_path / "test.parquet", tmp_path / "pool", topn=3, log=lambda _m: None
+    )
+
+    assert result.loc[0, "smiles"].split(";")[0] == "TRAIN_FORM"
