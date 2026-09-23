@@ -137,6 +137,16 @@ test molecule from its LC-MS/MS spectra, scored by MRR@25. See
   by > 8.5x. Next: a test-like Class-1 tuning condition (dedup'd references or half of
   np-examples) so the strict rule can be met.
 
+- **Second Kaggle submission (2026-09-23): Channel 1 + 2, public LB 0.245** (vs 0.151 for
+  Channel 1 only, +0.094). Kernel `alherma7/casmi2026-channel2-submission` v1,
+  `channel2.SHIPPED_PARAMS` (200 Da, 100 analogs, p = 1, w = 16, tau = 0.80), 17 min on
+  the visible test. Confirms the expected-value case on the real hidden test, at about half
+  the gain the report cohort suggested (~+0.19): with ~17% Class 1, +0.094 matches ~23%
+  "effective" Class 2 -- fewer Class-2 molecules than the forum's ~45%, a weaker Channel 2 on
+  the test than on np-examples, or both. This submitted version predates `39723e6` (pool
+  SMILES overrode train SMILES for shared keys; 0.7% metric-key mismatch, expected LB
+  effect ~0.001). Public top-1 notebook 0.339, LB top ~0.36.
+
 ## Row-wise noise floor (spec Section 4.6)
 
 **sd = 0.0118 MRR@25**, measured 2026-09-22 by resampling the 1,146 corrected tier1_sim
