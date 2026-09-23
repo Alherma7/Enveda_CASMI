@@ -97,6 +97,19 @@ test molecule from its LC-MS/MS spectra, scored by MRR@25. See
   entry comes from COCONUT = np-examples 0.996, riken 0.792, mona 0.811, msdial 0.804,
   massbank 0.635, gnps 0.373, enveda-180 0.000 -- matches EDA section 6 exactly.
 
+- **Channel 2, first gate run (2026-09-23, `notebooks/03_channel2_analogs.ipynb` sections 2-5) --
+  NEGATIVE for shipping.** Tuning (1,500 NP-library molecules, Class-2 condition, 5 draws,
+  2.1 spectra/molecule realized; 912/1,500 truths not in COCONUT so the MRR ceiling is ~0.39):
+  150-config grid picked analog window 200 Da, 100 analogs, **p = 1, w = 4** -- both at the
+  grid edge; channel2 0.146 vs mass-only 0.090 vs Channel 1 0.000. Report cohort
+  (`enveda-np-examples`, Class 2, pool recall 0.972): channel2 **0.392** vs mass-only 0.225
+  vs Channel 1 0.000; gate passes (+0.392, CI [+0.351, +0.434]). **But the Class-1 check
+  fails:** with np-examples' other-library spectra kept, Channel 1 0.911 vs Channel 1+2 0.819
+  (delta -0.092, CI [-0.126, -0.059]) -- w = 4 lets analog evidence override confident
+  library matches. Root cause is a design flaw: the tuning cohort was Class-2 only, so it
+  could only ever push w up. Not shipped. The analog signal itself is real (+0.17 over
+  mass-only on the report cohort).
+
 ## Row-wise noise floor (spec Section 4.6)
 
 **sd = 0.0118 MRR@25**, measured 2026-09-22 by resampling the 1,146 corrected tier1_sim
