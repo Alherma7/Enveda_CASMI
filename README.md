@@ -110,6 +110,19 @@ test molecule from its LC-MS/MS spectra, scored by MRR@25. See
   could only ever push w up. Not shipped. The analog signal itself is real (+0.17 over
   mass-only on the report cohort).
 
+- **Channel 2, second gate run (2026-09-23, report cohort's second look) -- NEGATIVE again.**
+  Fixes after run 1: confidence gate `gate_tau`, Channel 1 library hits always kept as
+  candidates (209/3,405 tuning molecule-draws had the truth outside the ±8.5 ppm pool window
+  but found by Channel 1: -0.056), and a Class-1 condition added to tuning (681 molecules,
+  Channel 1 0.883). Joint 900-config grid, pre-registered non-inferiority (Class-1 delta >=
+  -0.005): 863 admissible; chosen 100 analogs, p = 1, **w = 16, tau = 0.95** (tuning: Class 2
+  0.159, Class-1 delta -0.0004). Report cohort: Class 2 **0.448** (gate passes, CI [+0.406,
+  +0.490]) but Class 1 **0.911 -> 0.755** (delta -0.156, CI [-0.193, -0.119]). Leading
+  hypothesis (being checked): the tuning libraries' Class-1 references are ~half re-uploaded
+  duplicates scoring ~1.0, so tau = 0.95 always fired there, while np-examples' genuine
+  cross-lab matches score lower and fall under the gate -- the tuning Class-1 condition was an
+  unvalidated substitute for test-like Class 1. Not shipped.
+
 ## Row-wise noise floor (spec Section 4.6)
 
 **sd = 0.0118 MRR@25**, measured 2026-09-22 by resampling the 1,146 corrected tier1_sim
