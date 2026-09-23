@@ -7,10 +7,13 @@ pool source is COCONUT. Membership checks use Python sets (inchikey14
 arrays are object dtype; np.isin on them is quadratic -- see the Task 9
 incident in README).
 """
+from dataclasses import dataclass
+
 import numpy as np
 import pandas as pd
 
 from src import channel2, config, evaluate, features, submission
+from src import pool as pool_mod
 
 TUNING_LIBS = ("riken", "massbank", "mona", "msdial", "gnps")
 REPORT_LIB = "enveda-np-examples"
@@ -104,3 +107,64 @@ def gate(
     ci_low, ci_high = evaluate.paired_bootstrap_ci(deltas, random_state=seed)
     mean = float(deltas.mean())
     return {"mean": mean, "ci_low": ci_low, "ci_high": ci_high, "n": len(deltas), "passed": ci_low > 0 and mean > noise_floor}
+
+
+@dataclass
+class PreparedMolecule:
+    """Parameter-independent pieces of one molecule's Channel 2 ranking,
+    computed once so a tuning grid only re-weights them (`channel2_rr`)."""
+
+    truth_position: int
+    lib: np.ndarray
+    mass_error: np.ndarray
+    tanimoto: np.ndarray
+    analog_distance: np.ndarray
+    analog_sims: np.ndarray
+
+
+def prepare_molecules(evidence, lib_predictions, pool, index, exclude) -> list:
+    """One `PreparedMolecule` per entry of `evidence` (keyed by truth
+    `inchikey14`), or `None` when the truth is not among the non-excluded
+    candidates (RR is then 0 under every parameter setting). Valid only when
+    the padding table excludes held-out truths, as `score_arms` requires --
+    padding then never changes the truth's rank."""
+    prepared = []
+    for truth, ev in evidence.items():
+        cand = channel2._candidates(ev, pool, exclude)
+        keys = pool.inchikey14[cand]
+        hit = np.flatnonzero(keys == truth)
+        if len(hit) == 0:
+            prepared.append(None)
+            continue
+        lib_hits = dict(lib_predictions.get(truth, []))
+        prepared.append(
+            PreparedMolecule(
+                truth_position=int(hit[0]),
+                lib=np.array([lib_hits.get(key, 0.0) for key in keys]),
+                mass_error=np.abs(pool.neutral_mass[cand] - ev.target_mass),
+                tanimoto=pool_mod.tanimoto(pool.fingerprints[cand], index.fingerprints[ev.analog_rows]),
+                analog_distance=np.abs(index.neutral_mass[ev.analog_rows] - ev.target_mass),
+                analog_sims=np.clip(ev.analog_sims, 0.0, None),
+            )
+        )
+    return prepared
+
+
+def channel2_rr(prepared: list, params) -> np.ndarray:
+    """Truth RR@25 per prepared molecule under `params`; identical to
+    `score_arms`' channel2 arm (pinned by tests/test_class2eval.py)."""
+    out = np.zeros(len(prepared))
+    for i, mol in enumerate(prepared):
+        if mol is None:
+            continue
+        inside = np.flatnonzero(mol.analog_distance <= params.analog_window_da)[: params.n_analog]
+        if len(inside):
+            weights = mol.analog_sims[inside] ** params.sim_power
+            analog = (mol.tanimoto[:, inside] * weights[None, :]).max(axis=1)
+        else:
+            analog = np.zeros(len(mol.lib))
+        score = mol.lib + params.w * analog
+        order = np.lexsort((mol.mass_error, -score))
+        rank = int(np.flatnonzero(order == mol.truth_position)[0]) + 1
+        out[i] = 1.0 / rank if rank <= config.TOPN else 0.0
+    return out

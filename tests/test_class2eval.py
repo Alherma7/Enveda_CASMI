@@ -90,3 +90,54 @@ def test_gate_requires_ci_above_zero_and_mean_above_floor():
     assert result["passed"] and result["ci_low"] > 0 and abs(result["mean"] - 0.04) < 1e-9
     tiny = pd.DataFrame(rows).assign(rr=lambda f: np.where(f["arm"] == "channel2", f["rr"] - 0.035, f["rr"]))
     assert not class2eval.gate(tiny)["passed"]  # mean 0.005 < noise floor
+
+
+def _fp_bits(bits):
+    dense = np.zeros(2048, dtype=np.uint8)
+    dense[list(bits)] = 1
+    return np.packbits(dense)
+
+
+def test_fast_channel2_rr_matches_score_arms_across_params(tmp_path):
+    # pool: truth T and decoys D1, D2 at one mass; analogs A1 (like T) and A2 (like D1)
+    frame = pd.DataFrame(
+        {
+            "inchikey14": ["A1", "A2", "T", "D1", "D2"],
+            "smiles": ["a1", "a2", "t", "d1", "d2"],
+            "neutral_mass": [150.0, 260.0, 200.0, 200.0001, 200.0003],
+            "source": ["train", "train", "coconut", "coconut", "coconut"],
+        }
+    )
+    fps = np.stack([_fp_bits({1, 2, 3}), _fp_bits({7, 8}), _fp_bits({1, 2, 3, 4}), _fp_bits({7, 8, 9}), _fp_bits({20})])
+    pool_mod.save_pool(frame, fps, tmp_path)
+    pool = pool_mod.load_pool(tmp_path)
+    index = analogs.AnalogIndex(
+        np.array(["A1", "A2"], dtype=object),
+        np.array([150.0, 260.0]),
+        fastsim.pack_spectra([np.array([1.0]), np.array([1.0])], [np.array([1.0]), np.array([1.0])]),
+        pool.fingerprints[[pool.row_of["A1"], pool.row_of["A2"]]],
+    )
+    ev = channel2.MoleculeEvidence(
+        200.0, pool_mod.window(pool, 200.0, 8.5), np.array([1, 0], dtype=np.int64), np.array([0.9, 0.6])
+    )
+    evidence = {"T": ev}
+    lib = {"T": [("D2", 0.3)]}
+    padding = pd.DataFrame({"inchikey14": ["X"], "neutral_mass": [200.0]})
+    prepared = class2eval.prepare_molecules(evidence, lib, pool, index, frozenset())
+    for params in [
+        channel2.Channel2Params(),
+        channel2.Channel2Params(w=0.1, sim_power=1.0),
+        channel2.Channel2Params(analog_window_da=55.0),
+        channel2.Channel2Params(n_analog=1, sim_power=6.0, w=4.0),
+    ]:
+        slow = class2eval.score_arms(evidence, lib, pool, index, params, padding, frozenset())
+        expected = slow.loc[slow["arm"] == "channel2", "rr"].to_numpy()
+        assert np.allclose(class2eval.channel2_rr(prepared, params), expected), params
+
+
+def test_prepare_molecules_truth_outside_candidates_scores_zero(tmp_path):
+    pool = _tiny_pool(tmp_path, ["T", "X"], ["train", "coconut"], [100.0, 100.0002])
+    index = analogs.AnalogIndex(np.empty(0, object), np.empty(0), fastsim.pack_spectra([], []), np.empty((0, 256), np.uint8))
+    evidence = {"T": channel2.MoleculeEvidence(100.0, pool_mod.window(pool, 100.0, 8.5), np.empty(0, np.int64), np.empty(0))}
+    prepared = class2eval.prepare_molecules(evidence, {}, pool, index, frozenset({"T"}))
+    assert class2eval.channel2_rr(prepared, channel2.Channel2Params()).tolist() == [0.0]
