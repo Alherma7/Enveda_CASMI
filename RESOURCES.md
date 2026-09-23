@@ -423,6 +423,9 @@ edition's data ends up used as external validation.
   inchikey14-grouping claim was qualitative and is confirmed only directionally (median 6
   spectra/structure, 10.2% of structures span >1 library).
 
+- **Top-1 public CASMI 2026 solution, "Mass-Shifted Analog Propagation"** (`discussion/SOLUTIONS/0-339-top-1-4-channel-transformer-analog-ensemble.ipynb`, cells CONFIG / Evidence Channels / rank_features)
+  Why: source of Channel 2's candidate pool (COCONUT + train), ±8.5 ppm window, ±200 Da analog window, 100 analogs, `Tanimoto × sim^4` propagation and max(plain, shifted) entropy match — reproduced in `src/pool.py`, `src/analogs.py`, `src/channel2.py`, every value re-validated on our tuning cohort.
+
 ## Papers (read before implementing the corresponding channel)
 - Li et al. 2021 — spectral entropy similarity (Channel 1)
 - **Channel 1 open question ANSWERED, 2026-09-22** (`notebooks/02_channel1_library_match.ipynb`,
@@ -458,6 +461,9 @@ edition's data ends up used as external validation.
   unannotated spectra (Channel 4, primary improvement bet — see Track C for full details)
 - MassSpecGym (Bushuiev et al. 2024) — the field's standard benchmark; not
   natural-product-specific (Track C)
+
+- **Watrous et al. 2012, "Mass spectral molecular networking of living microbial colonies", PNAS 109(26)** (https://doi.org/10.1073/pnas.1203689109; metadata checked on Crossref 2026-09-23)
+  Why: the molecular-networking premise behind Channel 2 — structurally related molecules give similar (often mass-shifted) MS/MS spectra, so a spectral neighbour's structure is evidence about an unknown's structure.
 
 ## Pretrained models & external data
 - **COCONUT 2.0** (natural-products structure database) — https://coconut.naturalproducts.net,
