@@ -460,7 +460,18 @@ edition's data ends up used as external validation.
   natural-product-specific (Track C)
 
 ## Pretrained models & external data
-- COCONUT 2.0 (`discussion/DATASET/`) — license to be confirmed before use
+- **COCONUT 2.0** (natural-products structure database) — https://coconut.naturalproducts.net,
+  file `data/raw/coconut/coconut_csv_lite-09-2026.csv` (738,827 rows, 479,721 unique
+  `inchikey14`). License: CC0 (public domain dedication), so commercial use and
+  redistribution are allowed and it is publicly free. Used by: `notebooks/01_eda.ipynb`
+  sections 6 and 10 and `scripts/pubchem_candidate_windows.py`; not yet used by any
+  `src/` channel. Bundling: none yet -- a Channel 2 candidate pool would ship it as a
+  Kaggle dataset. Disclose in the write-up.
+- **PubChem** (`CID-InChI-Key.gz`, `CID-Mass.gz` from the PubChem FTP extras) --
+  https://ftp.ncbi.nlm.nih.gov/pubchem/Compound/Extras/. NCBI states PubChem data carry no use restrictions of its own (individual depositors may attach terms); a
+  formula-filtered subset packaged as a public Kaggle dataset is host-confirmed
+  prize-eligible (see Rules clarifications). Used by `scripts/pubchem_membership.py` and
+  `scripts/pubchem_candidate_windows.py`; not bundled yet.
 - DreaMS pretrained weights — license to be confirmed before use
 - 139K-spectrum harmonized MassBank reference library + precomputed Morgan/MACCS
   fingerprints (`discussion/DATASET/[Dataset + Notebook] 139K harmonized MassBank...txt`)

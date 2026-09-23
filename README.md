@@ -3,8 +3,8 @@
 Kaggle competition project: predict up to 25 ranked candidate 2D structures (SMILES) per
 test molecule from its LC-MS/MS spectra, scored by MRR@25. See
 `docs/superpowers/specs/2026-09-17-casmi-molecule-id-design.md` for the full design and
-`RESOURCES.md` for sourcing. Implementation plan and task briefs live in
-`.superpowers/sdd/2026-09-17-casmi-foundation/`.
+`RESOURCES.md` for sourcing. Implementation plans live in
+`docs/superpowers/plans/`; the Kaggle submission notebook and upload steps in `kaggle/`.
 
 ## Progress log
 
@@ -107,65 +107,11 @@ resubmission noise recorded in the Channel 1 plan's Global Constraints.
 
 ## Next steps
 
-Ordered by what blocks what, not by importance. Items 1-3 are minutes of work and clear
-the way; items 4-6 are the real next chunk; item 7 is the main build.
-
-**Quick — unblocks everything else**
-
-- [ ] **1. Commit the working tree.** Three logical commits are sitting uncommitted (see
-  `git status`): (a) `RESOURCES.md` + the spec's Section 2b edits — the completed Track
-  A/B/C research pass; (b) `.agents/`, `.claude/skills/`, `skills-lock.json` — the 7
-  installed scientific skills; (c) `notebooks/01_eda.ipynb` — a one-line kernel
-  `display_name` change only, no analysis change; fold it into (a) or drop it.
-- [ ] **2. Prune `skills-lock.json` before committing it.** It still lists all **166**
-  skills from the accidental bulk install, while `.agents/skills/` correctly holds only
-  the intended 7 (`database-lookup`, `deepchem`, `matchms`, `molfeat`, `paper-lookup`,
-  `paperclip`, `torch-geometric`; `.claude/skills/` are junctions to them). Committing
-  the 166-entry lock would re-install all of them on the next sync.
-- [ ] **3. Fix the stale path in this README's header** — it points at
-  `.superpowers/sdd/2026-09-17-casmi-foundation/`, which does not exist. Plans live in
-  `docs/superpowers/plans/`.
-
-**The real next chunk — finish spec Section 2c's EDA extension**
-
-- [x] Section 2b research tracks (Track A problem framing, Track B CASMI 2012-2022
-  history, Track C 2023-2026 deep-learning frontier) — written up in `RESOURCES.md`,
-  **uncommitted** (see item 1).
-- [ ] **4. Add the three missing EDA extension sections to `notebooks/01_eda.ipynb`**
-  (Findings 6-8), each in the skill's question -> chart -> "finding + what this means"
-  form. The numbers below were measured on the real `train.parquet` (2,539,608 rows) and
-  `data/raw/coconut/coconut_csv_lite-09-2026.csv` (738,827 rows, 479,721 unique
-  `inchikey14`) but are **not yet in the notebook** — re-derive them there rather than
-  pasting them:
-  - *Chemical-space overlap (train vs COCONUT):* only **26,140 / 275,810 (9.5%)** of
-    train structures are in COCONUT. The per-library split is extreme: `enveda-np-examples`
-    99.6%, `mona` 81.0%, `msdial` 80.3%, `riken` 79.0%, `massbank` 63.2%, `gnps` 37.0%,
-    `pluskal_ms2` 17.4%, and **`enveda-180` 0.03%** — and `enveda-180` alone is 182,941 of
-    the 275,810 unique structures (66%) and 1,153,785 of the rows (45%).
-  - *Per-library instrument/collision-energy profile:* 82 distinct `instrument_type`
-    strings, dominated by `timsTOF` (1.15M rows) and `Orbitrap` (746k), with unnormalized
-    case variants (`QTOF`/`qTof`/`qtof`). `collision_energy_ev` coverage is wildly uneven —
-    100% for `enveda-180`/`pluskal_ms2`, **0% for `gnps` and `masaryk`**, 7.6% for
-    `spectraverse`. Max values up to 466 eV suggest a unit/normalization issue worth a look.
-  - *Real tier-sim audit (COCONUT as the actual candidate pool):* tier1_sim **10.2%** /
-    tier2_sim **4.5%** / tier3_sim **85.3%** over all structures (10.5/4.0/85.5 on a
-    3,000-structure sample). The tier1_sim figure exactly reproduces Finding 1's 10.2%
-    cross-library number, which is the cross-check that says the harness plumbing is right.
-- [x] **5. Candidate-pool decision (2026-09-19): COCONUT pool, natural-product-library
-  cohort.** The 4.5% / 85.3% tier2/tier3 split over all of train is an artifact of
-  `enveda-180` (drug-like, 0.03% COCONUT overlap), not evidence COCONUT is too small for
-  the test set: COCONUT covers 99.6% of `enveda-np-examples` (249/250, re-verified) and
-  63-99% of the natural-product libraries. The plan now evaluates only on `riken`, `gnps`,
-  `massbank`, `mona`, `msdial` structures, keeps PubChem deferred, and reports MRR per
-  tier reweighted under several assumed class mixes (the forum's ~16/45/39% is
-  leaderboard-probed, not host data). Also confirmed from a forum thread: all 250
-  `enveda-np-examples` structures exist in other libraries, so never validate by
-  `ingest_lib`.
-  **SUPERSEDED (2026-09-21):** the COCONUT-only pool and the 5-library cohort were replaced. With the competition's pool (PubChem or COCONUT) 93.9% of the train is in PubChem and tier 3 is only 5.9% (0.17% in a 4-library cohort); a library match cannot score tier 2/3 anyway. See the amendment at the top of the Channel 1 plan and `notebooks/01_eda.ipynb` sections 10-11.
-- [ ] **6. Update `RESOURCES.md`'s `## Pretrained models & external data` entry for
-  COCONUT.** It still reads "license to be confirmed before use" although the file is
-  downloaded and in use. Fill in the full skill-mandated format (license + link,
-  commercial use, publicly free, which function uses it, bundling path, disclosure).
+Housekeeping items 1-6 from earlier sessions are done: the research pass, the 7
+installed skills and a pruned `skills-lock.json` are committed; the header path is fixed;
+the COCONUT / instrument / tier-sim findings are re-derived in `notebooks/01_eda.ipynb`
+(sections 6, 10, 11); item 5's candidate-pool decision was superseded by the Channel 1
+plan amendment; and `RESOURCES.md` now carries the COCONUT and PubChem data entries.
 
 **The main build**
 
@@ -180,7 +126,7 @@ the way; items 4-6 are the real next chunk; item 7 is the main build.
 
 **After the Channel 1 gate**
 
-- [ ] **9. Channel 1 uses entropy weighting.** The gate settled spec Section 5's open
+- [x] **9. Channel 1 uses entropy weighting.** The gate settled spec Section 5's open
   question on our own harness (+0.0218 MRR@25, 95% CI [0.0128, 0.0307]). Note the effect
   is real but *small* next to the metric's own level (0.70 vs 0.68), so do not spend
   further effort tuning the similarity metric — the headroom is elsewhere.
@@ -193,3 +139,7 @@ the way; items 4-6 are the real next chunk; item 7 is the main build.
   Class-1-rich cohort — that gap is the whole remaining problem, and a library match
   cannot close it by construction. The candidate pool (PubChem/COCONUT) and the class-mix
   reweighting that the amendment moved out of Channel 1 belong to that plan.
+- [x] **12. First real Kaggle submission (2026-09-23): Channel 1 only.** Entropy library
+  match against all of train plus nearest-mass padding to 25 guesses (`src/submission.py`,
+  notebook `alherma7/casmi2026-channel1-submission`, 2.4 min on the visible test).
+  Public LB score: _pending_.
