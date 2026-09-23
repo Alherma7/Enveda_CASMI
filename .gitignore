@@ -26,3 +26,4 @@ __pycache__/
 
 # External evaluation datasets (CASMI etc.) — kept local, not redistributed
 data/external/
+.superpowers/
