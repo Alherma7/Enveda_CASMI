@@ -163,8 +163,43 @@ def channel2_rr(prepared: list, params) -> np.ndarray:
             analog = (mol.tanimoto[:, inside] * weights[None, :]).max(axis=1)
         else:
             analog = np.zeros(len(mol.lib))
-        score = mol.lib + params.w * analog
+        score = channel2.combined_score(mol.lib, analog, params)
         order = np.lexsort((mol.mass_error, -score))
         rank = int(np.flatnonzero(order == mol.truth_position)[0]) + 1
         out[i] = 1.0 / rank if rank <= config.TOPN else 0.0
     return out
+
+
+def class1_split(meta: pd.DataFrame, keys) -> tuple[list[str], pd.Index, np.ndarray]:
+    """Class-1 condition for tuning molecules (added after the first gate
+    run, where a Class-2-only tuning cohort pushed w up unchecked): each
+    molecule is queried from its tuning library with the most rows (ties:
+    alphabetical); only that library's rows of that molecule leave the
+    references, so its other libraries' spectra stay findable by Channel 1.
+    Molecules measured by a single library have no Class-1 reference and are
+    dropped. Returns (kept keys, query row labels, keep_ref mask over meta)."""
+    subset = meta.loc[meta["inchikey14"].isin(set(keys)), ["inchikey14", "ingest_lib"]]
+    kept, query_labels = [], []
+    for key, rows in sorted(subset.groupby("inchikey14", sort=False)):
+        if rows["ingest_lib"].nunique() < 2:
+            continue
+        tuning_rows = rows[rows["ingest_lib"].isin(TUNING_LIBS)]
+        if tuning_rows.empty:
+            continue
+        per_lib = tuning_rows["ingest_lib"].value_counts()
+        query_lib = sorted(per_lib[per_lib == per_lib.max()].index)[0]
+        kept.append(key)
+        query_labels.extend(rows.index[rows["ingest_lib"] == query_lib])
+    query_rows = pd.Index(np.sort(np.asarray(query_labels, dtype=np.int64)))
+    keep_ref = np.ones(len(meta), dtype=bool)
+    keep_ref[meta.index.get_indexer(query_rows)] = False
+    return kept, query_rows, keep_ref
+
+
+def channel1_rr(evidence: dict, lib_predictions: dict) -> np.ndarray:
+    """Truth RR@25 of the Channel 1 ranking alone, in `evidence` order (the
+    same order as `prepare_molecules`/`channel2_rr`), without padding --
+    the like-for-like baseline for the tuning grid."""
+    return np.array(
+        [reciprocal_rank_by_key([key for key, _ in lib_predictions.get(truth, [])], truth) for truth in evidence]
+    )

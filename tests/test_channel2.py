@@ -86,3 +86,15 @@ def test_analog_scores_power_and_empty():
     scores = channel2.analog_scores(cand, ana, np.array([0.5]), sim_power=2.0)
     assert np.allclose(scores, [0.25, 0.0])
     assert np.allclose(channel2.analog_scores(cand, np.empty((0, 256), np.uint8), np.empty(0), 4.0), [0.0, 0.0])
+
+
+def test_confidence_gate_keeps_confident_library_hits_on_top(tmp_path):
+    pool, index, query = _setup(tmp_path)
+    lib = {"m1": [("Y", 0.9)]}
+    # without the gate, strong analog evidence (w=4) puts X above the library hit
+    ungated = channel2.predict_channel2(query, pool, index, lib, channel2.Channel2Params(w=4.0))
+    assert ungated["m1"][0] == "X"
+    gated = channel2.predict_channel2(query, pool, index, lib, channel2.Channel2Params(w=4.0, gate_tau=0.8))
+    assert gated["m1"][0] == "Y"
+    below = channel2.predict_channel2(query, pool, index, lib, channel2.Channel2Params(w=4.0, gate_tau=0.95))
+    assert below["m1"][0] == "X"  # 0.9 < tau: the gate does not fire

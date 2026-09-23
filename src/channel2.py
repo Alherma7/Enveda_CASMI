@@ -3,6 +3,12 @@
 sim(query, a) ** sim_power, ties broken by smaller mass error. Source: the
 top-1 public solution's analog channel (RESOURCES.md); every parameter is
 re-validated on the tuning cohort (notebooks/03_channel2_analogs.ipynb).
+
+Confidence gate (`gate_tau`, top-1's "confidence gating"): candidates whose
+Channel 1 library score is >= gate_tau go first, ordered by that score alone,
+so analog evidence cannot override a confident library match. Added after
+the first gate run showed w = 4 dropping Class-1 MRR@25 from 0.911 to 0.819.
+The default (inf) disables it.
 """
 from dataclasses import dataclass
 
@@ -23,6 +29,17 @@ class Channel2Params:
     sim_power: float = 4.0
     w: float = 1.0
     tolerance: float = 0.01
+    gate_tau: float = float("inf")
+
+
+GATE_BONUS = 1e6
+"""Added to gated candidates' scores; larger than any lib + w * analog."""
+
+
+def combined_score(lib: np.ndarray, analog: np.ndarray, params: Channel2Params) -> np.ndarray:
+    """lib + w * analog, except candidates with lib >= gate_tau, which score
+    GATE_BONUS + lib (above every ungated candidate, ordered by lib)."""
+    return np.where(lib >= params.gate_tau, GATE_BONUS + lib, lib + params.w * analog)
 
 
 @dataclass
@@ -104,7 +121,7 @@ def rank_evidence(
     rows, sims = _restrict_analogs(evidence, index, params)
     analog = analog_scores(pool.fingerprints[cand], index.fingerprints[rows], sims, params.sim_power)
     lib = np.array([lib_hits.get(key, 0.0) for key in keys])
-    score = lib + params.w * analog
+    score = combined_score(lib, analog, params)
     mass_error = np.abs(pool.neutral_mass[cand] - evidence.target_mass)
     return keys[np.lexsort((mass_error, -score))].tolist()
 

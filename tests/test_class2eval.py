@@ -129,6 +129,8 @@ def test_fast_channel2_rr_matches_score_arms_across_params(tmp_path):
         channel2.Channel2Params(w=0.1, sim_power=1.0),
         channel2.Channel2Params(analog_window_da=55.0),
         channel2.Channel2Params(n_analog=1, sim_power=6.0, w=4.0),
+        channel2.Channel2Params(n_analog=1, sim_power=6.0, w=4.0, gate_tau=0.2),  # D2's 0.3 hit is gated
+        channel2.Channel2Params(gate_tau=0.5),  # gate never fires
     ]:
         slow = class2eval.score_arms(evidence, lib, pool, index, params, padding, frozenset())
         expected = slow.loc[slow["arm"] == "channel2", "rr"].to_numpy()
@@ -141,3 +143,24 @@ def test_prepare_molecules_truth_outside_candidates_scores_zero(tmp_path):
     evidence = {"T": channel2.MoleculeEvidence(100.0, pool_mod.window(pool, 100.0, 8.5), np.empty(0, np.int64), np.empty(0))}
     prepared = class2eval.prepare_molecules(evidence, {}, pool, index, frozenset({"T"}))
     assert class2eval.channel2_rr(prepared, channel2.Channel2Params()).tolist() == [0.0]
+
+
+def test_class1_split_queries_one_library_and_keeps_the_others_as_reference():
+    meta = pd.DataFrame(
+        {
+            "ingest_lib": ["riken", "riken", "gnps", "enveda-180", "mona", "mona"],
+            "inchikey14": ["A", "A", "A", "A", "B", "C"],
+            "adduct": ["[M+H]+"] * 6,
+            "precursor_mz": [101.0] * 6,
+        }
+    )
+    keys, query_rows, keep_ref = class2eval.class1_split(meta, ["A", "B"])
+    assert keys == ["A"]  # B is measured by one library only: no Class-1 reference exists
+    assert query_rows.tolist() == [0, 1]  # riken has most of A's tuning-library rows
+    assert keep_ref.tolist() == [False, False, True, True, True, True]
+
+
+def test_channel1_rr_follows_evidence_order():
+    evidence = {"T1": None, "T2": None, "T3": None}
+    lib = {"T1": [("X", 0.9), ("T1", 0.8)], "T2": [("T2", 0.99)]}
+    assert class2eval.channel1_rr(evidence, lib).tolist() == [0.5, 1.0, 0.0]
