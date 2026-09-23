@@ -1,0 +1,88 @@
+import numpy as np
+import pandas as pd
+
+from src import analogs, channel2, config
+from src import pool as pool_mod
+
+PROTON = config.ADDUCTS["[M+H]+"][2]
+
+
+def _fp(bits):
+    dense = np.zeros(2048, dtype=np.uint8)
+    dense[list(bits)] = 1
+    return np.packbits(dense)
+
+
+def _setup(tmp_path):
+    # candidates X and Y share mass 200; analog R (mass 186, -CH2) looks like X
+    frame = pd.DataFrame(
+        {
+            "inchikey14": ["R", "X", "Y"],
+            "smiles": ["R", "X", "Y"],
+            "neutral_mass": [186.0, 200.0, 200.0005],
+            "source": ["train", "coconut", "coconut"],
+        }
+    )
+    fps = np.stack([_fp({1, 2, 3}), _fp({1, 2, 3, 4}), _fp({9})])
+    pool_mod.save_pool(frame, fps, tmp_path)
+    pool = pool_mod.load_pool(tmp_path)
+    rep_df = pd.DataFrame(
+        {
+            "inchikey14": ["R"],
+            "precursor_mz": [186.0 + PROTON],
+            "adduct": ["[M+H]+"],
+            "ms2_mzs": [np.array([60.0, 90.0])],
+            "ms2_normalized_intensities": [np.array([1.0, 0.5])],
+        }
+    )
+    index = analogs.build_analog_index(rep_df, pool)
+    query = pd.DataFrame(
+        {
+            "molecule_id": ["m1"],
+            "precursor_mz": [200.0 + PROTON],
+            "adduct": ["[M+H]+"],
+            "ms2_mzs": [np.array([74.0, 104.0])],  # R's peaks shifted +14
+            "ms2_normalized_intensities": [np.array([1.0, 0.5])],
+        }
+    )
+    return pool, index, query
+
+
+def test_analog_evidence_ranks_the_analog_like_candidate_first(tmp_path):
+    pool, index, query = _setup(tmp_path)
+    ranked = channel2.predict_channel2(query, pool, index, {}, channel2.Channel2Params())
+    assert ranked["m1"][:2] == ["X", "Y"]
+
+
+def test_library_hit_can_outrank_analog_evidence(tmp_path):
+    pool, index, query = _setup(tmp_path)
+    ranked = channel2.predict_channel2(query, pool, index, {"m1": [("Y", 0.99)]}, channel2.Channel2Params(w=0.5))
+    assert ranked["m1"][0] == "Y"
+
+
+def test_exclude_removes_candidates(tmp_path):
+    pool, index, query = _setup(tmp_path)
+    ranked = channel2.predict_channel2(query, pool, index, {}, channel2.Channel2Params(), exclude=frozenset({"X"}))
+    assert "X" not in ranked["m1"]
+
+
+def test_no_analogs_falls_back_to_mass_error(tmp_path):
+    pool, index, query = _setup(tmp_path)
+    params = channel2.Channel2Params(analog_window_da=1.0)  # R is 14 Da away: no analogs
+    ranked = channel2.predict_channel2(query, pool, index, {}, params)
+    assert ranked["m1"] == ["X", "Y"]  # X has the smaller mass error
+
+
+def test_molecule_without_usable_spectrum_gets_empty_list(tmp_path):
+    pool, index, query = _setup(tmp_path)
+    query.loc[0, "adduct"] = "[M+2H]2+"  # not in config.ADDUCTS
+    ranked = channel2.predict_channel2(query, pool, index, {}, channel2.Channel2Params())
+    assert ranked["m1"] == []
+
+
+def test_analog_scores_power_and_empty():
+    cand = np.stack([_fp({1, 2}), _fp({7})])
+    ana = np.stack([_fp({1, 2})])
+    scores = channel2.analog_scores(cand, ana, np.array([0.5]), sim_power=2.0)
+    assert np.allclose(scores, [0.25, 0.0])
+    assert np.allclose(channel2.analog_scores(cand, np.empty((0, 256), np.uint8), np.empty(0), 4.0), [0.0, 0.0])

@@ -1,0 +1,131 @@
+"""Channel 2: candidate retrieval from the pool + analog propagation
+(Channel 2 spec, Section 1). score = lib + w * max_a Tanimoto(c, a) *
+sim(query, a) ** sim_power, ties broken by smaller mass error. Source: the
+top-1 public solution's analog channel (RESOURCES.md); every parameter is
+re-validated on the tuning cohort (notebooks/03_channel2_analogs.ipynb).
+"""
+from dataclasses import dataclass
+
+import numpy as np
+import pandas as pd
+
+from src import analogs, features, similarity
+from src import pool as pool_mod
+from src.analogs import AnalogIndex
+from src.pool import CandidatePool
+
+
+@dataclass(frozen=True)
+class Channel2Params:
+    ppm_window: float = 8.5
+    analog_window_da: float = 200.0
+    n_analog: int = 100
+    sim_power: float = 4.0
+    w: float = 1.0
+    tolerance: float = 0.01
+
+
+@dataclass
+class MoleculeEvidence:
+    target_mass: float
+    candidates: np.ndarray
+    analog_rows: np.ndarray
+    analog_sims: np.ndarray
+
+
+def _clean_spectra(molecule_rows: pd.DataFrame) -> list:
+    spectra = []
+    for mz, intensity, precursor in zip(
+        molecule_rows["ms2_mzs"], molecule_rows["ms2_normalized_intensities"], molecule_rows["precursor_mz"]
+    ):
+        clean_mz, clean_probs = similarity.clean_spectrum(mz, intensity, precursor_mz=precursor, entropy_weight=True)
+        if len(clean_mz):
+            spectra.append((clean_mz, clean_probs))
+    return spectra
+
+
+def gather_evidence(
+    molecule_rows: pd.DataFrame, pool: CandidatePool, index: AnalogIndex, params: Channel2Params
+) -> MoleculeEvidence:
+    """Everything the ranking needs for one molecule, computed once so the
+    tuning grid can re-score it cheaply (`rank_evidence`)."""
+    masses = features.neutral_mass(molecule_rows["precursor_mz"].to_numpy(), molecule_rows["adduct"].to_numpy())
+    valid = ~np.isnan(masses)
+    empty = np.empty(0, dtype=np.int64)
+    if not valid.any():
+        return MoleculeEvidence(np.nan, empty, empty, np.empty(0))
+    target = float(np.median(masses[valid]))
+    rows, sims = analogs.molecule_analogs(
+        index,
+        _clean_spectra(molecule_rows.loc[valid]),
+        target,
+        window_da=params.analog_window_da,
+        n_analog=params.n_analog,
+        tolerance=params.tolerance,
+    )
+    return MoleculeEvidence(target, pool_mod.window(pool, target, params.ppm_window), rows, sims)
+
+
+def analog_scores(candidate_fps, analog_fps, analog_sims, sim_power: float) -> np.ndarray:
+    if len(candidate_fps) == 0 or len(analog_sims) == 0:
+        return np.zeros(len(candidate_fps))
+    weights = np.clip(np.asarray(analog_sims, dtype=np.float64), 0.0, None) ** sim_power
+    return (pool_mod.tanimoto(candidate_fps, analog_fps) * weights[None, :]).max(axis=1)
+
+
+def _restrict_analogs(evidence: MoleculeEvidence, index: AnalogIndex, params: Channel2Params):
+    """Evidence is gathered with the widest window / most analogs; a
+    narrower configuration keeps the ones inside its window, best first."""
+    rows, sims = evidence.analog_rows, evidence.analog_sims
+    inside = np.abs(index.neutral_mass[rows] - evidence.target_mass) <= params.analog_window_da
+    return rows[inside][: params.n_analog], sims[inside][: params.n_analog]
+
+
+def _candidates(evidence: MoleculeEvidence, pool: CandidatePool, exclude: frozenset) -> np.ndarray:
+    cand = evidence.candidates
+    if exclude and len(cand):
+        keep = np.fromiter((key not in exclude for key in pool.inchikey14[cand]), dtype=bool, count=len(cand))
+        cand = cand[keep]
+    return cand
+
+
+def rank_evidence(
+    evidence: MoleculeEvidence,
+    pool: CandidatePool,
+    index: AnalogIndex,
+    lib_hits: dict,
+    params: Channel2Params,
+    exclude: frozenset = frozenset(),
+) -> list[str]:
+    cand = _candidates(evidence, pool, exclude)
+    if len(cand) == 0:
+        return []
+    keys = pool.inchikey14[cand]
+    rows, sims = _restrict_analogs(evidence, index, params)
+    analog = analog_scores(pool.fingerprints[cand], index.fingerprints[rows], sims, params.sim_power)
+    lib = np.array([lib_hits.get(key, 0.0) for key in keys])
+    score = lib + params.w * analog
+    mass_error = np.abs(pool.neutral_mass[cand] - evidence.target_mass)
+    return keys[np.lexsort((mass_error, -score))].tolist()
+
+
+def mass_only_ranking(evidence: MoleculeEvidence, pool: CandidatePool, exclude: frozenset = frozenset()) -> list[str]:
+    cand = _candidates(evidence, pool, exclude)
+    mass_error = np.abs(pool.neutral_mass[cand] - evidence.target_mass)
+    return pool.inchikey14[cand[np.argsort(mass_error, kind="stable")]].tolist()
+
+
+def predict_channel2(
+    query_df: pd.DataFrame,
+    pool: CandidatePool,
+    index: AnalogIndex,
+    lib_predictions: dict,
+    params: Channel2Params,
+    exclude: frozenset = frozenset(),
+) -> dict[str, list[str]]:
+    ranked = {}
+    for molecule_id, molecule_rows in query_df.groupby("molecule_id", sort=False):
+        evidence = gather_evidence(molecule_rows, pool, index, params)
+        lib_hits = dict(lib_predictions.get(molecule_id, []))
+        ranked[molecule_id] = rank_evidence(evidence, pool, index, lib_hits, params, exclude)
+    return ranked
