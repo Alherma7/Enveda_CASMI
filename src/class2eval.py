@@ -1,0 +1,106 @@
+"""Leak-free Class-2 harness for Channel 2 (spec Section 2).
+
+Reference definition: Class 2 = no public MS/MS spectrum, structure in
+PubChem or COCONUT. Substitute: train molecules whose spectra are ALL
+removed from every reference, with the truth kept in the pool only if its
+pool source is COCONUT. Membership checks use Python sets (inchikey14
+arrays are object dtype; np.isin on them is quadratic -- see the Task 9
+incident in README).
+"""
+import numpy as np
+import pandas as pd
+
+from src import channel2, config, evaluate, features, submission
+
+TUNING_LIBS = ("riken", "massbank", "mona", "msdial", "gnps")
+REPORT_LIB = "enveda-np-examples"
+NOISE_FLOOR = 0.0118
+
+
+def report_cohort(meta: pd.DataFrame) -> list[str]:
+    return sorted(set(meta.loc[meta["ingest_lib"] == REPORT_LIB, "inchikey14"]))
+
+
+def tuning_cohort(meta: pd.DataFrame, n: int = 1500, seed: int = config.RANDOM_STATE) -> list[str]:
+    keys = set(meta.loc[meta["ingest_lib"].isin(TUNING_LIBS), "inchikey14"]) - set(report_cohort(meta))
+    keys = sorted(keys)
+    if len(keys) <= n:
+        return keys
+    rng = np.random.default_rng(seed)
+    return sorted(rng.choice(np.array(keys, dtype=object), size=n, replace=False).tolist())
+
+
+def sample_query_rows(meta: pd.DataFrame, candidate_rows: pd.Index, counts: np.ndarray, seed: int) -> pd.Index:
+    """Per molecule among `candidate_rows` (valid adducts only): draw k from
+    the test's spectra-per-molecule `counts`, keep min(k, available) rows."""
+    subset = meta.loc[candidate_rows]
+    mass = features.neutral_mass(subset["precursor_mz"].to_numpy(), subset["adduct"].to_numpy())
+    subset = subset.loc[~np.isnan(mass)]
+    rng = np.random.default_rng(seed)
+    kept = []
+    for _key, labels in sorted(subset.groupby("inchikey14", sort=False).groups.items()):
+        labels = np.asarray(labels)
+        k = min(int(rng.choice(counts)), len(labels))
+        kept.append(rng.choice(labels, size=k, replace=False))
+    return pd.Index(np.sort(np.concatenate(kept))) if kept else pd.Index([], dtype=np.int64)
+
+
+def pool_exclusions(held_out: set, pool) -> frozenset:
+    """Held-out truths that must NOT be candidates: anything whose pool
+    source is not COCONUT (its presence would come only from train)."""
+    excluded = set()
+    for key in held_out:
+        row = pool.row_of.get(key)
+        if row is None or pool.source[row] != "coconut":
+            excluded.add(key)
+    return frozenset(excluded)
+
+
+def check_no_leaks(lib_predictions: dict, index, held_out: set) -> dict:
+    lib_leaks = sorted(mid for mid, ranked in lib_predictions.items() if any(key == mid for key, _ in ranked))
+    analog_leaks = sorted({key for key in index.inchikey14 if key in held_out})
+    return {"lib_leaks": lib_leaks, "analog_leaks": analog_leaks}
+
+
+def reciprocal_rank_by_key(ranked: list, truth: str, k: int = config.TOPN) -> float:
+    for rank, key in enumerate(ranked[:k], start=1):
+        if key == truth:
+            return 1.0 / rank
+    return 0.0
+
+
+def score_arms(evidence, lib_predictions, pool, index, params, padding_table, exclude) -> pd.DataFrame:
+    """RR of the truth for each molecule under the three arms of the gate.
+    `padding_table` must already exclude held-out structures (Review Focus
+    1); `exclude` is applied to both the pool and the padding keys."""
+    padding_table = padding_table[~padding_table["inchikey14"].isin(exclude)]
+    rows = []
+    for truth, ev in evidence.items():
+        lib_ranked = [key for key, _ in lib_predictions.get(truth, [])]
+        arms = {
+            "channel1": lib_ranked,
+            "mass_only": channel2.mass_only_ranking(ev, pool, exclude),
+            "channel2": channel2.rank_evidence(ev, pool, index, dict(lib_predictions.get(truth, [])), params, exclude),
+        }
+        for arm, ranked in arms.items():
+            padded = submission.pad_with_nearest_mass(ranked, ev.target_mass, padding_table)
+            rows.append({"molecule": truth, "arm": arm, "rr": reciprocal_rank_by_key(padded, truth)})
+    return pd.DataFrame(rows, columns=["molecule", "arm", "rr"])
+
+
+def gate(
+    per_molecule: pd.DataFrame,
+    candidate: str = "channel2",
+    baseline: str = "channel1",
+    noise_floor: float = NOISE_FLOOR,
+    seed: int = config.RANDOM_STATE,
+) -> dict:
+    """Pre-registered rule (spec Section 2.5): 95% bootstrap CI of the
+    paired per-molecule delta entirely above 0 AND mean above the noise
+    floor. `per_molecule` has one rr per (molecule, arm), already averaged
+    over draws."""
+    wide = per_molecule.pivot_table(index="molecule", columns="arm", values="rr", aggfunc="mean")
+    deltas = (wide[candidate] - wide[baseline]).to_numpy()
+    ci_low, ci_high = evaluate.paired_bootstrap_ci(deltas, random_state=seed)
+    mean = float(deltas.mean())
+    return {"mean": mean, "ci_low": ci_low, "ci_high": ci_high, "n": len(deltas), "passed": ci_low > 0 and mean > noise_floor}
