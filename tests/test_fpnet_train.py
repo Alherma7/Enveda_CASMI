@@ -1,0 +1,72 @@
+import numpy as np
+import pandas as pd
+import torch
+
+from src import fpnet, fpnet_train
+from src import pool as pool_mod
+from src import spectra_store as ss
+
+
+def _toy(tmp_path):
+    """Three structures, each with its own peak pattern, 30 spectra each."""
+    rng = np.random.default_rng(0)
+    patterns = {"A": [50.0, 70.0], "B": [60.0, 90.0], "C": [55.0, 95.0]}
+    rows = []
+    for key, peaks in patterns.items():
+        for _ in range(30):
+            rows.append({"inchikey14": key, "ingest_lib": "riken", "precursor_mz": 101.0, "adduct": "[M+H]+",
+                         "ms2_mzs": list(np.array(peaks) + rng.normal(0, 0.001, 2)), "ms2_normalized_intensities": [1.0, 0.5]})
+    frame = pd.DataFrame(rows)
+    enc = ss.encode_rows(frame)
+    dense = np.zeros((3, 16), np.uint8)
+    dense[0, [0, 1, 2]] = 1
+    dense[1, [5, 6, 7]] = 1
+    dense[2, [10, 11, 12]] = 1
+    pool_frame = pd.DataFrame({"inchikey14": ["A", "B", "C"], "smiles": ["a", "b", "c"],
+                               "neutral_mass": [100.0, 100.0002, 100.0004], "source": ["train"] * 3})
+    pool_mod.save_pool(pool_frame, np.zeros((3, 256), np.uint8), tmp_path)
+    pool = pool_mod.load_pool(tmp_path)
+    assert [pool.row_of[k] for k in ["A", "B", "C"]] == [0, 1, 2]  # saved sorted by mass
+    fp_packed = np.packbits(dense, axis=1)
+    return frame[["inchikey14", "ingest_lib"]], enc, pool, fp_packed
+
+
+def test_training_rows_filters_keys_libraries_and_empty_spectra():
+    rows_frame = pd.DataFrame({"inchikey14": ["A", "B", "C", "A"], "ingest_lib": ["riken", "enveda-180", "riken", "riken"]})
+    n_peaks = np.array([3, 3, 3, 0])
+    rows, targets = fpnet_train.training_rows(rows_frame, n_peaks, {"A", "B"}, {"A": 7, "B": 8}, exclude_libs=("enveda-180",))
+    assert rows.tolist() == [0] and targets.tolist() == [7]
+
+
+def test_validation_rows_caps_molecules_and_spectra():
+    rows_frame = pd.DataFrame({"inchikey14": ["A"] * 5 + ["B"] * 2 + ["C"], "ingest_lib": ["x"] * 8})
+    rows, ids = fpnet_train.validation_rows(rows_frame, np.ones(8, np.uint8), {"A", "B"}, max_molecules=10, per_molecule=3)
+    assert sorted(set(ids)) == ["A", "B"] and (ids == "A").sum() == 3 and (ids == "B").sum() == 2
+
+
+def test_learning_rate_warms_up_then_decays():
+    assert fpnet_train.learning_rate(0, 100, 10, 1.0) == 0.1
+    assert fpnet_train.learning_rate(9, 100, 10, 1.0) == 1.0
+    assert fpnet_train.learning_rate(99, 100, 10, 1.0) < 0.01
+
+
+def test_window_mrr_perfect_logits_score_one(tmp_path):
+    _frame, _enc, pool, fp_packed = _toy(tmp_path)
+    z = {k: np.where(np.unpackbits(fp_packed[pool.row_of[k]], count=16) > 0, 5.0, -5.0) for k in ["A", "B", "C"]}
+    result = fpnet_train.window_mrr(z, pool, fp_packed)
+    assert result["window_mrr"] == 1.0 and result["n"] == 3 and 0 < result["random_mrr"] < 1
+    assert fpnet_train.window_mrr({"A": None}, pool, fp_packed)["window_mrr"] == 0.0
+
+
+def test_training_learns_the_toy_problem(tmp_path):
+    rows_frame, enc, pool, fp_packed = _toy(tmp_path)
+    rows, targets = fpnet_train.training_rows(rows_frame, enc.n_peaks, {"A", "B", "C"}, pool.row_of)
+    torch.manual_seed(0)
+    model = fpnet.FPNet(16, d=32, layers=2, heads=4)
+    cfg = fpnet_train.TrainConfig(epochs=15, batch_size=16, lr=1e-3, warmup_steps=5, log_every=10_000)
+    val_rows, val_ids = fpnet_train.validation_rows(rows_frame, enc.n_peaks, {"A", "B", "C"})
+    history = fpnet_train.train(model, enc, rows, targets, fp_packed, cfg,
+                                validate=fpnet_train.make_validator(enc, val_rows, val_ids, pool, fp_packed),
+                                log=lambda _m: None)
+    assert history[-1]["train_loss"] < history[0]["train_loss"]
+    assert history[-1]["window_mrr"] == 1.0
