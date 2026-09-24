@@ -65,6 +65,23 @@ def window(pool: CandidatePool, target_mass: float, ppm: float, exclude: frozens
     return idx
 
 
+FPNET_FP_FILE = "fp_fpnet.npy"
+
+
+def fp_dot(packed: np.ndarray, z: np.ndarray) -> np.ndarray:
+    """`f · z` for every row of bit-packed fingerprints (first `len(z)` bits):
+    FPNet's Bernoulli log-likelihood up to a per-query constant (FPNet spec,
+    Section 3)."""
+    z = np.asarray(z, dtype=np.float32)
+    if len(packed) == 0:
+        return np.zeros(0, dtype=np.float32)
+    return np.unpackbits(np.asarray(packed), axis=1, count=len(z)).astype(np.float32) @ z
+
+
+def load_fpnet_fingerprints(directory: Path = POOL_DIR, name: str = FPNET_FP_FILE) -> np.ndarray:
+    return np.load(Path(directory) / name, mmap_mode="r")
+
+
 def tanimoto(a: np.ndarray, b: np.ndarray) -> np.ndarray:
     """Tanimoto between every row of packed fingerprints `a` and `b`
     (intersection / union of set bits); 0 when both are empty."""

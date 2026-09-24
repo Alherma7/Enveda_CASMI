@@ -48,3 +48,12 @@ def test_tanimoto_known_values_and_empty_inputs():
     assert pool_mod.tanimoto(a, np.empty((0, 256), np.uint8)).shape == (2, 0)
     zero = np.zeros((1, 256), np.uint8)
     assert pool_mod.tanimoto(zero, zero)[0, 0] == 0.0
+
+
+def test_fp_dot_matches_dense_product():
+    rng = np.random.default_rng(0)
+    dense = rng.integers(0, 2, size=(4, 13)).astype(np.uint8)
+    z = rng.normal(size=13).astype(np.float32)
+    packed = np.packbits(dense, axis=1)
+    assert np.allclose(pool_mod.fp_dot(packed, z), dense.astype(np.float32) @ z, atol=1e-5)
+    assert pool_mod.fp_dot(packed[:0], z).shape == (0,)
