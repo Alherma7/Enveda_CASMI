@@ -30,6 +30,7 @@ class Channel2Params:
     w: float = 1.0
     tolerance: float = 0.01
     gate_tau: float = float("inf")
+    v: float = 0.0
 
 
 SHIPPED_PARAMS = Channel2Params(analog_window_da=200.0, n_analog=100, sim_power=1.0, w=16.0, gate_tau=0.8)
@@ -42,10 +43,28 @@ GATE_BONUS = 1e6
 """Added to gated candidates' scores; larger than any lib + w * analog."""
 
 
-def combined_score(lib: np.ndarray, analog: np.ndarray, params: Channel2Params) -> np.ndarray:
-    """lib + w * analog, except candidates with lib >= gate_tau, which score
-    GATE_BONUS + lib (above every ungated candidate, ordered by lib)."""
-    return np.where(lib >= params.gate_tau, GATE_BONUS + lib, lib + params.w * analog)
+def standardize(x: np.ndarray) -> np.ndarray:
+    """(x - mean) / sd within one molecule's candidates; zeros when there is
+    one candidate or no spread (FPNet spec, Section 3)."""
+    x = np.asarray(x, dtype=np.float64)
+    sd = x.std() if len(x) > 1 else 0.0
+    return (x - x.mean()) / sd if sd > 1e-9 else np.zeros(len(x))
+
+
+def combined_score(lib: np.ndarray, analog: np.ndarray, params: Channel2Params, fp_z: np.ndarray | None = None) -> np.ndarray:
+    """lib + w * analog (+ v * fp_z), except candidates with lib >= gate_tau,
+    which score GATE_BONUS + lib (above every ungated candidate, ordered by lib)."""
+    score = lib + params.w * analog
+    if fp_z is not None and params.v:
+        score = score + params.v * fp_z
+    return np.where(lib >= params.gate_tau, GATE_BONUS + lib, score)
+
+
+def fp_candidate_scores(cand: np.ndarray, z, fp_packed) -> np.ndarray | None:
+    """Raw FPNet `f · z` per candidate, or None without logits / fingerprints."""
+    if z is None or fp_packed is None:
+        return None
+    return pool_mod.fp_dot(fp_packed[cand], z)
 
 
 @dataclass
@@ -127,6 +146,8 @@ def rank_evidence(
     lib_hits: dict,
     params: Channel2Params,
     exclude: frozenset = frozenset(),
+    z=None,
+    fp_packed=None,
 ) -> list[str]:
     cand = _candidates(evidence, pool, exclude, lib_hits)
     if len(cand) == 0:
@@ -135,7 +156,8 @@ def rank_evidence(
     rows, sims = _restrict_analogs(evidence, index, params)
     analog = analog_scores(pool.fingerprints[cand], index.fingerprints[rows], sims, params.sim_power)
     lib = np.array([lib_hits.get(key, 0.0) for key in keys])
-    score = combined_score(lib, analog, params)
+    fp = fp_candidate_scores(cand, z, fp_packed)
+    score = combined_score(lib, analog, params, None if fp is None else standardize(fp))
     mass_error = np.abs(pool.neutral_mass[cand] - evidence.target_mass)
     return keys[np.lexsort((mass_error, -score))].tolist()
 
@@ -153,10 +175,14 @@ def predict_channel2(
     lib_predictions: dict,
     params: Channel2Params,
     exclude: frozenset = frozenset(),
+    fp_logits: dict | None = None,
+    fp_packed=None,
 ) -> dict[str, list[str]]:
     ranked = {}
     for molecule_id, molecule_rows in query_df.groupby("molecule_id", sort=False):
         evidence = gather_evidence(molecule_rows, pool, index, params)
         lib_hits = dict(lib_predictions.get(molecule_id, []))
-        ranked[molecule_id] = rank_evidence(evidence, pool, index, lib_hits, params, exclude)
+        ranked[molecule_id] = rank_evidence(
+            evidence, pool, index, lib_hits, params, exclude, z=(fp_logits or {}).get(molecule_id), fp_packed=fp_packed
+        )
     return ranked

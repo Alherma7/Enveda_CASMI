@@ -107,3 +107,25 @@ def test_library_hits_outside_the_ppm_window_stay_candidates(tmp_path):
     ranked = channel2.predict_channel2(query, pool, index, {"m1": [("R", 0.95)]}, channel2.Channel2Params(gate_tau=0.9))
     assert ranked["m1"][0] == "R"
     assert set(ranked["m1"]) == {"R", "X", "Y"}
+
+
+def test_standardize_edge_cases():
+    assert channel2.standardize(np.array([3.0])).tolist() == [0.0]
+    assert channel2.standardize(np.array([2.0, 2.0, 2.0])).tolist() == [0.0, 0.0, 0.0]
+    out = channel2.standardize(np.array([1.0, 2.0, 3.0]))
+    assert np.isclose(out.mean(), 0.0) and np.isclose(out.std(), 1.0)
+    assert channel2.standardize(np.zeros(0)).shape == (0,)
+
+
+def test_fpnet_term_reorders_only_when_v_is_positive(tmp_path):
+    pool, index, query = _setup(tmp_path)
+    fp_packed = np.packbits(np.array([[0, 0, 0, 0], [1, 0, 0, 0], [0, 1, 1, 1]], np.uint8), axis=1)  # R, X, Y
+    z = np.array([-5.0, 5.0, 5.0, 5.0], np.float32)  # favours Y's bits
+    base = channel2.Channel2Params(w=1.0)
+    evidence = channel2.gather_evidence(query, pool, index, base)
+    assert channel2.rank_evidence(evidence, pool, index, {}, base, z=z, fp_packed=fp_packed)[0] == "X"
+    tilted = channel2.Channel2Params(w=1.0, v=10.0)
+    assert channel2.rank_evidence(evidence, pool, index, {}, tilted, z=z, fp_packed=fp_packed)[0] == "Y"
+    assert channel2.rank_evidence(evidence, pool, index, {}, tilted, z=None, fp_packed=fp_packed)[0] == "X"
+    gated = channel2.Channel2Params(w=1.0, v=10.0, gate_tau=0.5)
+    assert channel2.rank_evidence(evidence, pool, index, {"X": 0.9}, gated, z=z, fp_packed=fp_packed)[0] == "X"

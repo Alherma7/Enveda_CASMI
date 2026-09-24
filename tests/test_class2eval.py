@@ -236,3 +236,61 @@ def test_report_b_cohort_keeps_single_library_coconut_structures_only(tmp_path):
     one = class2eval.report_b_cohort(meta, pool, exclude={"S5"}, n=1, seed=3)
     assert len(one) == 1 and one[0] in {"S1", "S6"}
     assert class2eval.report_b_cohort(meta, pool, exclude={"S5"}, n=1, seed=3) == one
+
+
+def test_fast_channel2_rr_matches_score_arms_with_the_fpnet_term(tmp_path):
+    frame = pd.DataFrame(
+        {
+            "inchikey14": ["A1", "A2", "T", "D1", "D2"],
+            "smiles": ["a1", "a2", "t", "d1", "d2"],
+            "neutral_mass": [150.0, 260.0, 200.0, 200.0001, 200.0003],
+            "source": ["train", "train", "coconut", "coconut", "coconut"],
+        }
+    )
+    fps = np.stack([_fp_bits({1, 2, 3}), _fp_bits({7, 8}), _fp_bits({1, 2, 3, 4}), _fp_bits({7, 8, 9}), _fp_bits({20})])
+    pool_mod.save_pool(frame, fps, tmp_path)
+    pool = pool_mod.load_pool(tmp_path)
+    index = analogs.AnalogIndex(
+        np.array(["A1", "A2"], dtype=object), np.array([150.0, 260.0]),
+        fastsim.pack_spectra([np.array([1.0]), np.array([1.0])], [np.array([1.0]), np.array([1.0])]),
+        pool.fingerprints[[pool.row_of["A1"], pool.row_of["A2"]]],
+    )
+    ev = channel2.MoleculeEvidence(200.0, pool_mod.window(pool, 200.0, 8.5), np.array([1, 0], dtype=np.int64), np.array([0.9, 0.6]))
+    evidence = {"T": ev, "U": ev}
+    lib = {"T": [("D2", 0.3), ("A2", 0.25)], "U": []}
+    rng = np.random.default_rng(0)
+    fp_packed = np.packbits(rng.integers(0, 2, size=(5, 12)).astype(np.uint8), axis=1)
+    fp_logits = {"T": rng.normal(size=12).astype(np.float32), "U": None}
+    padding = pd.DataFrame({"inchikey14": ["X"], "neutral_mass": [200.0]})
+    prepared = class2eval.prepare_molecules(evidence, lib, pool, index, frozenset(), fp_logits, fp_packed)
+    for params in [
+        channel2.Channel2Params(v=0.0, w=4.0),
+        channel2.Channel2Params(v=0.5, w=4.0),
+        channel2.Channel2Params(v=8.0, w=1.0, sim_power=1.0),
+        channel2.Channel2Params(v=8.0, w=16.0, gate_tau=0.2),
+    ]:
+        slow = class2eval.score_arms(evidence, lib, pool, index, params, padding, frozenset(), fp_logits, fp_packed)
+        expected = slow.loc[slow["arm"] == "channel2", "rr"].to_numpy()
+        assert np.allclose(class2eval.channel2_rr(prepared, params), expected), params
+
+
+def test_max_tanimoto_and_strata():
+    q = np.stack([_fp_bits({1, 2}), _fp_bits({9})])
+    ref = np.stack([_fp_bits({1, 2, 3, 4}), _fp_bits({1, 2}), _fp_bits({5})])
+    assert np.allclose(class2eval.max_tanimoto_to(q, ref, chunk=2, batch=1), [1.0, 0.0])
+    assert class2eval.tanimoto_stratum(np.array([0.1, 0.5, 0.7, 0.85, 1.0])).tolist() == ["<0.5", "0.5-0.7", "0.7-0.85", ">=0.85", ">=0.85"]
+
+
+def test_choose_v_prefers_the_smallest_v_not_significantly_worse():
+    n = 400
+    rng = np.random.default_rng(0)
+    base = rng.uniform(0, 1, n)
+    wiggle = np.tile([1.0, -1.0], n // 2)  # zero-mean per-molecule noise, so paired CIs are not degenerate
+    rr = {0.0: base, 1.0: base + 0.10 + 0.05 * wiggle, 2.0: base + 0.1001, 4.0: base + 0.2}
+    # v=4 best but fails the Class-1 floor; v=2 is the admissible best; v=1 is not significantly worse -> 1
+    assert class2eval.choose_v(rr, {0.0: 0.0, 1.0: -0.001, 2.0: -0.002, 4.0: -0.01}) == 1.0
+    # FPNet adds nothing: v=0 is not significantly worse than the best -> 0 (B negative)
+    flat = {0.0: base, 1.0: base + 0.001 * wiggle}
+    assert class2eval.choose_v(flat, {0.0: 0.0, 1.0: 0.0}) == 0.0
+    # a clear, consistent gain is kept
+    assert class2eval.choose_v({0.0: base, 1.0: base + 0.05}, {0.0: 0.0, 1.0: 0.0}) == 1.0

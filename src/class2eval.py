@@ -95,7 +95,7 @@ def reciprocal_rank_by_key(ranked: list, truth: str, k: int = config.TOPN) -> fl
     return 0.0
 
 
-def score_arms(evidence, lib_predictions, pool, index, params, padding_table, exclude) -> pd.DataFrame:
+def score_arms(evidence, lib_predictions, pool, index, params, padding_table, exclude, fp_logits=None, fp_packed=None) -> pd.DataFrame:
     """RR of the truth for each molecule under the three arms of the gate.
     `padding_table` must already exclude held-out structures (Review Focus
     1); `exclude` is applied to both the pool and the padding keys."""
@@ -106,7 +106,10 @@ def score_arms(evidence, lib_predictions, pool, index, params, padding_table, ex
         arms = {
             "channel1": lib_ranked,
             "mass_only": channel2.mass_only_ranking(ev, pool, exclude),
-            "channel2": channel2.rank_evidence(ev, pool, index, dict(lib_predictions.get(truth, [])), params, exclude),
+            "channel2": channel2.rank_evidence(
+                ev, pool, index, dict(lib_predictions.get(truth, [])), params, exclude,
+                z=(fp_logits or {}).get(truth), fp_packed=fp_packed,
+            ),
         }
         for arm, ranked in arms.items():
             padded = submission.pad_with_nearest_mass(ranked, ev.target_mass, padding_table)
@@ -143,9 +146,10 @@ class PreparedMolecule:
     tanimoto: np.ndarray
     analog_distance: np.ndarray
     analog_sims: np.ndarray
+    fp: np.ndarray | None = None
 
 
-def prepare_molecules(evidence, lib_predictions, pool, index, exclude) -> list:
+def prepare_molecules(evidence, lib_predictions, pool, index, exclude, fp_logits=None, fp_packed=None) -> list:
     """One `PreparedMolecule` per entry of `evidence` (keyed by truth
     `inchikey14`), or `None` when the truth is not among the non-excluded
     candidates (RR is then 0 under every parameter setting). Valid only when
@@ -168,6 +172,7 @@ def prepare_molecules(evidence, lib_predictions, pool, index, exclude) -> list:
                 tanimoto=pool_mod.tanimoto(pool.fingerprints[cand], index.fingerprints[ev.analog_rows]),
                 analog_distance=np.abs(index.neutral_mass[ev.analog_rows] - ev.target_mass),
                 analog_sims=np.clip(ev.analog_sims, 0.0, None),
+                fp=channel2.fp_candidate_scores(cand, (fp_logits or {}).get(truth), fp_packed),
             )
         )
     return prepared
@@ -186,7 +191,8 @@ def channel2_rr(prepared: list, params) -> np.ndarray:
             analog = (mol.tanimoto[:, inside] * weights[None, :]).max(axis=1)
         else:
             analog = np.zeros(len(mol.lib))
-        score = channel2.combined_score(mol.lib, analog, params)
+        fp_z = None if mol.fp is None else channel2.standardize(mol.fp)
+        score = channel2.combined_score(mol.lib, analog, params, fp_z)
         order = np.lexsort((mol.mass_error, -score))
         rank = int(np.flatnonzero(order == mol.truth_position)[0]) + 1
         out[i] = 1.0 / rank if rank <= config.TOPN else 0.0
@@ -294,3 +300,36 @@ def channel1_rr(evidence: dict, lib_predictions: dict) -> np.ndarray:
     return np.array(
         [reciprocal_rank_by_key([key for key, _ in lib_predictions.get(truth, [])], truth) for truth in evidence]
     )
+
+
+TANIMOTO_BINS = (0.5, 0.7, 0.85)
+STRATUM_LABELS = np.array(["<0.5", "0.5-0.7", "0.7-0.85", ">=0.85"], dtype=object)
+
+
+def max_tanimoto_to(query_fps: np.ndarray, reference_fps: np.ndarray, chunk: int = 20000, batch: int = 8) -> np.ndarray:
+    """Each query's highest Tanimoto to any reference fingerprint (packed
+    Morgan-2048), in bounded memory: `batch` queries x `chunk` references."""
+    best = np.zeros(len(query_fps))
+    for q in range(0, len(query_fps), batch):
+        for r in range(0, len(reference_fps), chunk):
+            sims = pool_mod.tanimoto(np.asarray(query_fps[q:q + batch]), np.asarray(reference_fps[r:r + chunk]))
+            best[q:q + batch] = np.maximum(best[q:q + batch], sims.max(axis=1))
+    return best
+
+
+def tanimoto_stratum(values) -> np.ndarray:
+    return STRATUM_LABELS[np.digitize(np.asarray(values, dtype=np.float64), TANIMOTO_BINS)]
+
+
+def choose_v(class2_rr: dict, class1_delta: dict, floor: float = -0.005, seed: int = config.RANDOM_STATE) -> float:
+    """FPNet spec Section 4 rules 1-3: admissible = Class-1 delta >= floor;
+    best = highest mean Class-2 RR; return the smallest admissible v whose
+    paired (per-molecule) 95% CI of (v - best) is not entirely below 0.
+    v = 0 wins whenever FPNet adds nothing significant (rule 4: B negative)."""
+    admissible = sorted(v for v in class2_rr if class1_delta[v] >= floor)
+    best = max(admissible, key=lambda v: (float(np.mean(class2_rr[v])), -v))
+    for v in admissible:
+        _low, high = evaluate.paired_bootstrap_ci(np.asarray(class2_rr[v]) - np.asarray(class2_rr[best]), random_state=seed)
+        if v == best or high >= 0:
+            return v
+    return best
