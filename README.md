@@ -149,6 +149,20 @@ test molecule from its LC-MS/MS spectra, scored by MRR@25. See
   0.388, 0.387 -- the gap to first place is ~0.17, far larger than anything the Class-1 /
   tau question below can move (~0.01 at most: -0.052 on ~17% of the test).
 
+- **Channel 2 closed: deduplicated Class-1 condition (2026-09-24) -- NEGATIVE, tau stays 0.80.**
+  `class2eval.dedup_class1_references` removed 3,486 of 11,696 tuning Class-1 references as
+  re-uploads of the query (metric-free `src/dedup.py` rule); 628 of 700 molecules keep a
+  genuine reference, Channel 1 drops 0.883 -> 0.816. Pre-registered proxy check against
+  np-examples: true matches >= 0.95 **21.3%** (np-examples 1.8%, old condition 76%; limit
+  15%) -- fails; median 0.846 (np-examples 0.838; limit 0.90) -- passes. So per rule 1 of
+  notebook section 8, no re-tuning and no fourth look at the report cohort; `SHIPPED_PARAMS`
+  stays. Untested suspicion (not applied, it would move the rule after seeing the result):
+  the 1,984 references too short for the rule (< 7 peaks) likely carry most of the 21%.
+- **Not submitted separately: `39723e6` (train SMILES over pool SMILES).** Expected LB effect
+  ~0.001, below the ~0.006 resubmission noise, so a dedicated submission could not measure it;
+  it is covered by `tests/test_submission.py` and ships with the next submission -- **re-version
+  the `casmi2026-src` dataset first** (see `kaggle/README.md`).
+
 ## Row-wise noise floor (spec Section 4.6)
 
 **sd = 0.0118 MRR@25**, measured 2026-09-22 by resampling the 1,146 corrected tier1_sim
