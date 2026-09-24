@@ -1,7 +1,11 @@
+import dataclasses
+
 import numpy as np
 import pandas as pd
+import pytest
 
-from src import config, submission
+from src import channel2, config, fpnet, submission
+from src import pool as pool_mod
 
 PROTON = config.ADDUCTS["[M+H]+"][2]
 
@@ -96,7 +100,8 @@ def test_shipped_channel2_params_are_the_exploratory_third_run_choice():
     )
 
 
-def test_build_channel2_submission_end_to_end(tmp_path):
+def _channel2_fixture(tmp_path):
+    """train/test parquet + a 3-structure pool; returns (train, test, pool_dir)."""
     from src import pool as pool_mod
 
     train = pd.DataFrame(
@@ -136,10 +141,12 @@ def test_build_channel2_submission_end_to_end(tmp_path):
         }
     )
     pool_mod.save_pool(frame, np.packbits(dense, axis=1), tmp_path / "pool")
+    return tmp_path / "train.parquet", tmp_path / "test.parquet", tmp_path / "pool"
 
-    result = submission.build_channel2_submission(
-        tmp_path / "train.parquet", tmp_path / "test.parquet", tmp_path / "pool", topn=3, log=lambda _m: None
-    )
+
+def test_build_channel2_submission_end_to_end(tmp_path):
+    train, test, pool_dir = _channel2_fixture(tmp_path)
+    result = submission.build_channel2_submission(train, test, pool_dir, topn=3, log=lambda _m: None)
 
     assert result["molecule_id"].tolist() == ["m1", "m2", "m3"]
     assert result.loc[0, "smiles"].split(";")[0] == "CCO"  # library match
@@ -188,3 +195,29 @@ def test_channel2_submission_prefers_train_smiles_over_pool_smiles(tmp_path):
     )
 
     assert result.loc[0, "smiles"].split(";")[0] == "TRAIN_FORM"
+
+
+def test_channel2_submission_with_v_requires_weights(tmp_path):
+    train, test, pool_dir = _channel2_fixture(tmp_path)
+    params = dataclasses.replace(channel2.SHIPPED_PARAMS, v=1.0)
+    with pytest.raises(FileNotFoundError):
+        submission.build_channel2_submission(train, test, pool_dir, params=params, topn=3, log=lambda _m: None)
+    with pytest.raises(FileNotFoundError):
+        submission.build_channel2_submission(train, test, pool_dir, params=params, topn=3, log=lambda _m: None,
+                                             fpnet_checkpoint=tmp_path / "missing.pt")
+
+
+def test_channel2_submission_runs_with_a_tiny_fpnet(tmp_path):
+    train, test, pool_dir = _channel2_fixture(tmp_path)
+    model = fpnet.FPNet(8, d=16, layers=1, heads=2)
+    fpnet.save_checkpoint(tmp_path / "w.pt", model, np.arange(8))
+    np.save(pool_dir / pool_mod.FPNET_FP_FILE, np.zeros((3, 1), np.uint8))
+    params = dataclasses.replace(channel2.SHIPPED_PARAMS, v=1.0)
+    result = submission.build_channel2_submission(train, test, pool_dir, params=params, topn=3, log=lambda _m: None,
+                                                  fpnet_checkpoint=tmp_path / "w.pt")
+    assert result["molecule_id"].tolist() == ["m1", "m2", "m3"]
+    assert result.loc[0, "smiles"].split(";")[0] == "CCO"  # confident library match stays first
+    np.save(pool_dir / pool_mod.FPNET_FP_FILE, np.zeros((3, 2), np.uint8))
+    with pytest.raises(ValueError):
+        submission.build_channel2_submission(train, test, pool_dir, params=params, topn=3, log=lambda _m: None,
+                                             fpnet_checkpoint=tmp_path / "w.pt")

@@ -157,12 +157,15 @@ def build_channel2_submission(
     ppm_window: float = 8.5,
     topn: int = config.TOPN,
     log=print,
+    fpnet_checkpoint: Path | None = None,
 ) -> pd.DataFrame:
     """Channel 1 + Channel 2 (Channel 2 spec, Section 3.2): the same Channel 1
     steps as `build_channel1_submission`, then pool candidates (plus every
     Channel 1 hit) ranked by `channel2.rank_evidence` with
     `channel2.SHIPPED_PARAMS` unless `params` is given, padded by nearest
-    mass and formatted."""
+    mass and formatted. With `params.v > 0` the FPNet term is added (FPNet
+    spec, Section 5): the weights in `fpnet_checkpoint` are required -- a
+    missing file is an error, never a silent fall-back to Channel 2 alone."""
     params = params or channel2.SHIPPED_PARAMS
     test_df = pd.read_parquet(test_path)
     log(f"test: {len(test_df):,} spectra, {test_df['molecule_id'].nunique():,} molecules")
@@ -186,7 +189,21 @@ def build_channel2_submission(
     del rep_df
     log(f"pool {len(pool.inchikey14):,} structures; analog index {len(index.inchikey14):,}")
 
-    ranked = channel2.predict_channel2(test_df, pool, index, lib_predictions, params)
+    fp_logits = fp_packed = None
+    if params.v:
+        if fpnet_checkpoint is None or not Path(fpnet_checkpoint).exists():
+            raise FileNotFoundError(f"params.v = {params.v} needs FPNet weights; got {fpnet_checkpoint}")
+        import torch  # only the FPNet path needs torch
+
+        from src import fpnet, spectra_store
+
+        model, _bits = fpnet.load_checkpoint(fpnet_checkpoint, "cuda" if torch.cuda.is_available() else "cpu")
+        fp_packed = pool_mod.load_fpnet_fingerprints(pool_dir)
+        fpnet.check_compatible(model, fp_packed)
+        z = fpnet.predict_logits(model, spectra_store.encode_rows(test_df))
+        fp_logits = fpnet.average_by_molecule(z, test_df["molecule_id"].to_numpy(dtype=object))
+        log(f"fpnet: logits for {sum(v is not None for v in fp_logits.values()):,} molecules")
+    ranked = channel2.predict_channel2(test_df, pool, index, lib_predictions, params, fp_logits=fp_logits, fp_packed=fp_packed)
     log(f"channel 2 done with {params}")
 
     structure_table = structure_mass_table(meta)
