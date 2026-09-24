@@ -58,3 +58,21 @@ kaggle kernels push -p kaggle/fpnet_submission
 
 A missing `best.pt` makes the notebook fail with `FileNotFoundError` on purpose.
 
+
+## FPNet training on Kaggle (`fpnet_train_all/`, `fpnet_train_no_enveda180/`)
+
+Committed GPU sessions (up to 12 h; the kernels budget 11.3 h and fit the number of steps
+to the measured speed). They rebuild the spectra store from the competition's
+`train.parquet` and need a private inputs dataset built locally by
+`scripts/define_fpnet_cohorts.py` + `scripts/build_fpnet_fingerprints.py`:
+
+```bash
+mkdir -p src_stage && cp src/*.py kaggle/src_dataset/dataset-metadata.json src_stage
+kaggle datasets version -p src_stage -m "src with FPNet training"
+mkdir -p fpnet_inputs_stage && cp data/processed/fpnet/cohorts.json data/processed/fpnet/bits.npy \
+  data/processed/pool/fp_fpnet.npy kaggle/fpnet_inputs_dataset/dataset-metadata.json fpnet_inputs_stage
+kaggle datasets create -p fpnet_inputs_stage
+kaggle kernels push -p kaggle/fpnet_train_all
+kaggle kernels push -p kaggle/fpnet_train_no_enveda180
+kaggle kernels output alherma7/casmi2026-fpnet-train-all -p models/fpnet/all   # when complete
+```

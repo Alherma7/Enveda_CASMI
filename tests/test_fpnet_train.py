@@ -70,3 +70,49 @@ def test_training_learns_the_toy_problem(tmp_path):
                                 log=lambda _m: None)
     assert history[-1]["train_loss"] < history[0]["train_loss"]
     assert history[-1]["window_mrr"] == 1.0
+
+
+def test_budget_total_steps_fits_the_remaining_time():
+    # 200 steps took 100 s (0.5 s/step); 1,000 s budget, 5% reserve -> 950 s -> 1,900 steps in total
+    assert fpnet_train.budget_total_steps(10_000, 200, 100.0, 1_000.0) == 1_900
+    assert fpnet_train.budget_total_steps(1_000, 200, 100.0, 1_000.0) == 1_000  # already fits: unchanged
+    assert fpnet_train.budget_total_steps(10_000, 200, 100.0, None) == 10_000   # no budget
+    assert fpnet_train.budget_total_steps(10_000, 200, 2_000.0, 1_000.0) == 200  # over budget: stop now
+
+
+def test_training_with_a_budget_calibrates_and_stops(tmp_path):
+    rows_frame, enc, pool, fp_packed = _toy(tmp_path)
+    rows, targets = fpnet_train.training_rows(rows_frame, enc.n_peaks, {"A", "B", "C"}, pool.row_of)
+    model = fpnet.FPNet(16, d=32, layers=2, heads=4)
+    cfg = fpnet_train.TrainConfig(epochs=50, batch_size=16, warmup_steps=2, log_every=10_000,
+                                  max_seconds=1e-6, calibration_steps=3)
+    history = fpnet_train.train(model, enc, rows, targets, fp_packed, cfg, log=lambda _m: None)
+    assert history[-1]["step"] == 3 and history[-1]["budget_steps"] == 3 and len(history) == 1
+
+
+def test_main_trains_end_to_end_from_explicit_paths(tmp_path):
+    rows = []
+    for key, peaks in {"A": [50.0, 70.0], "B": [60.0, 90.0], "C": [55.0, 95.0]}.items():
+        for _ in range(4):
+            rows.append({"inchikey14": key, "ingest_lib": "riken", "precursor_mz": 101.0, "adduct": "[M+H]+",
+                         "ms2_mzs": peaks, "ms2_normalized_intensities": [1.0, 0.5]})
+    pd.DataFrame(rows).to_parquet(tmp_path / "train.parquet")
+    ss.build_store(tmp_path / "train.parquet", tmp_path / "store", log=lambda _m: None)
+    pool_frame = pd.DataFrame({"inchikey14": ["A", "B", "C"], "smiles": ["a", "b", "c"],
+                               "neutral_mass": [100.0, 100.0002, 100.0004], "source": ["train"] * 3})
+    pool_mod.save_pool(pool_frame, np.zeros((3, 256), np.uint8), tmp_path / "pool")
+    np.save(tmp_path / "fp.npy", np.packbits(np.eye(3, 16, dtype=np.uint8), axis=1))
+    np.save(tmp_path / "bits.npy", np.arange(16))
+    from src import fpnet_data
+    fpnet_data.save_cohorts(tmp_path / "cohorts.json", {"tuning": ["X"], "report_a": ["Y"], "report_b": ["Z"],
+                                                        "train": ["A", "B"], "internal_val": ["C"]})
+    history = fpnet_train.main([
+        "--out", str(tmp_path / "run"), "--epochs", "1", "--batch-size", "4", "--d", "32", "--layers", "1",
+        "--cohorts", str(tmp_path / "cohorts.json"), "--bits", str(tmp_path / "bits.npy"),
+        "--pool-dir", str(tmp_path / "pool"), "--fp-path", str(tmp_path / "fp.npy"),
+        "--store-dir", str(tmp_path / "store"), "--max-hours", "1",
+    ])
+    assert len(history) == 1 and history[0]["n"] == 1
+    assert (tmp_path / "run" / "best.pt").exists() and (tmp_path / "run" / "history.csv").exists()
+    model, bits = fpnet.load_checkpoint(tmp_path / "run" / "best.pt")
+    assert model.nbits == 16 and bits.tolist() == list(range(16))

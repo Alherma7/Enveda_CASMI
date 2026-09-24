@@ -27,6 +27,8 @@ class TrainConfig:
     layers: int = 6
     seed: int = config.RANDOM_STATE
     log_every: int = 500
+    max_seconds: float | None = None
+    calibration_steps: int = 200
 
 
 def training_rows(rows_frame, n_peaks, keys: set, pool_row_of: dict, exclude_libs=()):
@@ -66,6 +68,17 @@ def learning_rate(step: int, total: int, warmup: int, base: float) -> float:
         return base * (step + 1) / warmup
     progress = min(1.0, (step - warmup) / max(1, total - warmup))
     return base * 0.5 * (1 + math.cos(math.pi * progress))
+
+
+def budget_total_steps(total: int, steps_done: int, elapsed: float, max_seconds: float | None, reserve: float = 0.05) -> int:
+    """Total steps that fit `max_seconds` (minus a `reserve` share for
+    validation and saving) at the speed measured so far; never more than
+    `total`, never fewer than `steps_done`. Used for Kaggle's 12-hour
+    sessions, where the GPU's speed is not known in advance."""
+    if max_seconds is None or steps_done == 0:
+        return total
+    affordable = int(max_seconds * (1 - reserve) / (elapsed / steps_done))
+    return max(steps_done, min(total, affordable))
 
 
 def window_mrr(molecule_z: dict, pool, fp_packed, ppm: float = 8.5) -> dict:
@@ -132,11 +145,14 @@ def train(model, enc, rows, target_rows, fp_packed, cfg: TrainConfig, validate=N
             scaler.update()
             losses.append(float(loss.detach()))
             step += 1
+            if step == cfg.calibration_steps and cfg.max_seconds is not None:
+                total = budget_total_steps(total, step, time.time() - start, cfg.max_seconds)
+                log(f"time budget: {total:,} steps fit in {cfg.max_seconds / 3600:.1f} h")
             if step % cfg.log_every == 0:
                 log(f"step {step:,}/{total:,} loss {np.mean(losses[-cfg.log_every:]):.4f} "
                     f"{(time.time() - start) / step:.3f} s/step")
         record = {"epoch": epoch, "step": step, "train_loss": float(np.mean(losses)) if losses else float("nan"),
-                  "seconds": round(time.time() - start)}
+                  "seconds": round(time.time() - start), "budget_steps": total}
         if validate is not None:
             record.update(validate(model))
         history.append(record)
@@ -145,4 +161,71 @@ def train(model, enc, rows, target_rows, fp_packed, cfg: TrainConfig, validate=N
             on_epoch_end(model, record)
         if step >= total:
             break
+    return history
+
+
+def main(argv=None) -> list:
+    """Train FPNet on the frozen training keys and save `best.pt` (best
+    internal window MRR), `last.pt` and `history.csv` under `--out`. Paths
+    default to the local project layout; the Kaggle training kernels pass
+    their own (FPNet spec Section 2, "Where")."""
+    import argparse
+    from dataclasses import asdict
+    from pathlib import Path
+
+    import pandas as pd
+
+    from src import fpnet_data, spectra_store
+
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--epochs", type=int, default=8)
+    parser.add_argument("--max-steps", type=int, default=None)
+    parser.add_argument("--batch-size", type=int, default=256)
+    parser.add_argument("--lr", type=float, default=3e-4)
+    parser.add_argument("--d", type=int, default=512)
+    parser.add_argument("--layers", type=int, default=6)
+    parser.add_argument("--exclude-lib", action="append", default=[])
+    parser.add_argument("--log-every", type=int, default=100)
+    parser.add_argument("--max-hours", type=float, default=None)
+    parser.add_argument("--cohorts", type=Path, default=fpnet_data.COHORTS_JSON)
+    parser.add_argument("--bits", type=Path, default=fpnet_data.FPNET_DIR / "bits.npy")
+    parser.add_argument("--pool-dir", type=Path, default=pool_mod.POOL_DIR)
+    parser.add_argument("--fp-path", type=Path, default=pool_mod.POOL_DIR / pool_mod.FPNET_FP_FILE)
+    parser.add_argument("--store-dir", type=Path, default=spectra_store.STORE_DIR)
+    args = parser.parse_args(argv)
+
+    cohorts = fpnet_data.load_cohorts(args.cohorts)
+    evaluation = {name: cohorts[name] for name in fpnet_data.EVALUATION_COHORTS}
+    fpnet_data.assert_no_leak(set(cohorts["train"]) | set(cohorts["internal_val"]), evaluation)
+    enc, rows_frame = spectra_store.open_store(args.store_dir)
+    pool = pool_mod.load_pool(args.pool_dir)
+    fp_packed = np.load(args.fp_path, mmap_mode="r")
+    bits = np.load(args.bits)
+    rows, targets = training_rows(rows_frame, enc.n_peaks, set(cohorts["train"]), pool.row_of, args.exclude_lib)
+    val_rows, val_ids = validation_rows(rows_frame, enc.n_peaks, set(cohorts["internal_val"]))
+    print(f"training spectra {len(rows):,}; validation spectra {len(val_rows):,} "
+          f"({len(set(val_ids)):,} molecules); bits {len(bits):,}", flush=True)
+
+    cfg = TrainConfig(epochs=args.epochs, max_steps=args.max_steps, batch_size=args.batch_size, lr=args.lr,
+                      d=args.d, layers=args.layers, log_every=args.log_every,
+                      max_seconds=None if args.max_hours is None else args.max_hours * 3600)
+    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    model = fpnet.FPNet(len(bits), d=cfg.d, layers=cfg.layers).to(device)
+    fpnet.check_compatible(model, fp_packed)
+    best = {"window_mrr": -1.0}
+    extra = {"config": asdict(cfg), "exclude_libs": args.exclude_lib}
+
+    def on_epoch_end(net, record):
+        fpnet.save_checkpoint(args.out / "last.pt", net, bits, {**extra, **record})
+        if record["window_mrr"] > best["window_mrr"]:
+            best.update(record)
+            fpnet.save_checkpoint(args.out / "best.pt", net, bits, {**extra, **record})
+
+    history = train(model, enc, rows, targets, fp_packed, cfg,
+                    validate=make_validator(enc, val_rows, val_ids, pool, fp_packed),
+                    on_epoch_end=on_epoch_end, log=lambda m: print(m, flush=True))
+    args.out.mkdir(parents=True, exist_ok=True)
+    pd.DataFrame(history).to_csv(args.out / "history.csv", index=False)
+    print(f"best: {best}", flush=True)
     return history
