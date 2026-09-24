@@ -29,6 +29,7 @@ def main() -> None:
     parser.add_argument("--batch-size", type=int, default=256)
     parser.add_argument("--lr", type=float, default=3e-4)
     parser.add_argument("--exclude-lib", action="append", default=[])
+    parser.add_argument("--log-every", type=int, default=100)
     args = parser.parse_args()
 
     cohorts = fpnet_data.load_cohorts()
@@ -43,7 +44,8 @@ def main() -> None:
     print(f"training spectra {len(rows):,}; validation spectra {len(val_rows):,} "
           f"({len(set(val_ids)):,} molecules); bits {len(bits):,}", flush=True)
 
-    cfg = fpnet_train.TrainConfig(epochs=args.epochs, max_steps=args.max_steps, batch_size=args.batch_size, lr=args.lr)
+    cfg = fpnet_train.TrainConfig(epochs=args.epochs, max_steps=args.max_steps, batch_size=args.batch_size, lr=args.lr,
+                                  log_every=args.log_every)
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     model = fpnet.FPNet(len(bits), d=cfg.d, layers=cfg.layers).to(device)
     fpnet.check_compatible(model, fp_packed)

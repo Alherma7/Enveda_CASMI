@@ -170,6 +170,15 @@ test molecule from its LC-MS/MS spectra, scored by MRR@25. See
   and the public top-1 found raw PubChem hurt. Decision: sub-project B (reranking) first, with
   a single-library cohort in its harness; a filtered PubChem pool is the second lever (build on
   Kaggle if it does not fit locally).
+- **Sub-project B (FPNet) data prepared (2026-09-24, branch `subproject-b-fpnet`).** Frozen
+  cohorts (`data/processed/fpnet/cohorts.json`): tuning 1,500, report A (np-examples) 250,
+  report B (single-library riken/massbank/msdial/mona structures in COCONUT) 500, FPNet
+  training 259,882 + internal validation 13,678 structures (= 275,810 - 2,250, leak check
+  passed). Target fingerprint: 6,929 bits selected from 10,407 on training structures only; 0
+  of 726,800 pool structures without a fingerprint (94 s; the first run hit a uint64/int64
+  cast bug in bit counting, fixed with a test). Spectra store: 2,539,608 rows in 97 s, 0.45%
+  without usable peaks. Speed probe (RTX 4060, batch 256): 0.38 s/step, ~58 min per epoch
+  over 2,310,532 training spectra.
 - **Not submitted separately: `39723e6` (train SMILES over pool SMILES).** Expected LB effect
   ~0.001, below the ~0.006 resubmission noise, so a dedicated submission could not measure it;
   it is covered by `tests/test_submission.py` and ships with the next submission -- **re-version
