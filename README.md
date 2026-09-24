@@ -158,6 +158,18 @@ test molecule from its LC-MS/MS spectra, scored by MRR@25. See
   notebook section 8, no re-tuning and no fourth look at the report cohort; `SHIPPED_PARAMS`
   stays. Untested suspicion (not applied, it would move the rule after seeing the result):
   the 1,984 references too short for the rule (< 7 peaks) likely carry most of the 21%.
+- **Independent review of Channel 2 (2026-09-24, Opus, read-only): no code bugs.** Findings
+  carried forward: the "2x" LB shortfall is within prior estimates (at the forum poster's own
+  ~18% Class 2 the harness predicts ~+0.07; one LB number cannot split class mix from test
+  difficulty); the report cohort is spent (3 looks) and easier than real Class 2; a future model
+  must exclude evaluation structures from its own training data; the grid's tie rule uses the
+  between-draw sd only. **Pool recall (notebook 03 section 9):** among NP-library structures
+  meeting the Class-2 definition, COCONUT (= our pool) holds 99.6% of np-examples but only
+  **46.1%** of single-library structures (51.7% without gnps; 74.8% for 3+ libraries). PubChem
+  would add them at ~150x the candidate list (median ~5,800 in ±10 ppm, ~9,800 at 300-400 Da),
+  and the public top-1 found raw PubChem hurt. Decision: sub-project B (reranking) first, with
+  a single-library cohort in its harness; a filtered PubChem pool is the second lever (build on
+  Kaggle if it does not fit locally).
 - **Not submitted separately: `39723e6` (train SMILES over pool SMILES).** Expected LB effect
   ~0.001, below the ~0.006 resubmission noise, so a dedicated submission could not measure it;
   it is covered by `tests/test_submission.py` and ships with the next submission -- **re-version
