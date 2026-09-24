@@ -44,3 +44,14 @@ def select_bits(counts, n_structures: int, target: int = TARGET_BITS) -> np.ndar
     if len(values) <= target:
         return np.flatnonzero(informative)
     return np.flatnonzero(informative & (counts >= values[target] + 1))
+
+
+def bit_counts(packed: np.ndarray, rows: np.ndarray, n_bits: int = N_FULL, chunk: int = 20_000) -> np.ndarray:
+    """How many of `rows` set each bit of the bit-packed fingerprints, read
+    in chunks (the full pool file is ~0.95 GB). int64 throughout: a uint64
+    sum added to int64 counts silently promotes to float64."""
+    rows = np.asarray(rows, dtype=np.int64)
+    counts = np.zeros(n_bits, dtype=np.int64)
+    for lo in range(0, len(rows), chunk):
+        counts += np.unpackbits(np.asarray(packed[rows[lo:lo + chunk]]), axis=1, count=n_bits).sum(axis=0, dtype=np.int64)
+    return counts

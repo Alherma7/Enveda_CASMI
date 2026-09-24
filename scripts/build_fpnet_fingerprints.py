@@ -53,10 +53,9 @@ def main() -> None:
     full = np.load(full_path, mmap_mode="r")
 
     if args.bits is None:
-        train_rows = np.sort([pool.row_of[k] for k in fpnet_data.load_cohorts()["train"] if k in pool.row_of])
-        counts = np.zeros(fingerprints.N_FULL, dtype=np.int64)
-        for lo in range(0, len(train_rows), CHUNK):
-            counts += np.unpackbits(full[train_rows[lo:lo + CHUNK]], axis=1, count=fingerprints.N_FULL).sum(axis=0)
+        train_rows = np.sort(np.array([pool.row_of[k] for k in fpnet_data.load_cohorts()["train"] if k in pool.row_of],
+                                      dtype=np.int64))
+        counts = fingerprints.bit_counts(full, train_rows, chunk=CHUNK)
         bits = fingerprints.select_bits(counts, len(train_rows))
         np.save(fpnet_data.FPNET_DIR / "bits.npy", bits)
     else:
