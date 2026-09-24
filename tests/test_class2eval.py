@@ -219,3 +219,20 @@ def test_dedup_class1_references_caps_hub_rows_and_unchecked_references_leave():
     )
     assert kept == ["A"] and len(query_rows) == 2
     assert keep_ref.sum() == 2 and stats["references_checked"] == 2
+
+
+def test_report_b_cohort_keeps_single_library_coconut_structures_only(tmp_path):
+    meta = pd.DataFrame(
+        {
+            "inchikey14": ["S1", "S1", "S2", "S3", "S3", "S4", "S5", "S6"],
+            "ingest_lib": ["riken", "riken", "gnps", "riken", "mona", "massbank", "msdial", "mona"],
+        }
+    )
+    pool = _tiny_pool(tmp_path, ["S1", "S2", "S3", "S4", "S5", "S6"],
+                      ["coconut", "coconut", "coconut", "train", "coconut", "coconut"],
+                      [100.0, 101.0, 102.0, 103.0, 104.0, 105.0])
+    # S2: gnps; S3: two libraries; S4: not in COCONUT; S5: excluded; S1 and S6 eligible
+    assert class2eval.report_b_cohort(meta, pool, exclude={"S5"}, n=10) == ["S1", "S6"]
+    one = class2eval.report_b_cohort(meta, pool, exclude={"S5"}, n=1, seed=3)
+    assert len(one) == 1 and one[0] in {"S1", "S6"}
+    assert class2eval.report_b_cohort(meta, pool, exclude={"S5"}, n=1, seed=3) == one

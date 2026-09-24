@@ -33,6 +33,29 @@ def tuning_cohort(meta: pd.DataFrame, n: int = 1500, seed: int = config.RANDOM_S
     return sorted(rng.choice(np.array(keys, dtype=object), size=n, replace=False).tolist())
 
 
+REPORT_B_LIBS = ("riken", "massbank", "msdial", "mona")
+
+
+def report_b_cohort(meta: pd.DataFrame, pool, exclude, n: int = 500, seed: int = config.RANDOM_STATE) -> list[str]:
+    """FPNet spec Section 1, "Report B": rarely studied structures -- measured
+    by exactly one library across all of train, that library one of
+    REPORT_B_LIBS (gnps excluded for its labels), present in the pool as
+    COCONUT (so the truth is a legitimate candidate), not in `exclude`
+    (tuning and report-A keys). `n` drawn once, seeded; sorted."""
+    per_key = meta.groupby("inchikey14", sort=True)["ingest_lib"].agg(["nunique", "first"])
+    single = per_key.index[(per_key["nunique"] == 1) & per_key["first"].isin(REPORT_B_LIBS)]
+    exclude = set(exclude)
+    eligible = []
+    for key in single:
+        row = pool.row_of.get(key)
+        if key not in exclude and row is not None and pool.source[row] == "coconut":
+            eligible.append(key)
+    if len(eligible) <= n:
+        return sorted(eligible)
+    rng = np.random.default_rng(seed)
+    return sorted(rng.choice(np.array(eligible, dtype=object), size=n, replace=False).tolist())
+
+
 def sample_query_rows(meta: pd.DataFrame, candidate_rows: pd.Index, counts: np.ndarray, seed: int) -> pd.Index:
     """Per molecule among `candidate_rows` (valid adducts only): draw k from
     the test's spectra-per-molecule `counts`, keep min(k, available) rows."""
