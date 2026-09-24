@@ -165,3 +165,57 @@ def test_channel1_rr_follows_evidence_order():
     evidence = {"T1": None, "T2": None, "T3": None}
     lib = {"T1": [("X", 0.9), ("T1", 0.8)], "T2": [("T2", 0.99)]}
     assert class2eval.channel1_rr(evidence, lib).tolist() == [0.5, 1.0, 0.0]
+
+
+def test_dedup_class1_references_removes_reuploads_and_drops_molecules_left_without_one():
+    base_mz = np.array([50.0, 60.0, 70.0, 80.0, 90.0, 100.0, 110.0])
+    base_int = np.array([1.0, 0.5, 0.4, 0.3, 0.2, 0.1, 0.05])
+    other_mz = base_mz + 3.3  # a genuine second measurement: different peaks
+    meta = pd.DataFrame(
+        {
+            "ingest_lib": ["riken", "gnps", "mona", "riken", "gnps"],
+            "inchikey14": ["A", "A", "A", "B", "B"],
+            "adduct": ["[M+H]+"] * 5,
+            "precursor_mz": [101.0] * 5,
+        }
+    )
+    spectra = pd.DataFrame(
+        {
+            "ms2_mzs": [base_mz, base_mz + 1e-4, other_mz, base_mz, base_mz],
+            "ms2_normalized_intensities": [base_int] * 5,
+        }
+    )
+    keys, query_rows, keep_ref = class2eval.class1_split(meta, ["A", "B"])
+    assert keys == ["A", "B"] and query_rows.tolist() == [1, 4]  # ties: gnps before riken
+    kept, query_rows, keep_ref, stats = class2eval.dedup_class1_references(
+        meta, keys, query_rows, keep_ref, lambda rows: spectra.loc[rows]
+    )
+    assert kept == ["A"]  # B's only reference is a re-upload of its query
+    assert query_rows.tolist() == [1]
+    assert keep_ref.tolist() == [False, False, True, False, False]
+    assert stats["duplicates_removed"] == 2 and stats["molecules_dropped"] == 1
+
+
+def test_dedup_class1_references_caps_hub_rows_and_unchecked_references_leave():
+    n = 6
+    meta = pd.DataFrame(
+        {
+            "ingest_lib": ["riken"] * n + ["gnps"] * n,
+            "inchikey14": ["A"] * (2 * n),
+            "adduct": ["[M+H]+"] * (2 * n),
+            "precursor_mz": [101.0] * (2 * n),
+        }
+    )
+    rng = np.random.default_rng(0)
+    spectra = pd.DataFrame(
+        {
+            "ms2_mzs": [np.sort(rng.uniform(50, 500, 8)) for _ in range(2 * n)],
+            "ms2_normalized_intensities": [np.linspace(1.0, 0.1, 8)] * (2 * n),
+        }
+    )
+    keys, query_rows, keep_ref = class2eval.class1_split(meta, ["A"])
+    kept, query_rows, keep_ref, stats = class2eval.dedup_class1_references(
+        meta, keys, query_rows, keep_ref, lambda rows: spectra.loc[rows], max_rows_per_side=2
+    )
+    assert kept == ["A"] and len(query_rows) == 2
+    assert keep_ref.sum() == 2 and stats["references_checked"] == 2

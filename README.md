@@ -145,7 +145,9 @@ test molecule from its LC-MS/MS spectra, scored by MRR@25. See
   "effective" Class 2 -- fewer Class-2 molecules than the forum's ~45%, a weaker Channel 2 on
   the test than on np-examples, or both. This submitted version predates `39723e6` (pool
   SMILES overrode train SMILES for shared keys; 0.7% metric-key mismatch, expected LB
-  effect ~0.001). Public top-1 notebook 0.339, LB top ~0.36.
+  effect ~0.001). Public top-1 notebook 0.339. LB top 5 on 2026-09-24: 0.417, 0.394, 0.394,
+  0.388, 0.387 -- the gap to first place is ~0.17, far larger than anything the Class-1 /
+  tau question below can move (~0.01 at most: -0.052 on ~17% of the test).
 
 ## Row-wise noise floor (spec Section 4.6)
 
@@ -194,7 +196,9 @@ plan amendment; and `RESOURCES.md` now carries the COCONUT and PubChem data entr
   52.8% of this cohort's tier1_sim molecules were the same measurement re-uploaded by a
   second library. Any later channel that is evaluated on multi-library structures needs
   the same `src/dedup.py` correction, or its recall is measuring re-upload rates.
-- [ ] **11. Next channel: database retrieval (Class 2).** Channel 1 scores ~0.03 on every
+- [x] **11. Next channel: database retrieval (Class 2).** Done as Channel 2
+  (`src/channel2.py`, notebook `03_channel2_analogs.ipynb`; public LB 0.151 -> 0.245).
+  Original motivation: Channel 1 scores ~0.03 on every
   molecule without a surviving reference, which is 61.8% of even this deliberately
   Class-1-rich cohort — that gap is the whole remaining problem, and a library match
   cannot close it by construction. The candidate pool (PubChem/COCONUT) and the class-mix

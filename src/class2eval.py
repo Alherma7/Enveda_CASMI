@@ -196,6 +196,74 @@ def class1_split(meta: pd.DataFrame, keys) -> tuple[list[str], pd.Index, np.ndar
     return kept, query_rows, keep_ref
 
 
+def dedup_class1_references(
+    meta: pd.DataFrame,
+    keys,
+    query_rows: pd.Index,
+    keep_ref: np.ndarray,
+    load_spectra,
+    max_rows_per_side: int = 100,
+    seed: int = config.RANDOM_STATE,
+) -> tuple[list[str], pd.Index, np.ndarray, dict]:
+    """Test-like version of `class1_split`'s condition (third gate run
+    diagnosis: 76% of its true Channel 1 matches scored >= 0.95, vs 1.8% on
+    np-examples, because ~half the cross-library references are the same
+    measurement re-uploaded). Removes from the references every same-molecule
+    row that `dedup.is_near_duplicate` (metric-free) flags against any of the
+    molecule's query rows; molecules left without a reference are dropped.
+
+    Hub molecules are capped at `max_rows_per_side` query and reference rows
+    (random, seeded); rows beyond the cap leave the query pool / references,
+    so every reference that stays was actually checked. Spectra too short for
+    the rule (inconclusive) stay as references and are counted.
+    `load_spectra(row_labels)` returns `ms2_mzs`/`ms2_normalized_intensities`
+    indexed by those labels. Returns (kept keys, query rows, keep_ref, stats)."""
+    from src import dedup
+
+    rng = np.random.default_rng(seed)
+    keep_ref = keep_ref.copy()
+    positions = pd.Series(np.arange(len(meta)), index=meta.index)
+    query_groups = meta.loc[query_rows].groupby("inchikey14").groups
+    ref_groups = meta.loc[keep_ref & meta["inchikey14"].isin(set(keys)).to_numpy()].groupby("inchikey14").groups
+
+    def capped(labels):
+        labels = np.asarray(labels)
+        return labels if len(labels) <= max_rows_per_side else np.sort(rng.choice(labels, max_rows_per_side, replace=False))
+
+    plan = {}
+    for key in sorted(keys):
+        q, r = query_groups.get(key), ref_groups.get(key)
+        if q is None or r is None:
+            continue
+        q_kept, r_kept = capped(q), capped(r)
+        keep_ref[positions[np.setdiff1d(np.asarray(r), r_kept)].to_numpy()] = False
+        plan[key] = (q_kept, r_kept)
+
+    all_rows = np.concatenate([np.concatenate(pair) for pair in plan.values()]) if plan else np.array([], dtype=np.int64)
+    spectra = load_spectra(pd.Index(np.unique(all_rows)))
+    peaks = {label: (row["ms2_mzs"], row["ms2_normalized_intensities"]) for label, row in spectra.iterrows()}
+
+    kept, kept_query = [], []
+    stats = {"references_checked": 0, "duplicates_removed": 0, "inconclusive_kept": 0, "molecules_dropped": 0}
+    for key, (q_kept, r_kept) in plan.items():
+        survivors = 0
+        for ref in r_kept:
+            stats["references_checked"] += 1
+            verdicts = [dedup.is_near_duplicate(*peaks[qry], *peaks[ref]) for qry in q_kept]
+            if any(v is True for v in verdicts):
+                keep_ref[positions[ref]] = False
+                stats["duplicates_removed"] += 1
+                continue
+            stats["inconclusive_kept"] += all(v is None for v in verdicts)
+            survivors += 1
+        if survivors:
+            kept.append(key)
+            kept_query.extend(q_kept)
+        else:
+            stats["molecules_dropped"] += 1
+    return kept, pd.Index(np.sort(np.asarray(kept_query, dtype=np.int64))), keep_ref, stats
+
+
 def channel1_rr(evidence: dict, lib_predictions: dict) -> np.ndarray:
     """Truth RR@25 of the Channel 1 ranking alone, in `evidence` order (the
     same order as `prepare_molecules`/`channel2_rr`), without padding --
