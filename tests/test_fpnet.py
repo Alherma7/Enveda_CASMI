@@ -1,0 +1,54 @@
+import numpy as np
+import pandas as pd
+import pytest
+import torch
+
+from src import fpnet
+from src import spectra_store as ss
+
+
+def _encoded():
+    df = pd.DataFrame(
+        {
+            "precursor_mz": [101.0, 201.0, 151.0],
+            "adduct": ["[M+H]+"] * 3,
+            "ms2_mzs": [[50.0, 60.0], [300.0], [80.0]],  # row 1 has no usable peak
+            "ms2_normalized_intensities": [[1.0, 0.5], [1.0], [1.0]],
+        }
+    )
+    return ss.encode_rows(df)
+
+
+def _small_model(nbits=20):
+    torch.manual_seed(0)
+    return fpnet.FPNet(nbits, d=32, layers=2, heads=4)
+
+
+def test_forward_shapes_and_public_parameter_names():
+    model = _small_model()
+    out = model(*fpnet.batch_inputs(_encoded(), np.array([0, 2]), torch.device("cpu")))
+    assert out.shape == (2, 20)
+    names = set(model.state_dict())
+    for name in ["mz_emb.inv", "nl_emb.inv", "pk.weight", "prec_emb.inv", "ad.weight", "ins.weight",
+                 "gl.weight", "blocks.1.qkv.weight", "blocks.1.ff.3.weight", "norm.weight", "head.3.weight"]:
+        assert name in names, name
+
+
+def test_predict_logits_leaves_empty_spectra_nan_and_average_skips_them():
+    model = _small_model()
+    z = fpnet.predict_logits(model, _encoded(), batch_size=2)
+    assert z.shape == (3, 20) and np.isnan(z[1]).all() and not np.isnan(z[[0, 2]]).any()
+    by_mol = fpnet.average_by_molecule(z, np.array(["m1", "m2", "m1"], dtype=object))
+    assert np.allclose(by_mol["m1"], z[[0, 2]].mean(axis=0)) and by_mol["m2"] is None
+
+
+def test_checkpoint_round_trip_and_compatibility(tmp_path):
+    model = _small_model()
+    fpnet.save_checkpoint(tmp_path / "m.pt", model, np.arange(20))
+    loaded, bits = fpnet.load_checkpoint(tmp_path / "m.pt")
+    enc = _encoded()
+    assert np.allclose(fpnet.predict_logits(model, enc), fpnet.predict_logits(loaded, enc), equal_nan=True)
+    assert bits.tolist() == list(range(20))
+    fpnet.check_compatible(loaded, np.zeros((5, 3), np.uint8))  # 20 bits -> 3 bytes
+    with pytest.raises(ValueError):
+        fpnet.check_compatible(loaded, np.zeros((5, 4), np.uint8))

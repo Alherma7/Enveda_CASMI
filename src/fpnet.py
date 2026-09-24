@@ -1,0 +1,143 @@
+"""FPNet: spectrum -> fingerprint-bit logits (FPNet spec, Section 2). The
+architecture and parameter names are the public 0.339 notebook's, so its
+checkpoints load here for the LB reference submission; the training is ours
+(src/fpnet_train.py). Ranking a candidate by `f · z` is the Bernoulli
+log-likelihood up to a per-query constant."""
+import math
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+import torch
+import torch.nn as nn
+import torch.nn.functional as F
+
+from src.spectra_store import ADDUCT_LIST, INSTR_LIST, EncodedSpectra
+
+
+class SinEmb(nn.Module):
+    def __init__(self, dim, lo=-2.0, hi=3.2, power=1.0):
+        super().__init__()
+        n = dim // 2
+        wav = torch.pow(10.0, (hi - lo) * torch.pow(torch.linspace(0, 1, n), power) + lo)
+        self.register_buffer("inv", (2 * math.pi) / wav)
+
+    def forward(self, x):
+        a = x.unsqueeze(-1) * self.inv
+        return torch.cat([torch.sin(a), torch.cos(a)], -1)
+
+
+class Block(nn.Module):
+    def __init__(self, d, h, drop):
+        super().__init__()
+        self.h = h
+        self.n1 = nn.LayerNorm(d)
+        self.qkv = nn.Linear(d, 3 * d)
+        self.o = nn.Linear(d, d)
+        self.n2 = nn.LayerNorm(d)
+        self.ff = nn.Sequential(nn.Linear(d, 4 * d), nn.GELU(), nn.Dropout(drop), nn.Linear(4 * d, d))
+        self.drop = nn.Dropout(drop)
+
+    def forward(self, x, pad):
+        B, N, D = x.shape
+        y = self.n1(x)
+        q, k, v = self.qkv(y).view(B, N, 3, self.h, D // self.h).permute(2, 0, 3, 1, 4)
+        a = F.scaled_dot_product_attention(q, k, v, attn_mask=(~pad)[:, None, None, :])
+        x = x + self.drop(self.o(a.transpose(1, 2).reshape(B, N, D)))
+        return x + self.drop(self.ff(self.n2(x)))
+
+
+class FPNet(nn.Module):
+    def __init__(self, nbits, d=512, layers=6, heads=8, drop=0.1):
+        super().__init__()
+        self.nbits, self.d, self.heads = nbits, d, heads
+        self.mz_emb = SinEmb(d)
+        self.nl_emb = SinEmb(d)
+        self.pk = nn.Linear(2 * d + 1, d)
+        self.prec_emb = SinEmb(d)
+        self.ad = nn.Embedding(len(ADDUCT_LIST), d)
+        self.ins = nn.Embedding(len(INSTR_LIST), d)
+        self.gl = nn.Linear(d + 3, d)
+        self.blocks = nn.ModuleList([Block(d, heads, drop) for _ in range(layers)])
+        self.norm = nn.LayerNorm(d)
+        self.head = nn.Sequential(nn.Linear(2 * d, 2048), nn.GELU(), nn.Dropout(drop), nn.Linear(2048, nbits))
+
+    def forward(self, mz, it, pad, prec, ad, ins, ce, mode):
+        B, N = mz.shape
+        nl = (prec[:, None] - mz).clamp(min=0)
+        p = self.pk(torch.cat([self.mz_emb(mz), self.nl_emb(nl), it.unsqueeze(-1)], -1))
+        g = self.gl(torch.cat([self.prec_emb(prec), (ce / 100.0).unsqueeze(-1), mode.unsqueeze(-1),
+                               torch.log1p(prec).unsqueeze(-1) / 10.0], -1)) + self.ad(ad) + self.ins(ins)
+        x = torch.cat([g.unsqueeze(1), p], 1)
+        pad = torch.cat([torch.zeros(B, 1, dtype=torch.bool, device=pad.device), pad], 1)
+        for block in self.blocks:
+            x = block(x, pad)
+        x = self.norm(x)
+        mask = (~pad[:, 1:]).float().unsqueeze(-1)
+        mean = (x[:, 1:] * mask).sum(1) / mask.sum(1).clamp(min=1)
+        return self.head(torch.cat([x[:, 0], mean], -1))
+
+
+def batch_inputs(enc: EncodedSpectra, rows, device):
+    rows = np.asarray(rows, dtype=np.int64)
+    n = enc.n_peaks[rows].astype(np.int64)
+    width = max(int(n.max()) if len(n) else 1, 1)
+    as_t = lambda x: torch.as_tensor(np.ascontiguousarray(x), device=device)  # noqa: E731
+    return (
+        as_t(enc.mz[rows, :width].astype(np.float32)),
+        as_t(enc.intensity[rows, :width].astype(np.float32)),
+        as_t(np.arange(width)[None, :] >= n[:, None]),
+        as_t(enc.precursor_mz[rows].astype(np.float32)),
+        as_t(enc.adduct[rows].astype(np.int64)),
+        as_t(enc.instrument[rows].astype(np.int64)),
+        as_t(enc.collision_energy[rows].astype(np.float32)),
+        as_t(enc.polarity[rows].astype(np.float32)),
+    )
+
+
+@torch.no_grad()
+def predict_logits(model: FPNet, enc: EncodedSpectra, rows=None, batch_size: int = 512) -> np.ndarray:
+    device = next(model.parameters()).device
+    rows = np.arange(len(enc)) if rows is None else np.asarray(rows, dtype=np.int64)
+    out = np.full((len(rows), model.nbits), np.nan, dtype=np.float32)
+    usable = np.flatnonzero(enc.n_peaks[rows] > 0)
+    model.eval()
+    for lo in range(0, len(usable), batch_size):
+        part = usable[lo:lo + batch_size]
+        with torch.autocast(device.type, dtype=torch.float16, enabled=device.type == "cuda"):
+            z = model(*batch_inputs(enc, rows[part], device))
+        out[part] = z.float().cpu().numpy()
+    return out
+
+
+def average_by_molecule(z: np.ndarray, molecule_ids) -> dict:
+    """Mean logits over each molecule's spectra with usable peaks; None when
+    none has any (its FPNet term is then 0)."""
+    result = {}
+    groups = pd.Series(np.arange(len(z))).groupby(np.asarray(molecule_ids, dtype=object), sort=False).groups
+    for molecule_id, idx in groups.items():
+        block = z[np.asarray(idx)]
+        ok = ~np.isnan(block[:, 0])
+        result[molecule_id] = block[ok].mean(axis=0) if ok.any() else None
+    return result
+
+
+def save_checkpoint(path: Path, model: FPNet, bits, extra: dict | None = None) -> None:
+    Path(path).parent.mkdir(parents=True, exist_ok=True)
+    torch.save({"model": model.state_dict(), "nbits": model.nbits, "d": model.d, "layers": len(model.blocks),
+                "heads": model.heads, "bits": np.asarray(bits, dtype=np.int64), "extra": extra or {}}, path)
+
+
+def load_checkpoint(path: Path, device="cpu"):
+    """Our checkpoints and the public notebook's (`model`, `nbits`, `d`,
+    `layers`; no `heads` -> 8, no `bits`) both load."""
+    ck = torch.load(path, map_location="cpu", weights_only=False)
+    model = FPNet(ck["nbits"], d=ck["d"], layers=ck["layers"], heads=ck.get("heads", 8))
+    model.load_state_dict(ck["model"])
+    bits = ck.get("bits")
+    return model.to(device).eval(), (None if bits is None else np.asarray(bits, dtype=np.int64))
+
+
+def check_compatible(model: FPNet, fp_packed: np.ndarray) -> None:
+    if fp_packed.shape[1] != (model.nbits + 7) // 8:
+        raise ValueError(f"model predicts {model.nbits} bits but the pool fingerprints have {fp_packed.shape[1]} bytes")
