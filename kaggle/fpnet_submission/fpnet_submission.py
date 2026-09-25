@@ -37,7 +37,7 @@ RUNS = {
     "all": ("fpnet_all_best.pt", "fp_fpnet.npy"),  # models/fpnet/all/best.pt, flat (the CLI skips folders)
     "public": ("fp_single_s2.pt", "fp_public.npy"),  # prvsiyan/casmi26-fp-models-v2 (CC0)
 }
-RUN, V = "all", 1.0
+RUN, V = "public", 1.0
 CHECKPOINT, FP_NAME = RUNS[RUN]
 params = dataclasses.replace(channel2.SHIPPED_PARAMS, v=V)
 print(f"FPNet run {RUN}: {CHECKPOINT} + {FP_NAME}, v={V}", flush=True)

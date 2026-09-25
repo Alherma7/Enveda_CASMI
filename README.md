@@ -197,6 +197,11 @@ test molecule from its LC-MS/MS spectra, scored by MRR@25. See
   FPNet on the test. (2) public minus `all`: **> +0.006** means our training recipe is the gap
   (B2 = retrain); **within +-0.006** means the weights are comparable and the gap is in how
   FPNet is combined (B2 = combination, e.g. a Class-1-aware gate). Both carry `39723e6` (~+0.001).
+  **Result (2026-09-25):** ours `all` v=1 = **0.269** public LB (+0.024 vs 0.245; kernel
+  `alherma7/casmi2026-fpnet-submission` v1, ref 56553629): prediction (1) **refuted** -- the
+  local harness (np-examples Class 1 at -0.022) under-measures FPNet on the test. Public
+  weights (v2, ref 56554138): pending. `SHIPPED_PARAMS` still v=0 until the proxy failure is
+  understood.
 - **Not submitted separately: `39723e6` (train SMILES over pool SMILES).** Expected LB effect
   ~0.001, below the ~0.006 resubmission noise, so a dedicated submission could not measure it;
   it is covered by `tests/test_submission.py` and ships with the next submission -- **re-version
