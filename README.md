@@ -188,11 +188,15 @@ test molecule from its LC-MS/MS spectra, scored by MRR@25. See
   Report cohorts (single look, FPNet minus Channel 2): A Class 2 +0.006 CI [-0.014, 0.026]
   (fail), B Class 2 +0.012 CI [-0.003, 0.027] (pass), A Class 1 **-0.022** CI [-0.038, -0.008]
   (fail). Independent Opus review: no bugs. `channel2.SHIPPED_PARAMS` keeps v=0.
-  **Pre-registered LB prediction (written before the LB-only probe submissions):** `all` v=1:
-  change vs 0.245 between **-0.003 and +0.002** (Class 2 share 18-45% x +0.006..+0.012, Class 1
-  ~17% x -0.022), i.e. indistinguishable from 0.245 at the ~0.006 resubmission noise;
-  `no_enveda180` v=0.5: at or below `all` (worse on tuning). Both also carry `39723e6` (~+0.001).
-  A clearly higher LB (> +0.006) would mean the harness under-measures FPNet on the test.
+  **LB measurement per spec Section 5 (user, 2026-09-25): two submissions, ours `all` v=1 and
+  the public reference weights (`prvsiyan/casmi26-fp-models-v2` `fp_single_s2.pt`, CC0) at the
+  same v=1; `no_enveda180` is not submitted.** Pre-registered, written before submitting:
+  (1) `all`: change vs 0.245 between **-0.003 and +0.002** (Class 2 share 18-45% x
+  +0.006..+0.012, Class 1 ~17% x -0.022), indistinguishable from 0.245 at the ~0.006
+  resubmission noise; a clearly higher LB (> +0.006) would mean the harness under-measures
+  FPNet on the test. (2) public minus `all`: **> +0.006** means our training recipe is the gap
+  (B2 = retrain); **within +-0.006** means the weights are comparable and the gap is in how
+  FPNet is combined (B2 = combination, e.g. a Class-1-aware gate). Both carry `39723e6` (~+0.001).
 - **Not submitted separately: `39723e6` (train SMILES over pool SMILES).** Expected LB effect
   ~0.001, below the ~0.006 resubmission noise, so a dedicated submission could not measure it;
   it is covered by `tests/test_submission.py` and ships with the next submission -- **re-version

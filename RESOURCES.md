@@ -478,6 +478,14 @@ edition's data ends up used as external validation.
   formula-filtered subset packaged as a public Kaggle dataset is host-confirmed
   prize-eligible (see Rules clarifications). Used by `scripts/pubchem_membership.py` and
   `scripts/pubchem_candidate_windows.py`; not bundled yet.
+- **Public FPNet weights** -- Kaggle dataset `prvsiyan/casmi26-fp-models-v2`
+  (`fp_single_s2.pt`, `fp_merged_m1.pt`), license **CC0-1.0**; the weights behind the public
+  0.339 notebook. Their bit selection `fp_bits.npy` (6,930 bits; ours 6,929, 6,911 shared)
+  comes from `prvsiyan/coconut-casmi26-candidates`, license **CC BY 4.0** (attribute
+  @prvsiyan). Training data unknown (forum: public libraries), so used only as an LB
+  reference (FPNet spec Section 5), never measured offline. Loaded weights-only
+  (`fpnet.load_checkpoint`), so the third-party file cannot run code. Local copy:
+  `models/fpnet/public/`.
 - DreaMS pretrained weights — license to be confirmed before use
 - 139K-spectrum harmonized MassBank reference library + precomputed Morgan/MACCS
   fingerprints (`discussion/DATASET/[Dataset + Notebook] 139K harmonized MassBank...txt`)
