@@ -179,6 +179,20 @@ test molecule from its LC-MS/MS spectra, scored by MRR@25. See
   cast bug in bit counting, fixed with a test). Spectra store: 2,539,608 rows in 97 s, 0.45%
   without usable peaks. Speed probe (RTX 4060, batch 256): 0.38 s/step, ~58 min per epoch
   over 2,310,532 training spectra.
+- **FPNet trained and gated (2026-09-25, notebook 04 sections 4-7): NOT shipped by the rule.**
+  Two 8-epoch Kaggle runs: `all` (internal window MRR 0.712 vs random 0.107) and
+  `no_enveda180` (0.335; its internal validation is 65.5% enveda-180-only molecules, so biased).
+  v selection on the tuning cohort (Class-1 delta measured vs v=0 = shipped Channel 2; vs
+  Channel 1 no v was admissible, see notebook 04 section 6): `all` v=1, Class 2 0.157 -> 0.170,
+  Class 1 +0.013; `no_enveda180` v=0.5 (0.165), `all` better by +0.0048 CI [0.0021, 0.0076].
+  Report cohorts (single look, FPNet minus Channel 2): A Class 2 +0.006 CI [-0.014, 0.026]
+  (fail), B Class 2 +0.012 CI [-0.003, 0.027] (pass), A Class 1 **-0.022** CI [-0.038, -0.008]
+  (fail). Independent Opus review: no bugs. `channel2.SHIPPED_PARAMS` keeps v=0.
+  **Pre-registered LB prediction (written before the LB-only probe submissions):** `all` v=1:
+  change vs 0.245 between **-0.003 and +0.002** (Class 2 share 18-45% x +0.006..+0.012, Class 1
+  ~17% x -0.022), i.e. indistinguishable from 0.245 at the ~0.006 resubmission noise;
+  `no_enveda180` v=0.5: at or below `all` (worse on tuning). Both also carry `39723e6` (~+0.001).
+  A clearly higher LB (> +0.006) would mean the harness under-measures FPNet on the test.
 - **Not submitted separately: `39723e6` (train SMILES over pool SMILES).** Expected LB effect
   ~0.001, below the ~0.006 resubmission noise, so a dedicated submission could not measure it;
   it is covered by `tests/test_submission.py` and ships with the next submission -- **re-version
