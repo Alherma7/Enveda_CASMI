@@ -128,10 +128,18 @@ def save_checkpoint(path: Path, model: FPNet, bits, extra: dict | None = None) -
                 "heads": model.heads, "bits": np.asarray(bits, dtype=np.int64), "extra": extra or {}}, path)
 
 
+# numpy pieces our older checkpoints pickle their `bits` array with; nothing
+# else outside torch's weights-only allowlist is accepted.
+_NUMPY_SAFE_GLOBALS = [np._core.multiarray._reconstruct, np.ndarray, np.dtype, np.dtypes.Int64DType]
+
+
 def load_checkpoint(path: Path, device="cpu"):
     """Our checkpoints and the public notebook's (`model`, `nbits`, `d`,
-    `layers`; no `heads` -> 8, no `bits`) both load."""
-    ck = torch.load(path, map_location="cpu", weights_only=False)
+    `layers`; no `heads` -> 8, no `bits`) both load. Weights-only unpickling:
+    a checkpoint carrying arbitrary Python objects (third-party files) is
+    rejected instead of executed."""
+    with torch.serialization.safe_globals(_NUMPY_SAFE_GLOBALS):
+        ck = torch.load(path, map_location="cpu", weights_only=True)
     model = FPNet(ck["nbits"], d=ck["d"], layers=ck["layers"], heads=ck.get("heads", 8))
     model.load_state_dict(ck["model"])
     bits = ck.get("bits")

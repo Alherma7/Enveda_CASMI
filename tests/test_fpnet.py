@@ -52,3 +52,32 @@ def test_checkpoint_round_trip_and_compatibility(tmp_path):
     fpnet.check_compatible(loaded, np.zeros((5, 3), np.uint8))  # 20 bits -> 3 bytes
     with pytest.raises(ValueError):
         fpnet.check_compatible(loaded, np.zeros((5, 4), np.uint8))
+
+
+_EXECUTED = []
+
+
+class _Payload:
+    """Stands in for a malicious pickle: unpickling it would append to `_EXECUTED`."""
+
+    def __reduce__(self):
+        return (_EXECUTED.append, ("ran",))
+
+
+def test_load_checkpoint_refuses_arbitrary_objects(tmp_path):
+    model = _small_model()
+    torch.save({"model": model.state_dict(), "nbits": 20, "d": model.d, "layers": len(model.blocks),
+                "heads": model.heads, "extra": _Payload()}, tmp_path / "evil.pt")
+    with pytest.raises(Exception):
+        fpnet.load_checkpoint(tmp_path / "evil.pt")
+    assert _EXECUTED == []
+
+
+def test_load_checkpoint_reads_numpy_bits_of_older_checkpoints(tmp_path):
+    model = _small_model()
+    torch.save({"model": model.state_dict(), "nbits": model.nbits, "d": model.d, "layers": len(model.blocks),
+                "heads": model.heads, "bits": np.arange(20, dtype=np.int64),
+                "extra": {"config": {"lr": 3e-4, "max_steps": None}, "exclude_libs": ["x"], "window_mrr": 0.5}},
+               tmp_path / "old.pt")
+    _loaded, bits = fpnet.load_checkpoint(tmp_path / "old.pt")
+    assert bits.tolist() == list(range(20))
