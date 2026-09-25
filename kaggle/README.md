@@ -37,22 +37,27 @@ The src dataset must be re-versioned first so it contains `channel2.py`, `pool.p
 
 ## Channel 1 + 2 + FPNet (`fpnet_submission/`, sub-project B)
 
-Needs `channel2.SHIPPED_PARAMS.v > 0` (set only after the FPNet gates pass) and three
-private datasets. The weights are trained on competition data, so `casmi2026-fpnet` stays
-**private** (license "other"). Run from the repo root with relative staging dirs (the
-Kaggle CLI breaks on absolute Windows paths):
+`SHIPPED_PARAMS` keeps v=0 (FPNet failed the report gate, notebook 04 section 7); the
+kernel sets `RUN`/`V` at the top and passes `params`, the checkpoint and the matching pool
+fingerprint file: `all` = our weights + `fp_fpnet.npy`, `public` = the public reference
+weights (`prvsiyan/casmi26-fp-models-v2`, CC0, attached directly) + `fp_public.npy` (built by
+`scripts/build_fpnet_fingerprints.py --bits models/fpnet/public/fp_bits.npy --out-name
+fp_public.npy`; bits from `prvsiyan/coconut-casmi26-candidates`, CC BY 4.0). Our weights are
+trained on competition data, so `casmi2026-fpnet` stays **private** (license "other"). Run
+from the repo root with relative staging dirs (the Kaggle CLI breaks on absolute Windows
+paths, and skips folders -- stage files flat):
 
 ```bash
 # 1. src (also ships the SMILES fix 39723e6)
 mkdir -p src_stage && cp src/*.py kaggle/src_dataset/dataset-metadata.json src_stage
 kaggle datasets version -p src_stage -m "src with FPNet"
-# 2. pool, now with the FPNet fingerprints
-mkdir -p pool_stage && cp data/processed/pool/pool.parquet data/processed/pool/fingerprints.npy   data/processed/pool/fp_fpnet.npy kaggle/pool_dataset/dataset-metadata.json pool_stage
-kaggle datasets version -p pool_stage -m "add fp_fpnet.npy"
-# 3. weights (the winning run's best.pt)
-mkdir -p fpnet_stage && cp models/fpnet/<run>/best.pt kaggle/fpnet_dataset/dataset-metadata.json fpnet_stage
+# 2. pool, now with both FPNet fingerprint files
+mkdir -p pool_stage && cp data/processed/pool/pool.parquet data/processed/pool/fingerprints.npy   data/processed/pool/fp_fpnet.npy data/processed/pool/fp_public.npy kaggle/pool_dataset/dataset-metadata.json pool_stage
+kaggle datasets version -p pool_stage -m "add fp_fpnet.npy and fp_public.npy"
+# 3. our weights, flat name
+mkdir -p fpnet_stage && cp models/fpnet/all/best.pt fpnet_stage/fpnet_all_best.pt && cp kaggle/fpnet_dataset/dataset-metadata.json fpnet_stage
 kaggle datasets create -p fpnet_stage
-# 4. notebook (GPU)
+# 4. notebook (GPU): one version per RUN (edit RUN at the top, push again)
 kaggle kernels push -p kaggle/fpnet_submission
 ```
 

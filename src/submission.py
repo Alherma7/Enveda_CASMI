@@ -158,6 +158,7 @@ def build_channel2_submission(
     topn: int = config.TOPN,
     log=print,
     fpnet_checkpoint: Path | None = None,
+    fpnet_fp_name: str = pool_mod.FPNET_FP_FILE,
 ) -> pd.DataFrame:
     """Channel 1 + Channel 2 (Channel 2 spec, Section 3.2): the same Channel 1
     steps as `build_channel1_submission`, then pool candidates (plus every
@@ -165,7 +166,9 @@ def build_channel2_submission(
     `channel2.SHIPPED_PARAMS` unless `params` is given, padded by nearest
     mass and formatted. With `params.v > 0` the FPNet term is added (FPNet
     spec, Section 5): the weights in `fpnet_checkpoint` are required -- a
-    missing file is an error, never a silent fall-back to Channel 2 alone."""
+    missing file is an error, never a silent fall-back to Channel 2 alone.
+    `fpnet_fp_name` picks the pool fingerprint file matching the weights'
+    bit selection (`fp_public.npy` for the public reference weights)."""
     params = params or channel2.SHIPPED_PARAMS
     test_df = pd.read_parquet(test_path)
     log(f"test: {len(test_df):,} spectra, {test_df['molecule_id'].nunique():,} molecules")
@@ -198,7 +201,7 @@ def build_channel2_submission(
         from src import fpnet, spectra_store
 
         model, _bits = fpnet.load_checkpoint(fpnet_checkpoint, "cuda" if torch.cuda.is_available() else "cpu")
-        fp_packed = pool_mod.load_fpnet_fingerprints(pool_dir)
+        fp_packed = pool_mod.load_fpnet_fingerprints(pool_dir, name=fpnet_fp_name)
         fpnet.check_compatible(model, fp_packed)
         z = fpnet.predict_logits(model, spectra_store.encode_rows(test_df))
         fp_logits = fpnet.average_by_molecule(z, test_df["molecule_id"].to_numpy(dtype=object))

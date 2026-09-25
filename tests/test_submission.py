@@ -221,3 +221,17 @@ def test_channel2_submission_runs_with_a_tiny_fpnet(tmp_path):
     with pytest.raises(ValueError):
         submission.build_channel2_submission(train, test, pool_dir, params=params, topn=3, log=lambda _m: None,
                                              fpnet_checkpoint=tmp_path / "w.pt")
+
+
+def test_channel2_submission_reads_the_named_fpnet_fingerprints(tmp_path):
+    train, test, pool_dir = _channel2_fixture(tmp_path)
+    model = fpnet.FPNet(8, d=16, layers=1, heads=2)
+    fpnet.save_checkpoint(tmp_path / "w.pt", model, np.arange(8))
+    np.save(pool_dir / "fp_public.npy", np.zeros((3, 1), np.uint8))  # no default fp_fpnet.npy in the pool dir
+    params = dataclasses.replace(channel2.SHIPPED_PARAMS, v=1.0)
+    result = submission.build_channel2_submission(train, test, pool_dir, params=params, topn=3, log=lambda _m: None,
+                                                  fpnet_checkpoint=tmp_path / "w.pt", fpnet_fp_name="fp_public.npy")
+    assert result["molecule_id"].tolist() == ["m1", "m2", "m3"]
+    with pytest.raises(FileNotFoundError):
+        submission.build_channel2_submission(train, test, pool_dir, params=params, topn=3, log=lambda _m: None,
+                                             fpnet_checkpoint=tmp_path / "w.pt")
