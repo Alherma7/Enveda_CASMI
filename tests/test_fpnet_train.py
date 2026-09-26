@@ -221,3 +221,86 @@ def test_training_with_merge_runs(tmp_path):
     cfg = fpnet_train.TrainConfig(epochs=1, batch_size=16, warmup_steps=2, log_every=10_000, merge_p=0.6)
     history = fpnet_train.train(model, enc, rows, targets, fp_packed, cfg, log=lambda _m: None)
     assert np.isfinite(history[-1]["train_loss"])
+
+
+def test_learning_rate_can_decay_to_a_floor():
+    assert abs(fpnet_train.learning_rate(99, 100, 10, 1.0, floor=0.02) - 0.02) < 1e-3
+    assert fpnet_train.learning_rate(9, 100, 10, 1.0, floor=0.02) == 1.0
+
+
+def test_validation_rows_can_drop_molecules_measured_only_by_one_library():
+    rows_frame = pd.DataFrame({"inchikey14": ["A", "A", "B", "B"],
+                               "ingest_lib": ["enveda-180", "enveda-180", "enveda-180", "riken"]})
+    rows, ids = fpnet_train.validation_rows(rows_frame, np.ones(4, np.uint8), {"A", "B"},
+                                            exclude_only_libs=("enveda-180",))
+    assert set(ids) == {"B"} and len(rows) == 2
+
+
+def test_validator_reports_hard_negative_top1(tmp_path):
+    rows_frame, enc, pool, fp_packed = _toy(tmp_path)
+    val_rows, val_ids = fpnet_train.validation_rows(rows_frame, enc.n_peaks, {"A", "B", "C"})
+    validate = fpnet_train.make_validator(enc, val_rows, val_ids, pool, fp_packed, k=4)
+    record = validate(fpnet.FPNet(16, d=16, layers=1, heads=2))
+    assert 0.0 <= record["hardneg_top1"] <= 1.0
+    merged = fpnet_train.make_validator(enc, val_rows, val_ids, pool, fp_packed, k=4, view="merged")
+    assert 0.0 <= merged(fpnet.FPNet(16, d=16, layers=1, heads=2))["hardneg_top1"] <= 1.0
+
+
+def test_hard_negative_top1_is_one_for_perfect_logits(tmp_path):
+    _frame, _enc, pool, fp_packed = _toy(tmp_path)
+    z = {k: np.where(np.unpackbits(fp_packed[pool.row_of[k]], count=16) > 0, 5.0, -5.0) for k in ["A", "B", "C"]}
+    decoys = fpnet_train.fixed_decoys(z.keys(), pool, k=4, ppm=10.0, seed=0)
+    assert fpnet_train.hard_negative_top1(z, decoys, pool, fp_packed) == 1.0
+
+
+def test_training_validates_every_n_steps(tmp_path):
+    rows_frame, enc, pool, fp_packed = _toy(tmp_path)
+    rows, targets = fpnet_train.training_rows(rows_frame, enc.n_peaks, {"A", "B", "C"}, pool.row_of)
+    model = fpnet.FPNet(16, d=16, layers=1, heads=2)
+    cfg = fpnet_train.TrainConfig(epochs=2, batch_size=16, warmup_steps=2, log_every=10_000, val_every=4)
+    val_rows, val_ids = fpnet_train.validation_rows(rows_frame, enc.n_peaks, {"A", "B", "C"})
+    checks = []
+    history = fpnet_train.train(model, enc, rows, targets, fp_packed, cfg,
+                                validate=fpnet_train.make_validator(enc, val_rows, val_ids, pool, fp_packed, k=2),
+                                on_epoch_end=lambda _m, r: checks.append(r["step"]), log=lambda _m: None)
+    assert checks == [4, 8, 12] and [h["step"] for h in history] == [4, 8, 12]   # 90 rows / 16 = 6 steps x 2 epochs
+
+
+def test_load_checkpoint_accepts_extra_optimizer_state_and_step(tmp_path):
+    model = fpnet.FPNet(16, d=16, layers=1, heads=2)
+    opt = torch.optim.AdamW(model.parameters())
+    model(*fpnet.batch_inputs(ss.encode_rows(pd.DataFrame({"precursor_mz": [101.0], "adduct": ["[M+H]+"],
+          "ms2_mzs": [[50.0]], "ms2_normalized_intensities": [[1.0]]})), [0], "cpu")).sum().backward()
+    opt.step()
+    torch.save({"model": model.state_dict(), "opt": opt.state_dict(), "step": 20000, "nbits": 16, "d": 16,
+                "layers": 1, "heads": 2}, tmp_path / "ck.pt")
+    loaded, bits = fpnet.load_checkpoint(tmp_path / "ck.pt")
+    assert loaded.nbits == 16 and bits is None
+
+
+def test_main_trains_with_the_public_recipe_flags(tmp_path):
+    rows = []
+    for key, peaks in {"A": [50.0, 70.0], "B": [60.0, 90.0], "C": [55.0, 95.0]}.items():
+        for _ in range(4):
+            rows.append({"inchikey14": key, "ingest_lib": "riken", "precursor_mz": 101.0, "adduct": "[M+H]+",
+                         "ms2_mzs": peaks, "ms2_normalized_intensities": [1.0, 0.5]})
+    pd.DataFrame(rows).to_parquet(tmp_path / "train.parquet")
+    ss.build_store(tmp_path / "train.parquet", tmp_path / "store", log=lambda _m: None)
+    pool_frame = pd.DataFrame({"inchikey14": ["A", "B", "C"], "smiles": ["a", "b", "c"],
+                               "neutral_mass": [100.0, 100.0002, 100.0004], "source": ["train"] * 3})
+    pool_mod.save_pool(pool_frame, np.zeros((3, 256), np.uint8), tmp_path / "pool")
+    np.save(tmp_path / "fp.npy", np.packbits(np.eye(3, 16, dtype=np.uint8), axis=1))
+    np.save(tmp_path / "bits.npy", np.arange(16))
+    from src import fpnet_data
+    fpnet_data.save_cohorts(tmp_path / "cohorts.json", {"tuning": ["X"], "report_a": ["Y"], "report_b": ["Z"],
+                                                        "train": ["A", "B"], "internal_val": ["C"]})
+    history = fpnet_train.main([
+        "--out", str(tmp_path / "run"), "--epochs", "2", "--batch-size", "4", "--d", "32", "--layers", "1",
+        "--cohorts", str(tmp_path / "cohorts.json"), "--bits", str(tmp_path / "bits.npy"),
+        "--pool-dir", str(tmp_path / "pool"), "--fp-path", str(tmp_path / "fp.npy"),
+        "--store-dir", str(tmp_path / "store"), "--contrastive-k", "2", "--augment", "--merge-p", "0.6",
+        "--val-every", "1", "--lr-floor", "0.02", "--beta2", "0.98", "--val-exclude-only-lib", "enveda-180",
+    ])
+    assert [h["step"] for h in history] == [1, 2, 3, 4] and "hardneg_top1" in history[0]
+    ck = torch.load(tmp_path / "run" / "best.pt", weights_only=False)
+    assert ck["step"] in {1, 2, 3, 4} and ck["extra"]["config"]["merge_p"] == 0.6

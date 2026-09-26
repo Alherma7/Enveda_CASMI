@@ -8,6 +8,7 @@ import time
 from dataclasses import dataclass
 
 import numpy as np
+import pandas as pd
 import torch
 import torch.nn.functional as F
 
@@ -36,6 +37,11 @@ class TrainConfig:
     contrastive_ppm: float = 10.0
     augment: bool = False
     merge_p: float = 0.0
+    val_every: int | None = None
+    """Validate every this many steps (and at the last step) instead of once per epoch (Task 3.4)."""
+    lr_floor: float = 0.0
+    """Cosine decay ends at lr_floor x lr (public recipe: 0.02)."""
+    beta2: float = 0.999
     """Probability that a training input is 2-4 spectra of its structure merged (public `fp_merged_*` recipe)."""
     """Public recipe's input noise on every training batch (Task 3.2): peak dropout, intensity and m/z jitter."""
 
@@ -55,12 +61,20 @@ def training_rows(rows_frame, n_peaks, keys: set, pool_row_of: dict, exclude_lib
 
 
 def validation_rows(rows_frame, n_peaks, keys: set, max_molecules: int = 2000, per_molecule: int = 3,
-                    seed: int = config.RANDOM_STATE):
+                    seed: int = config.RANDOM_STATE, exclude_only_libs=()):
+    """Up to `per_molecule` spectra of up to `max_molecules` molecules; a molecule whose every
+    usable spectrum comes from `exclude_only_libs` is dropped (e.g. enveda-180's drug-like
+    chemistry, so selection is not dominated by it -- plan 2026-09-26 Task 3.4)."""
     rng = np.random.default_rng(seed)
-    by_key = {}
-    for i, key in enumerate(rows_frame["inchikey14"].to_numpy(dtype=object)):
+    only = set(exclude_only_libs)
+    by_key, libs_of = {}, {}
+    for i, (key, lib) in enumerate(zip(rows_frame["inchikey14"].to_numpy(dtype=object),
+                                       rows_frame["ingest_lib"].to_numpy(dtype=object))):
         if key in keys and n_peaks[i] > 0:
             by_key.setdefault(key, []).append(i)
+            libs_of.setdefault(key, set()).add(lib)
+    if only:
+        by_key = {key: idx for key, idx in by_key.items() if not libs_of[key] <= only}
     chosen = sorted(by_key)
     if len(chosen) > max_molecules:
         chosen = sorted(rng.choice(np.array(chosen, dtype=object), size=max_molecules, replace=False).tolist())
@@ -168,11 +182,11 @@ def merged_batch_arrays(enc, rows, batch, groups, merge_p, rng) -> tuple:
     return (mz, it, pad, *arrays[3:])
 
 
-def learning_rate(step: int, total: int, warmup: int, base: float) -> float:
+def learning_rate(step: int, total: int, warmup: int, base: float, floor: float = 0.0) -> float:
     if step < warmup:
         return base * (step + 1) / warmup
     progress = min(1.0, (step - warmup) / max(1, total - warmup))
-    return base * 0.5 * (1 + math.cos(math.pi * progress))
+    return base * (floor + (1 - floor) * 0.5 * (1 + math.cos(math.pi * progress)))
 
 
 def budget_total_steps(total: int, steps_done: int, elapsed: float, max_seconds: float | None, reserve: float = 0.05) -> int:
@@ -204,15 +218,69 @@ def window_mrr(molecule_z: dict, pool, fp_packed, ppm: float = 8.5) -> dict:
             "random_mrr": float(np.mean(rand)) if rand else float("nan"), "n": len(rr)}
 
 
-def make_validator(enc, rows, molecule_ids, pool, fp_packed):
+def fixed_decoys(keys, pool, k: int = 63, ppm: float = 10.0, seed: int = config.RANDOM_STATE) -> dict:
+    """Per molecule, `k` window decoys drawn once (seeded), so hard-negative top-1 is comparable
+    across validation checks."""
+    keys = [key for key in keys if key in pool.row_of]
+    rows = np.asarray([pool.row_of[key] for key in keys], dtype=np.int64)
+    negs = sample_window_negatives(pool.neutral_mass, rows, k, ppm, np.random.default_rng(seed))
+    return {key: np.concatenate([[row], neg]) for key, row, neg in zip(keys, rows, negs)}
+
+
+def hard_negative_top1(molecule_z: dict, decoys: dict, pool, fp_packed) -> float:
+    """Share of molecules whose truth scores strictly above all of its fixed window decoys by
+    `f · z` (the public recipe's selection metric); a molecule without logits counts as a miss."""
+    hits = []
+    for key, cand in decoys.items():
+        z = molecule_z.get(key)
+        if z is None:
+            hits.append(0.0)
+            continue
+        scores = pool_mod.fp_dot(fp_packed[cand], z)
+        hits.append(float(scores[0] > scores[1:].max()))
+    return float(np.mean(hits)) if hits else float("nan")
+
+
+def _merged_encoding(enc, rows, molecule_ids):
+    """One input per validation molecule: its validation spectra merged (metadata of the first)."""
+    from src import spectra_store
+
+    groups = pd.Series(np.arange(len(rows))).groupby(np.asarray(molecule_ids, dtype=object), sort=False).groups
+    keys = list(groups)
+    out = spectra_store._empty(len(keys))
+    for i, key in enumerate(keys):
+        members = [rows[j] for j in groups[key]]
+        mz, it = spectra_store.merge_peaks([(enc.mz[r, :enc.n_peaks[r]], enc.intensity[r, :enc.n_peaks[r]].astype(np.float32))
+                                            for r in members])
+        if len(mz) > spectra_store.MAX_PEAKS:
+            top = np.sort(np.argsort(-it, kind="stable")[:spectra_store.MAX_PEAKS])
+            mz, it = mz[top], it[top]
+        first = members[0]
+        out.mz[i, :len(mz)], out.intensity[i, :len(mz)], out.n_peaks[i] = mz, it, len(mz)
+        for name in ("precursor_mz", "adduct", "instrument", "collision_energy", "polarity"):
+            getattr(out, name)[i] = getattr(enc, name)[first]
+    return out, np.asarray(keys, dtype=object)
+
+
+def make_validator(enc, rows, molecule_ids, pool, fp_packed, k: int = 63, ppm: float = 10.0, view: str = "single"):
+    """BCE, window MRR (±8.5 ppm, all pool candidates) and hard-negative top-1 (truth vs `k` fixed
+    ±`ppm` decoys). view "merged" feeds each molecule's validation spectra as one merged input."""
     targets = np.asarray([pool.row_of[m] for m in molecule_ids], dtype=np.int64)
+    decoys = fixed_decoys(dict.fromkeys(molecule_ids), pool, k, ppm)
+    merged = _merged_encoding(enc, rows, molecule_ids) if view == "merged" else None
 
     def validate(model) -> dict:
         z = fpnet.predict_logits(model, enc, rows)
         ok = ~np.isnan(z[:, 0])
         y = np.unpackbits(np.asarray(fp_packed[targets[ok]]), axis=1, count=model.nbits).astype(np.float32)
         bce = float(F.binary_cross_entropy_with_logits(torch.from_numpy(z[ok]), torch.from_numpy(y)))
-        return {"val_bce": bce, **window_mrr(fpnet.average_by_molecule(z, molecule_ids), pool, fp_packed)}
+        if merged is None:
+            molecule_z = fpnet.average_by_molecule(z, molecule_ids)
+        else:
+            zm = fpnet.predict_logits(model, merged[0])
+            molecule_z = {key: (None if np.isnan(row[0]) else row) for key, row in zip(merged[1], zm)}
+        return {"val_bce": bce, **window_mrr(molecule_z, pool, fp_packed),
+                "hardneg_top1": hard_negative_top1(molecule_z, decoys, pool, fp_packed)}
 
     return validate
 
@@ -225,13 +293,13 @@ def train(model, enc, rows, target_rows, fp_packed, cfg: TrainConfig, validate=N
     if cfg.contrastive_k:
         if pool_mass is None:
             raise ValueError("contrastive_k > 0 needs pool_mass")
-        fp_device = torch.as_tensor(np.ascontiguousarray(fp_packed), device=device)
+        fp_device = torch.as_tensor(np.array(fp_packed, copy=True), device=device)  # a writable copy of the memmap
         neg_rng = np.random.default_rng(cfg.seed + 1)
     aug_rng = np.random.default_rng(cfg.seed + 2)
     merge_rng = np.random.default_rng(cfg.seed + 3)
     groups = structure_groups(target_rows) if cfg.merge_p > 0 else None
     use_amp = device.type == "cuda"
-    optimizer = torch.optim.AdamW(model.parameters(), lr=cfg.lr, weight_decay=cfg.weight_decay)
+    optimizer = torch.optim.AdamW(model.parameters(), lr=cfg.lr, weight_decay=cfg.weight_decay, betas=(0.9, cfg.beta2))
     scaler = torch.amp.GradScaler(device.type, enabled=use_amp)
     total = cfg.max_steps or cfg.epochs * math.ceil(len(rows) / cfg.batch_size)
     rng = np.random.default_rng(cfg.seed)
@@ -252,7 +320,7 @@ def train(model, enc, rows, target_rows, fp_packed, cfg: TrainConfig, validate=N
             y = torch.as_tensor(np.unpackbits(np.asarray(fp_packed[target_rows[batch]]), axis=1, count=model.nbits),
                                 dtype=torch.float32, device=device)
             for group in optimizer.param_groups:
-                group["lr"] = learning_rate(step, total, cfg.warmup_steps, cfg.lr)
+                group["lr"] = learning_rate(step, total, cfg.warmup_steps, cfg.lr, cfg.lr_floor)
             with torch.autocast(device.type, dtype=torch.float16, enabled=use_amp):
                 logits = model(*inputs)
             loss = F.binary_cross_entropy_with_logits(logits.float(), y)
@@ -275,6 +343,20 @@ def train(model, enc, rows, target_rows, fp_packed, cfg: TrainConfig, validate=N
             if step % cfg.log_every == 0:
                 log(f"step {step:,}/{total:,} loss {np.mean(losses[-cfg.log_every:]):.4f} "
                     f"{(time.time() - start) / step:.3f} s/step")
+            if cfg.val_every and (step % cfg.val_every == 0 or step >= total):
+                record = {"epoch": epoch, "step": step, "train_loss": float(np.mean(losses[-cfg.val_every:])),
+                          "seconds": round(time.time() - start), "budget_steps": total}
+                if validate is not None:
+                    record.update(validate(model))
+                    model.train()
+                history.append(record)
+                log(str(record))
+                if on_epoch_end is not None:
+                    on_epoch_end(model, record)
+        if cfg.val_every:
+            if step >= total:
+                break
+            continue
         record = {"epoch": epoch, "step": step, "train_loss": float(np.mean(losses)) if losses else float("nan"),
                   "seconds": round(time.time() - start), "budget_steps": total}
         if validate is not None:
@@ -317,6 +399,14 @@ def main(argv=None) -> list:
     parser.add_argument("--pool-dir", type=Path, default=pool_mod.POOL_DIR)
     parser.add_argument("--fp-path", type=Path, default=pool_mod.POOL_DIR / pool_mod.FPNET_FP_FILE)
     parser.add_argument("--store-dir", type=Path, default=spectra_store.STORE_DIR)
+    parser.add_argument("--contrastive-k", type=int, default=0)
+    parser.add_argument("--contrastive-lam", type=float, default=1.0)
+    parser.add_argument("--augment", action="store_true")
+    parser.add_argument("--merge-p", type=float, default=0.0)
+    parser.add_argument("--val-every", type=int, default=None)
+    parser.add_argument("--lr-floor", type=float, default=0.0)
+    parser.add_argument("--beta2", type=float, default=0.999)
+    parser.add_argument("--val-exclude-only-lib", action="append", default=[])
     args = parser.parse_args(argv)
 
     cohorts = fpnet_data.load_cohorts(args.cohorts)
@@ -327,28 +417,33 @@ def main(argv=None) -> list:
     fp_packed = np.load(args.fp_path, mmap_mode="r")
     bits = np.load(args.bits)
     rows, targets = training_rows(rows_frame, enc.n_peaks, set(cohorts["train"]), pool.row_of, args.exclude_lib)
-    val_rows, val_ids = validation_rows(rows_frame, enc.n_peaks, set(cohorts["internal_val"]))
+    val_rows, val_ids = validation_rows(rows_frame, enc.n_peaks, set(cohorts["internal_val"]),
+                                        exclude_only_libs=args.val_exclude_only_lib)
     print(f"training spectra {len(rows):,}; validation spectra {len(val_rows):,} "
           f"({len(set(val_ids)):,} molecules); bits {len(bits):,}", flush=True)
 
     cfg = TrainConfig(epochs=args.epochs, max_steps=args.max_steps, batch_size=args.batch_size, lr=args.lr,
                       d=args.d, layers=args.layers, log_every=args.log_every,
-                      max_seconds=None if args.max_hours is None else args.max_hours * 3600)
+                      max_seconds=None if args.max_hours is None else args.max_hours * 3600,
+                      contrastive_k=args.contrastive_k, contrastive_lam=args.contrastive_lam, augment=args.augment,
+                      merge_p=args.merge_p, val_every=args.val_every, lr_floor=args.lr_floor, beta2=args.beta2)
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     model = fpnet.FPNet(len(bits), d=cfg.d, layers=cfg.layers).to(device)
     fpnet.check_compatible(model, fp_packed)
-    best = {"window_mrr": -1.0}
+    metric = "hardneg_top1" if cfg.val_every else "window_mrr"
+    best = {metric: -1.0}
     extra = {"config": asdict(cfg), "exclude_libs": args.exclude_lib}
 
     def on_epoch_end(net, record):
         fpnet.save_checkpoint(args.out / "last.pt", net, bits, {**extra, **record})
-        if record["window_mrr"] > best["window_mrr"]:
+        if record[metric] > best[metric]:
             best.update(record)
-            fpnet.save_checkpoint(args.out / "best.pt", net, bits, {**extra, **record})
+            fpnet.save_checkpoint(args.out / "best.pt", net, bits, {**extra, **record}, step=record["step"])
 
     history = train(model, enc, rows, targets, fp_packed, cfg,
-                    validate=make_validator(enc, val_rows, val_ids, pool, fp_packed),
-                    on_epoch_end=on_epoch_end, log=lambda m: print(m, flush=True))
+                    validate=make_validator(enc, val_rows, val_ids, pool, fp_packed,
+                                            view="merged" if cfg.merge_p > 0 else "single"),
+                    on_epoch_end=on_epoch_end, log=lambda m: print(m, flush=True), pool_mass=pool.neutral_mass)
     args.out.mkdir(parents=True, exist_ok=True)
     pd.DataFrame(history).to_csv(args.out / "history.csv", index=False)
     print(f"best: {best}", flush=True)

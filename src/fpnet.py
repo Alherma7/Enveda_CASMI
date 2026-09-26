@@ -146,10 +146,13 @@ def molecule_logits(model: FPNet, df: pd.DataFrame, view: str = "single") -> dic
     raise ValueError(f"unknown FPNet view {view!r}")
 
 
-def save_checkpoint(path: Path, model: FPNet, bits, extra: dict | None = None) -> None:
+def save_checkpoint(path: Path, model: FPNet, bits, extra: dict | None = None, step: int | None = None) -> None:
     Path(path).parent.mkdir(parents=True, exist_ok=True)
-    torch.save({"model": model.state_dict(), "nbits": model.nbits, "d": model.d, "layers": len(model.blocks),
-                "heads": model.heads, "bits": np.asarray(bits, dtype=np.int64), "extra": extra or {}}, path)
+    checkpoint = {"model": model.state_dict(), "nbits": model.nbits, "d": model.d, "layers": len(model.blocks),
+                  "heads": model.heads, "bits": np.asarray(bits, dtype=np.int64), "extra": extra or {}}
+    if step is not None:
+        checkpoint["step"] = int(step)
+    torch.save(checkpoint, path)
 
 
 # numpy pieces our older checkpoints pickle their `bits` array with; nothing
