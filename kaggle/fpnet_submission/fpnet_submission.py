@@ -38,6 +38,7 @@ RUNS = {  # name -> ([(checkpoint file, view), ...], pool fingerprint file); vie
     "public": ([("fp_single_s2.pt", "single")], "fp_public.npy"),  # prvsiyan/casmi26-fp-models-v2 (CC0)
     "public_s2m1": ([("fp_single_s2.pt", "single"), ("fp_merged_m1.pt", "merged")], "fp_public.npy"),
     "s_ctr_aug": ([("fpnet_s_ctr_aug_best.pt", "single")], "fp_fpnet.npy"),  # R1: public recipe, our data
+    "r1r2": ([("fpnet_s_ctr_aug_best.pt", "single"), ("fpnet_m_ctr_aug_best.pt", "merged")], "fp_fpnet.npy"),  # R1 + R2
 }
 RUN, V_PROBE, FP_MAX_LIB = "public", None, None
 VIEWS, FP_NAME = RUNS[RUN]

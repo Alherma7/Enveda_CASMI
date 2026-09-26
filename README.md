@@ -247,6 +247,12 @@ test molecule from its LC-MS/MS spectra, scored by MRR@25. See
   at v=1 +0.052 CI [+0.034, +0.071]. **Recipe reproduced locally.** LB prediction for R1 at v=4
   (the shipped v) vs public s2 at v=4 (0.303): **>= 0.297** (pre-registered rule), central
   guess ~0.303-0.31.
+  **R2 trained** (`alherma7/casmi2026-fpnet-train-m-ctr-aug`, 27,078 steps, 3.3 h): best
+  hard-negative top-1 0.668 at step 24,000. Report A filter (merged view): v=1 / 2 / 4 = 0.494 /
+  0.508 / 0.507; **R1 + R2 averaged: 0.501 / 0.518 / 0.507**, R1+R2 - public s2 at v=4 **+0.019
+  CI [+0.001, +0.037]** (the only configuration so far that beats the public weights locally with
+  a CI above 0). LB predictions (vs public s2 v=4 = 0.303): R1+R2 v=4 > 0.305; R2's merged
+  view adds over R1 alone (author: +0.019; local R1+R2 - R1 at v=4 +0.005).
 - **Not submitted separately: `39723e6` (train SMILES over pool SMILES).** Expected LB effect
   ~0.001, below the ~0.006 resubmission noise, so a dedicated submission could not measure it;
   it is covered by `tests/test_submission.py` and ships with the next submission -- **re-version

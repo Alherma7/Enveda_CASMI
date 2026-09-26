@@ -2,7 +2,9 @@
 never trained on), compare its Channel-2 RR@25 and its f.z-alone MRR with our `all` and the
 public s2 weights, reusing the report-A evidence saved by notebook 05 (`runs_A2.pkl`).
 
-    python scripts/filter_fpnet_on_report_a.py NAME CHECKPOINT [FP_FILE] [VIEW]
+    python scripts/filter_fpnet_on_report_a.py NAME FP_FILE CHECKPOINT:VIEW [CHECKPOINT:VIEW ...]
+
+Several CHECKPOINT:VIEW pairs are averaged (logits), as `submission.build_channel2_submission` does.
 """
 import dataclasses
 import pickle
@@ -21,13 +23,18 @@ SPEC_COLS = ["inchikey14", "precursor_mz", "adduct", "instrument_type", "ionizat
              "ms2_mzs", "ms2_normalized_intensities"]
 
 
-def main(name, checkpoint, fp_file="fp_fpnet.npy", view="single"):
+def main(name, fp_file, *views):
     cohorts = fpnet_data.load_cohorts()
     ra = set(cohorts["report_a"])
     pool = pool_mod.load_pool()
     fp_packed = pool_mod.load_fpnet_fingerprints(name=fp_file)
-    model, _bits = fpnet.load_checkpoint(checkpoint, "cuda")
-    fpnet.check_compatible(model, fp_packed)
+    device = "cuda" if __import__("torch").cuda.is_available() else "cpu"
+    models = []
+    for spec in views:
+        checkpoint, view = spec.rsplit(":", 1)
+        model, _bits = fpnet.load_checkpoint(checkpoint, device)
+        fpnet.check_compatible(model, fp_packed)
+        models.append((model, view))
     fpnet_data.assert_no_leak(set(cohorts["train"]) | set(cohorts["internal_val"]),
                               {k: cohorts[k] for k in fpnet_data.EVALUATION_COHORTS})
     with open(ROOT / "data/processed/diagnosis/runs_A2.pkl", "rb") as fh:
@@ -43,7 +50,11 @@ def main(name, checkpoint, fp_file="fp_fpnet.npy", view="single"):
                                        columns=SPEC_COLS)
         q["molecule_id"] = q["inchikey14"]
         assert q.groupby("molecule_id").size().to_dict() == run["n_spectra"], "draw does not match notebook 05"
-        z = fpnet.molecule_logits(model, q, view)
+        per_view = [fpnet.molecule_logits(m, q, view) for m, view in models]
+        z = {}
+        for key in per_view[0]:
+            found = [out[key] for out in per_view if out.get(key) is not None]
+            z[key] = np.mean(found, axis=0) if found else None
         alone.append(fpnet_train.window_mrr(z, pool, fp_packed)["window_mrr"])
         prep = class2eval.prepare_molecules(run["evidence"], run["lib"], pool, index, excl, z, fp_packed)
         for v in (0.0, 1.0, 2.0, 4.0, 8.0):
