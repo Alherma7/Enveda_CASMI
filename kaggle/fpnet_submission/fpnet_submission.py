@@ -33,15 +33,17 @@ from src import channel2, submission  # noqa: E402
 # Which FPNet weights to submit. The shipped configuration is the public reference weights at
 # channel2.SHIPPED_PARAMS.v (LB-selected, plan 2026-09-26 Task 0.3); "all" = our own weights.
 # V_PROBE is None for a shipped submission; set it only for a pre-registered LB v-probe (README).
-RUNS = {
-    "all": ("fpnet_all_best.pt", "fp_fpnet.npy"),  # models/fpnet/all/best.pt, flat (the CLI skips folders)
-    "public": ("fp_single_s2.pt", "fp_public.npy"),  # prvsiyan/casmi26-fp-models-v2 (CC0)
+RUNS = {  # name -> ([(checkpoint file, view), ...], pool fingerprint file); views' logits are averaged
+    "all": ([("fpnet_all_best.pt", "single")], "fp_fpnet.npy"),  # models/fpnet/all/best.pt, flat
+    "public": ([("fp_single_s2.pt", "single")], "fp_public.npy"),  # prvsiyan/casmi26-fp-models-v2 (CC0)
+    "public_s2m1": ([("fp_single_s2.pt", "single"), ("fp_merged_m1.pt", "merged")], "fp_public.npy"),
 }
-RUN, V_PROBE = "public", 2.0
-CHECKPOINT, FP_NAME = RUNS[RUN]
+RUN, V_PROBE, FP_MAX_LIB = "public", 0.5, None
+VIEWS, FP_NAME = RUNS[RUN]
 params = channel2.SHIPPED_PARAMS if V_PROBE is None else dataclasses.replace(channel2.SHIPPED_PARAMS, v=V_PROBE)
-V = params.v
-print(f"FPNet run {RUN}: {CHECKPOINT} + {FP_NAME}, v={V}", flush=True)
+if FP_MAX_LIB is not None:
+    params = dataclasses.replace(params, fp_max_lib=FP_MAX_LIB)
+print(f"FPNet run {RUN}: {VIEWS} + {FP_NAME}, {params}", flush=True)
 
 start = time.time()
 frame = submission.build_channel2_submission(
@@ -50,8 +52,8 @@ frame = submission.build_channel2_submission(
     find_one("pool.parquet").parent,
     log=lambda message: print(f"[{time.time() - start:7.1f}s] {message}", flush=True),
     params=params,
-    fpnet_checkpoint=find_one(CHECKPOINT),
     fpnet_fp_name=FP_NAME,
+    fpnet_views=[(find_one(name), view) for name, view in VIEWS],
 )
 frame.to_csv("/kaggle/working/submission.csv", index=False)
 
