@@ -255,3 +255,15 @@ def test_channel2_submission_averages_single_and_merged_fpnet_views(tmp_path):
         submission.build_channel2_submission(
             train, test, pool_dir, params=params, topn=3, log=lambda _m: None, fpnet_fp_name="fp_public.npy",
             fpnet_views=[(tmp_path / "s.pt", "single"), (tmp_path / "other.pt", "merged")])
+
+
+def test_channel2_submission_rejects_views_with_different_bit_selections(tmp_path):
+    train, test, pool_dir = _channel2_fixture(tmp_path)
+    fpnet.save_checkpoint(tmp_path / "a.pt", fpnet.FPNet(8, d=16, layers=1, heads=2), np.arange(8))
+    fpnet.save_checkpoint(tmp_path / "b.pt", fpnet.FPNet(8, d=16, layers=1, heads=2), np.arange(8) + 100)
+    np.save(pool_dir / "fp_public.npy", np.zeros((3, 1), np.uint8))
+    params = dataclasses.replace(channel2.SHIPPED_PARAMS, v=1.0)
+    with pytest.raises(ValueError, match="bit"):
+        submission.build_channel2_submission(
+            train, test, pool_dir, params=params, topn=3, log=lambda _m: None, fpnet_fp_name="fp_public.npy",
+            fpnet_views=[(tmp_path / "a.pt", "single"), (tmp_path / "b.pt", "merged")])

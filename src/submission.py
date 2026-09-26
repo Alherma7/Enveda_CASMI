@@ -205,13 +205,16 @@ def build_channel2_submission(
         from src import fpnet
 
         fp_packed = pool_mod.load_fpnet_fingerprints(pool_dir, name=fpnet_fp_name)
-        per_view, nbits = [], set()
-        for path, view in views:
-            model, _bits = fpnet.load_checkpoint(path, "cuda" if torch.cuda.is_available() else "cpu")
+        per_view, first_bits = [], None
+        for i, (path, view) in enumerate(views):
+            model, bits = fpnet.load_checkpoint(path, "cuda" if torch.cuda.is_available() else "cpu")
             fpnet.check_compatible(model, fp_packed)
-            nbits.add(model.nbits)
-            if len(nbits) > 1:
-                raise ValueError(f"FPNet views predict different bit sets: {sorted(nbits)}")
+            # same count is not enough: averaging logits needs the same bit selection (public
+            # checkpoints carry no `bits` and may only be combined with each other)
+            if i == 0:
+                first_bits = bits
+            elif (bits is None) != (first_bits is None) or (bits is not None and not np.array_equal(bits, first_bits)):
+                raise ValueError(f"FPNet views predict different bit selections: {path}")
             per_view.append(fpnet.molecule_logits(model, test_df, view))
             log(f"fpnet view {view}: {Path(path).name}")
         fp_logits = {}
