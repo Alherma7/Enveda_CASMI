@@ -205,6 +205,17 @@ test molecule from its LC-MS/MS spectra, scored by MRR@25. See
   also under-measures Class 2: even at 100% Class 2 and zero Class-1 cost its best estimate
   (+0.012) is half the observed +0.024, so the failure is not only the Class-1 mix.
   `SHIPPED_PARAMS` still v=0 until the proxy failure is understood.
+- **LB controls and v-probes, pre-registered (2026-09-26, plan
+  `docs/superpowers/plans/2026-09-26-harness-diagnosis-and-fpnet-retrain.md` Task 0.2/2.2).**
+  Reference: public `fp_single_s2.pt` v=1 = 0.284 (kernel v2). One change each:
+  **P0** v=0 (same kernel, same datasets): 0.245-0.247 (0.245 + `39723e6`); outside
+  [0.243, 0.249] means something besides FPNet changed -> stop and diff datasets.
+  **P1** re-submit kernel v2 unchanged: exactly 0.284 if our pipeline is deterministic; any
+  difference is our noise band, and later thresholds use max(|P1 - 0.284|, 0.002).
+  **P2** v=2: the local Tuning curve (`all`: 0.1695 at v=1, 0.1689 at v=2) says <= 0.284; if
+  the harness under-weights FPNet because local analog evidence is stronger than on the test
+  (hypothesis H3), > 0.284 + band. **P3** v=0.5: local says slightly below 0.284 (Tuning 0.1667);
+  expected between 0.245 and 0.284; H3 predicts clearly below 0.284.
 - **Not submitted separately: `39723e6` (train SMILES over pool SMILES).** Expected LB effect
   ~0.001, below the ~0.006 resubmission noise, so a dedicated submission could not measure it;
   it is covered by `tests/test_submission.py` and ships with the next submission -- **re-version
