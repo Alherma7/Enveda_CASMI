@@ -30,16 +30,17 @@ sys.path.insert(0, str(package_root))
 
 from src import channel2, submission  # noqa: E402
 
-# Which FPNet weights and v to submit (FPNet spec Section 5, plan Task 10): ours ("all", v=1 from
-# notebook 04 section 6) and the public reference weights at the same v. SHIPPED_PARAMS keeps v=0:
-# FPNet failed the report gate (notebook 04 section 7); these are LB measurements.
+# Which FPNet weights to submit. The shipped configuration is the public reference weights at
+# channel2.SHIPPED_PARAMS.v (LB-selected, plan 2026-09-26 Task 0.3); "all" = our own weights.
+# V_PROBE is None for a shipped submission; set it only for a pre-registered LB v-probe (README).
 RUNS = {
     "all": ("fpnet_all_best.pt", "fp_fpnet.npy"),  # models/fpnet/all/best.pt, flat (the CLI skips folders)
     "public": ("fp_single_s2.pt", "fp_public.npy"),  # prvsiyan/casmi26-fp-models-v2 (CC0)
 }
-RUN, V = "public", 1.0
+RUN, V_PROBE = "public", 0.0
 CHECKPOINT, FP_NAME = RUNS[RUN]
-params = dataclasses.replace(channel2.SHIPPED_PARAMS, v=V)
+params = channel2.SHIPPED_PARAMS if V_PROBE is None else dataclasses.replace(channel2.SHIPPED_PARAMS, v=V_PROBE)
+V = params.v
 print(f"FPNet run {RUN}: {CHECKPOINT} + {FP_NAME}, v={V}", flush=True)
 
 start = time.time()

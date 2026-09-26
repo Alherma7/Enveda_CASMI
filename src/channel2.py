@@ -33,11 +33,12 @@ class Channel2Params:
     v: float = 0.0
 
 
-SHIPPED_PARAMS = Channel2Params(analog_window_da=200.0, n_analog=100, sim_power=1.0, w=16.0, gate_tau=0.8)
-"""The configuration sent to Kaggle (2026-09-23). EXPLORATORY: it does not
-meet the pre-registered Class-1 no-regression rule (report cohort Class 1
-0.911 -> 0.860, Class 2 0.000 -> 0.440); shipped on an expected-value
-argument the user approved -- see README Progress log, "third gate run"."""
+SHIPPED_PARAMS = Channel2Params(analog_window_da=200.0, n_analog=100, sim_power=1.0, w=16.0, gate_tau=0.8, v=1.0)
+"""The configuration sent to Kaggle. Channel 2 part: EXPLORATORY third-run choice (README, Channel 2;
+report cohort Class 1 0.911 -> 0.860, shipped on an expected-value argument the user approved).
+v = 1 with the public FPNet weights (prvsiyan/casmi26-fp-models-v2 fp_single_s2.pt, CC0; bits CC BY 4.0):
+LB-selected (0.245 -> 0.284, 2026-09-25/26) although the local report gate failed -- the harness is known
+not to predict the LB for this term (plan 2026-09-26). Needs the FPNet checkpoint; see submission.py."""
 
 GATE_BONUS = 1e6
 """Added to gated candidates' scores; larger than any lib + w * analog."""

@@ -7,6 +7,9 @@ import pytest
 from src import channel2, config, fpnet, submission
 from src import pool as pool_mod
 
+CHANNEL2_ONLY = dataclasses.replace(channel2.SHIPPED_PARAMS, v=0.0)
+"""Shipped params without the FPNet term, for fixtures that carry no FPNet weights."""
+
 PROTON = config.ADDUCTS["[M+H]+"][2]
 
 
@@ -92,11 +95,11 @@ def test_build_channel1_submission_end_to_end(tmp_path):
     assert frame.loc[1, "smiles"] == submission.FALLBACK_SMILES
 
 
-def test_shipped_channel2_params_are_the_exploratory_third_run_choice():
+def test_shipped_channel2_params_use_fpnet_at_v1():
     from src import channel2
 
     assert channel2.SHIPPED_PARAMS == channel2.Channel2Params(
-        analog_window_da=200.0, n_analog=100, sim_power=1.0, w=16.0, gate_tau=0.8
+        analog_window_da=200.0, n_analog=100, sim_power=1.0, w=16.0, gate_tau=0.8, v=1.0
     )
 
 
@@ -146,7 +149,7 @@ def _channel2_fixture(tmp_path):
 
 def test_build_channel2_submission_end_to_end(tmp_path):
     train, test, pool_dir = _channel2_fixture(tmp_path)
-    result = submission.build_channel2_submission(train, test, pool_dir, topn=3, log=lambda _m: None)
+    result = submission.build_channel2_submission(train, test, pool_dir, params=CHANNEL2_ONLY, topn=3, log=lambda _m: None)
 
     assert result["molecule_id"].tolist() == ["m1", "m2", "m3"]
     assert result.loc[0, "smiles"].split(";")[0] == "CCO"  # library match
@@ -191,7 +194,8 @@ def test_channel2_submission_prefers_train_smiles_over_pool_smiles(tmp_path):
     pool_mod.save_pool(frame, np.zeros((1, 256), np.uint8), tmp_path / "pool")
 
     result = submission.build_channel2_submission(
-        tmp_path / "train.parquet", tmp_path / "test.parquet", tmp_path / "pool", topn=3, log=lambda _m: None
+        tmp_path / "train.parquet", tmp_path / "test.parquet", tmp_path / "pool", params=CHANNEL2_ONLY, topn=3,
+        log=lambda _m: None,
     )
 
     assert result.loc[0, "smiles"].split(";")[0] == "TRAIN_FORM"
