@@ -130,6 +130,22 @@ def average_by_molecule(z: np.ndarray, molecule_ids) -> dict:
     return result
 
 
+def molecule_logits(model: FPNet, df: pd.DataFrame, view: str = "single") -> dict:
+    """Logits per `molecule_id`: "single" = each spectrum encoded alone, logits averaged (the
+    `fp_single_*` / our models); "merged" = one merged peak list per molecule (`fp_merged_*`,
+    trained with merge augmentation). None for a molecule without usable peaks."""
+    from src import spectra_store
+
+    if view == "single":
+        return average_by_molecule(predict_logits(model, spectra_store.encode_rows(df)),
+                                   df["molecule_id"].to_numpy(dtype=object))
+    if view == "merged":
+        enc, ids = spectra_store.encode_merged(df)
+        z = predict_logits(model, enc)
+        return {key: (None if np.isnan(row[0]) else row) for key, row in zip(ids, z)}
+    raise ValueError(f"unknown FPNet view {view!r}")
+
+
 def save_checkpoint(path: Path, model: FPNet, bits, extra: dict | None = None) -> None:
     Path(path).parent.mkdir(parents=True, exist_ok=True)
     torch.save({"model": model.state_dict(), "nbits": model.nbits, "d": model.d, "layers": len(model.blocks),

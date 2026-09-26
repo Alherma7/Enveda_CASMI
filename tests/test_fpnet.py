@@ -81,3 +81,20 @@ def test_load_checkpoint_reads_numpy_bits_of_older_checkpoints(tmp_path):
                tmp_path / "old.pt")
     _loaded, bits = fpnet.load_checkpoint(tmp_path / "old.pt")
     assert bits.tolist() == list(range(20))
+
+
+def test_molecule_logits_single_and_merged_views():
+    frame = pd.DataFrame({
+        "molecule_id": ["m1", "m1", "m2"],
+        "precursor_mz": [201.0, 203.0, 100.0],
+        "adduct": ["[M+H]+"] * 3,
+        "ms2_mzs": [[50.0, 80.0], [60.0], [300.0]],
+        "ms2_normalized_intensities": [[1.0, 0.5], [1.0], [1.0]],
+    })
+    model = _small_model()
+    for view in ("single", "merged"):
+        out = fpnet.molecule_logits(model, frame, view)
+        assert set(out) == {"m1", "m2"} and out["m2"] is None
+        assert out["m1"].shape == (20,) and np.isfinite(out["m1"]).all()
+    with pytest.raises(ValueError):
+        fpnet.molecule_logits(model, frame, "other")

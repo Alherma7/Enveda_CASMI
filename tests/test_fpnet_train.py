@@ -191,3 +191,33 @@ def test_training_with_augmentation_still_learns_the_toy_problem(tmp_path):
                                 validate=fpnet_train.make_validator(enc, val_rows, val_ids, pool, fp_packed),
                                 log=lambda _m: None)
     assert history[-1]["window_mrr"] == 1.0
+
+
+def _two_spectra_per_structure():
+    frame = pd.DataFrame({
+        "inchikey14": ["A", "A", "B", "B"], "ingest_lib": ["riken"] * 4, "precursor_mz": [301.0] * 4,
+        "adduct": ["[M+H]+"] * 4,
+        "ms2_mzs": [[50.0], [90.0], [60.0], [120.0]], "ms2_normalized_intensities": [[1.0]] * 4,
+    })
+    return frame, ss.encode_rows(frame)
+
+
+def test_merged_batch_fuses_spectra_of_the_same_structure():
+    frame, enc = _two_spectra_per_structure()
+    rows, targets = np.arange(4), np.array([0, 0, 1, 1])
+    groups = fpnet_train.structure_groups(targets)
+    rng = np.random.default_rng(0)
+    arrays = fpnet_train.merged_batch_arrays(enc, rows, np.array([0, 2]), groups, 1.0, rng)
+    assert (~arrays[2]).sum(axis=1).tolist() == [2, 2]              # each input now carries both spectra's peaks
+    assert set(np.round(arrays[0][0], 1)) == {50.0, 90.0}
+    plain = fpnet_train.merged_batch_arrays(enc, rows, np.array([0, 2]), groups, 0.0, rng)
+    assert (~plain[2]).sum(axis=1).tolist() == [1, 1]
+
+
+def test_training_with_merge_runs(tmp_path):
+    rows_frame, enc, pool, fp_packed = _toy(tmp_path)
+    rows, targets = fpnet_train.training_rows(rows_frame, enc.n_peaks, {"A", "B", "C"}, pool.row_of)
+    model = fpnet.FPNet(16, d=32, layers=1, heads=4)
+    cfg = fpnet_train.TrainConfig(epochs=1, batch_size=16, warmup_steps=2, log_every=10_000, merge_p=0.6)
+    history = fpnet_train.train(model, enc, rows, targets, fp_packed, cfg, log=lambda _m: None)
+    assert np.isfinite(history[-1]["train_loss"])

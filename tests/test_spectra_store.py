@@ -76,3 +76,42 @@ def test_build_and_open_store_round_trip(tmp_path):
     assert enc.n_peaks.tolist() == [1, 2, 1] and enc.instrument.tolist() == [0, 1, 4]
     assert enc.collision_energy.tolist() == [20.0, 25.0, 20.0] and enc.polarity.tolist() == [1.0, 1.0, -1.0]
     assert np.allclose(enc.intensity[1, :2].astype(np.float32), [1.0, 0.5])
+
+
+def test_merge_peaks_of_two_identical_spectra_is_that_spectrum_normalised():
+    mz = np.array([50.0, 80.0, 120.0])
+    it = np.array([2.0, 4.0, 1.0])
+    got_mz, got_it = ss.merge_peaks([(mz, it), (mz, it)])
+    assert np.allclose(got_mz, mz) and np.allclose(got_it, it / 4.0)
+
+
+def test_merge_peaks_fuses_close_mz_keeping_the_stronger_peak():
+    got_mz, got_it = ss.merge_peaks([(np.array([50.0, 80.0]), np.array([1.0, 0.5])),
+                                     (np.array([50.003, 90.0]), np.array([0.2, 1.0]))])
+    assert np.allclose(got_mz, [50.0, 80.0, 90.0]) and np.allclose(got_it, [1.0, 0.5, 1.0])
+
+
+def _molecule_frame():
+    return pd.DataFrame({
+        "molecule_id": ["m1", "m1", "m2", "m3"],
+        "precursor_mz": [201.0, 203.0, 150.0, 100.0],
+        "adduct": ["[M+H]+", "[M+Na]+", "[M+H]+", "[M+H]+"],
+        "ms2_mzs": [[50.0, 80.0], [60.0], [40.0, 70.0], [300.0]],
+        "ms2_normalized_intensities": [[1.0, 0.5], [1.0], [1.0, 0.3], [1.0]],
+    })
+
+
+def test_encode_merged_one_row_per_molecule_with_public_metadata():
+    enc, ids = ss.encode_merged(_molecule_frame())
+    assert ids.tolist() == ["m1", "m2", "m3"]
+    assert enc.n_peaks.tolist() == [3, 2, 0]                     # m3: every peak above precursor + 1.5
+    assert enc.precursor_mz[0] == 202.0                          # median precursor
+    assert enc.adduct[0] == ss.ADDUCT_IX["[M+H]+"]               # first row's adduct
+    assert enc.collision_energy[0] == 25.0
+
+
+def test_encode_merged_of_one_spectrum_equals_prep_peaks():
+    frame = _molecule_frame().iloc[[2]]
+    enc, _ids = ss.encode_merged(frame)
+    mz, it = ss.prep_peaks([40.0, 70.0], [1.0, 0.3], 150.0)
+    assert np.allclose(enc.mz[0, :2], mz) and np.allclose(enc.intensity[0, :2].astype(np.float32), it, atol=1e-3)

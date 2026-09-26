@@ -35,6 +35,8 @@ class TrainConfig:
     contrastive_lam: float = 1.0
     contrastive_ppm: float = 10.0
     augment: bool = False
+    merge_p: float = 0.0
+    """Probability that a training input is 2-4 spectra of its structure merged (public `fp_merged_*` recipe)."""
     """Public recipe's input noise on every training batch (Task 3.2): peak dropout, intensity and m/z jitter."""
 
 
@@ -119,6 +121,53 @@ def augment(mz, it, pad, rng):
     return mz, it, pad
 
 
+def structure_groups(target_rows) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """(order, lo, hi): the training positions of position i's structure are order[lo[i]:hi[i]]."""
+    target_rows = np.asarray(target_rows)
+    order = np.argsort(target_rows, kind="stable")
+    uniq, first, counts = np.unique(target_rows[order], return_index=True, return_counts=True)
+    g = np.searchsorted(uniq, target_rows)
+    return order, first[g], first[g] + counts[g]
+
+
+def merged_batch_arrays(enc, rows, batch, groups, merge_p, rng) -> tuple:
+    """`fpnet.batch_arrays` for positions `batch`, where each input is, with probability `merge_p`,
+    replaced by 2-4 spectra of its structure (itself included) merged by `merge_peaks` and cut to the
+    `MAX_PEAKS` strongest; metadata stays the row's own (public training recipe)."""
+    from src import spectra_store
+
+    arrays = fpnet.batch_arrays(enc, rows[batch])
+    if merge_p <= 0:
+        return arrays
+    order, lo, hi = groups
+
+    def peaks_of(position):
+        j = rows[position]
+        return enc.mz[j, :enc.n_peaks[j]], enc.intensity[j, :enc.n_peaks[j]].astype(np.float32)
+
+    peaks = []
+    for i in batch:
+        n = hi[i] - lo[i]
+        if n <= 1 or rng.random() >= merge_p:
+            peaks.append(peaks_of(i))
+            continue
+        k = int(rng.integers(2, min(4, n) + 1))
+        others = order[lo[i]:hi[i]]
+        others = rng.choice(others[others != i], size=k - 1, replace=False)
+        mz, it = spectra_store.merge_peaks([peaks_of(i)] + [peaks_of(o) for o in others])
+        if len(mz) > spectra_store.MAX_PEAKS:
+            top = np.sort(np.argsort(-it, kind="stable")[:spectra_store.MAX_PEAKS])
+            mz, it = mz[top], it[top]
+        peaks.append((mz, it))
+    width = max(max(len(m) for m, _ in peaks), 1)
+    mz = np.zeros((len(batch), width), np.float32)
+    it = np.zeros((len(batch), width), np.float32)
+    pad = np.ones((len(batch), width), bool)
+    for r, (m, t) in enumerate(peaks):
+        mz[r, :len(m)], it[r, :len(m)], pad[r, :len(m)] = m, t, False
+    return (mz, it, pad, *arrays[3:])
+
+
 def learning_rate(step: int, total: int, warmup: int, base: float) -> float:
     if step < warmup:
         return base * (step + 1) / warmup
@@ -179,6 +228,8 @@ def train(model, enc, rows, target_rows, fp_packed, cfg: TrainConfig, validate=N
         fp_device = torch.as_tensor(np.ascontiguousarray(fp_packed), device=device)
         neg_rng = np.random.default_rng(cfg.seed + 1)
     aug_rng = np.random.default_rng(cfg.seed + 2)
+    merge_rng = np.random.default_rng(cfg.seed + 3)
+    groups = structure_groups(target_rows) if cfg.merge_p > 0 else None
     use_amp = device.type == "cuda"
     optimizer = torch.optim.AdamW(model.parameters(), lr=cfg.lr, weight_decay=cfg.weight_decay)
     scaler = torch.amp.GradScaler(device.type, enabled=use_amp)
@@ -194,7 +245,7 @@ def train(model, enc, rows, target_rows, fp_packed, cfg: TrainConfig, validate=N
             if step >= total:
                 break
             batch = np.sort(order[lo:lo + cfg.batch_size])
-            arrays = fpnet.batch_arrays(enc, rows[batch])
+            arrays = merged_batch_arrays(enc, rows, batch, groups, cfg.merge_p, merge_rng)
             if cfg.augment:
                 arrays = (*augment(*arrays[:3], aug_rng), *arrays[3:])
             inputs = fpnet.to_tensors(arrays, device)

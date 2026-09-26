@@ -239,3 +239,19 @@ def test_channel2_submission_reads_the_named_fpnet_fingerprints(tmp_path):
     with pytest.raises(FileNotFoundError):
         submission.build_channel2_submission(train, test, pool_dir, params=params, topn=3, log=lambda _m: None,
                                              fpnet_checkpoint=tmp_path / "w.pt")
+
+
+def test_channel2_submission_averages_single_and_merged_fpnet_views(tmp_path):
+    train, test, pool_dir = _channel2_fixture(tmp_path)
+    for name, nbits in (("s.pt", 8), ("m.pt", 8), ("other.pt", 16)):
+        fpnet.save_checkpoint(tmp_path / name, fpnet.FPNet(nbits, d=16, layers=1, heads=2), np.arange(nbits))
+    np.save(pool_dir / "fp_public.npy", np.zeros((3, 1), np.uint8))
+    params = dataclasses.replace(channel2.SHIPPED_PARAMS, v=1.0)
+    result = submission.build_channel2_submission(
+        train, test, pool_dir, params=params, topn=3, log=lambda _m: None, fpnet_fp_name="fp_public.npy",
+        fpnet_views=[(tmp_path / "s.pt", "single"), (tmp_path / "m.pt", "merged")])
+    assert result["molecule_id"].tolist() == ["m1", "m2", "m3"]
+    with pytest.raises(ValueError):
+        submission.build_channel2_submission(
+            train, test, pool_dir, params=params, topn=3, log=lambda _m: None, fpnet_fp_name="fp_public.npy",
+            fpnet_views=[(tmp_path / "s.pt", "single"), (tmp_path / "other.pt", "merged")])

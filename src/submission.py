@@ -159,6 +159,7 @@ def build_channel2_submission(
     log=print,
     fpnet_checkpoint: Path | None = None,
     fpnet_fp_name: str = pool_mod.FPNET_FP_FILE,
+    fpnet_views: list | None = None,
 ) -> pd.DataFrame:
     """Channel 1 + Channel 2 (Channel 2 spec, Section 3.2): the same Channel 1
     steps as `build_channel1_submission`, then pool candidates (plus every
@@ -168,7 +169,9 @@ def build_channel2_submission(
     spec, Section 5): the weights in `fpnet_checkpoint` are required -- a
     missing file is an error, never a silent fall-back to Channel 2 alone.
     `fpnet_fp_name` picks the pool fingerprint file matching the weights'
-    bit selection (`fp_public.npy` for the public reference weights)."""
+    bit selection (`fp_public.npy` for the public reference weights). `fpnet_views` lists
+    `(checkpoint, "single" | "merged")` pairs whose molecule logits are averaged (all must share
+    one bit set); `fpnet_checkpoint` alone means one "single" view."""
     params = params or channel2.SHIPPED_PARAMS
     test_df = pd.read_parquet(test_path)
     log(f"test: {len(test_df):,} spectra, {test_df['molecule_id'].nunique():,} molecules")
@@ -194,17 +197,27 @@ def build_channel2_submission(
 
     fp_logits = fp_packed = None
     if params.v:
-        if fpnet_checkpoint is None or not Path(fpnet_checkpoint).exists():
-            raise FileNotFoundError(f"params.v = {params.v} needs FPNet weights; got {fpnet_checkpoint}")
+        views = list(fpnet_views or ([] if fpnet_checkpoint is None else [(fpnet_checkpoint, "single")]))
+        if not views or any(not Path(path).exists() for path, _view in views):
+            raise FileNotFoundError(f"params.v = {params.v} needs FPNet weights; got {views}")
         import torch  # only the FPNet path needs torch
 
-        from src import fpnet, spectra_store
+        from src import fpnet
 
-        model, _bits = fpnet.load_checkpoint(fpnet_checkpoint, "cuda" if torch.cuda.is_available() else "cpu")
         fp_packed = pool_mod.load_fpnet_fingerprints(pool_dir, name=fpnet_fp_name)
-        fpnet.check_compatible(model, fp_packed)
-        z = fpnet.predict_logits(model, spectra_store.encode_rows(test_df))
-        fp_logits = fpnet.average_by_molecule(z, test_df["molecule_id"].to_numpy(dtype=object))
+        per_view, nbits = [], set()
+        for path, view in views:
+            model, _bits = fpnet.load_checkpoint(path, "cuda" if torch.cuda.is_available() else "cpu")
+            fpnet.check_compatible(model, fp_packed)
+            nbits.add(model.nbits)
+            if len(nbits) > 1:
+                raise ValueError(f"FPNet views predict different bit sets: {sorted(nbits)}")
+            per_view.append(fpnet.molecule_logits(model, test_df, view))
+            log(f"fpnet view {view}: {Path(path).name}")
+        fp_logits = {}
+        for molecule_id in per_view[0]:
+            found = [out[molecule_id] for out in per_view if out.get(molecule_id) is not None]
+            fp_logits[molecule_id] = np.mean(found, axis=0) if found else None
         log(f"fpnet: logits for {sum(v is not None for v in fp_logits.values()):,} molecules")
     ranked = channel2.predict_channel2(test_df, pool, index, lib_predictions, params, fp_logits=fp_logits, fp_packed=fp_packed)
     log(f"channel 2 done with {params}")

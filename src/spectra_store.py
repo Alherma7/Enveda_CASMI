@@ -134,6 +134,57 @@ def encode_rows(df: pd.DataFrame) -> EncodedSpectra:
     return out
 
 
+def merge_peaks(peak_lists) -> tuple[np.ndarray, np.ndarray]:
+    """Several spectra fused into one peak list, as the public notebook's `_merge_peaks`: each
+    spectrum scaled to its own maximum, concatenated, sorted by m/z, and peaks closer than 0.005
+    fused keeping the stronger one. Feed the result to `prep_peaks` (FPNet merged view)."""
+    mzs, its = [], []
+    for mz, it in peak_lists:
+        mz = np.asarray(mz if mz is not None else [], dtype=np.float64)
+        it = np.asarray(it if it is not None else [], dtype=np.float64)
+        if len(mz):
+            mzs.append(mz)
+            its.append(it / max(float(it.max()), 1e-9))
+    if not mzs:
+        return np.zeros(0), np.zeros(0)
+    mz, it = np.concatenate(mzs), np.concatenate(its)
+    order = np.argsort(mz, kind="stable")
+    mz, it = mz[order], it[order]
+    keep = np.ones(len(mz), bool)
+    for j in range(1, len(mz)):
+        if mz[j] - mz[j - 1] < 0.005:
+            if it[j] >= it[j - 1]:
+                keep[j - 1] = False
+            else:
+                keep[j] = False
+    return mz[keep], it[keep]
+
+
+def encode_merged(df: pd.DataFrame, molecule_col: str = "molecule_id") -> tuple[EncodedSpectra, np.ndarray]:
+    """One encoded input per molecule from all its spectra merged (`merge_peaks` then `prep_peaks`),
+    with the public notebook's metadata for its merged model: median precursor, the first row's
+    adduct and instrument, collision energy 25 and the mean polarity. Molecules in order of first
+    appearance; returns (encoded, molecule ids)."""
+    groups = df.groupby(df[molecule_col].to_numpy(dtype=object), sort=False).indices
+    ids = np.array(list(groups), dtype=object)
+    out = _empty(len(ids))
+    for i, key in enumerate(ids):
+        sub = df.iloc[groups[key]]
+        prec = float(np.median(sub["precursor_mz"].to_numpy(dtype=np.float64)))
+        fused_mz, fused_it = merge_peaks(zip(sub["ms2_mzs"], sub["ms2_normalized_intensities"]))
+        peaks_mz, peaks_it = prep_peaks(fused_mz, fused_it, prec)
+        k = len(peaks_mz)
+        out.mz[i, :k], out.intensity[i, :k], out.n_peaks[i] = peaks_mz, peaks_it, k
+        first = sub.iloc[0]
+        out.precursor_mz[i] = prec
+        out.adduct[i] = ADDUCT_IX.get(first["adduct"], ADDUCT_IX["<unk>"])
+        out.instrument[i] = instr_family(first["instrument_type"] if "instrument_type" in sub.columns else None)
+        out.collision_energy[i] = DEFAULT_CE
+        modes = sub["ionization_mode"] if "ionization_mode" in sub.columns else [None] * len(sub)
+        out.polarity[i] = float(np.mean([polarity(m, a) for m, a in zip(modes, sub["adduct"])]))
+    return out, ids
+
+
 def build_store(train_path: Path, out_dir: Path, log=print) -> int:
     """Encode every train row once, one parquet row group at a time."""
     parquet_file = pq.ParquetFile(train_path)
