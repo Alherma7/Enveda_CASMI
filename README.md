@@ -238,6 +238,15 @@ test molecule from its LC-MS/MS spectra, scored by MRR@25. See
   0.269 (ours `all`) the recipe was not reproduced -> stop and diff recipes before R2. R2
   `m_ctr_aug` = R1 + merge augmentation (merge_p 0.6), fed merged; **R1 + R2 averaged > R1 by >=
   +0.006** (public: +0.019).
+  **R1 trained (Kaggle `alherma7/casmi2026-fpnet-train-s-ctr-aug`, 3 epochs = 27,078 steps,
+  2.9 h):** NP-only internal val hard-negative top-1 peaked at **0.659 at step 20,000** (then
+  flat) -- the public author's ~20k peak. Local filter on report A
+  (`scripts/filter_fpnet_on_report_a.py`): f.z-alone window MRR 0.492 (author's public: ~0.48);
+  Channel 2 RR@25 at v=1 / 2 / 4 = 0.498 / 0.506 / 0.501 vs public s2 0.497 / 0.497 / 0.488 and
+  ours `all` 0.446 / 0.438 / 0.396; R1 - public at v=4 +0.013 CI [-0.002, +0.029], R1 - `all`
+  at v=1 +0.052 CI [+0.034, +0.071]. **Recipe reproduced locally.** LB prediction for R1 at v=4
+  (the shipped v) vs public s2 at v=4 (0.303): **>= 0.297** (pre-registered rule), central
+  guess ~0.303-0.31.
 - **Not submitted separately: `39723e6` (train SMILES over pool SMILES).** Expected LB effect
   ~0.001, below the ~0.006 resubmission noise, so a dedicated submission could not measure it;
   it is covered by `tests/test_submission.py` and ships with the next submission -- **re-version
