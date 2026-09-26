@@ -486,6 +486,18 @@ edition's data ends up used as external validation.
   reference (FPNet spec Section 5), never measured offline. Loaded weights-only
   (`fpnet.load_checkpoint`), so the third-party file cannot run code. Local copy:
   `models/fpnet/public/`.
+  **Update 2026-09-26:** now **shipped** (s2 at v=4, LB 0.303) and measured offline on report A
+  (np-examples, which their author says the trunk held out; they trained on most other train
+  structures, so report B / tuning comparisons with them leak). Checkpoints carry `step` (s2
+  20,000; m1 24,000).
+- **Public FPNet training recipe** -- the training script embedded (`TRAIN_SCRIPT_SRC`) in the
+  public notebook `prvsiyan/analog-propagation-casmi-2026-baseline` (Kaggle notebook, Apache
+  2.0 by default; read-only pull, used as a **reference only**, not copied into the repo): BCE +
+  window-contrastive loss (1 positive vs 63 decoys from the pool's ±10 ppm window, fp32, centred,
+  /sqrt(nbits), lam 1), augmentation (peak dropout U(0,0.3), intensity x exp N(0,0.25), m/z 5 ppm),
+  merge augmentation (merge_p 0.6, 2-4 spectra, fuse < 0.005), AdamW betas (0.9, 0.98), cosine to
+  a 2% floor, validation every 2,000 steps by hard-negative top-1, best-only saving. Our port:
+  `src/fpnet_train.py` (plan 2026-09-26 Phase 3); runs R1/R2 (`kaggle/fpnet_train_{s,m}_ctr_aug`).
 - DreaMS pretrained weights — license to be confirmed before use
 - 139K-spectrum harmonized MassBank reference library + precomputed Morgan/MACCS
   fingerprints (`discussion/DATASET/[Dataset + Notebook] 139K harmonized MassBank...txt`)
