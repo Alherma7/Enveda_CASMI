@@ -216,6 +216,18 @@ test molecule from its LC-MS/MS spectra, scored by MRR@25. See
   the harness under-weights FPNet because local analog evidence is stronger than on the test
   (hypothesis H3), > 0.284 + band. **P3** v=0.5: local says slightly below 0.284 (Tuning 0.1667);
   expected between 0.245 and 0.284; H3 predicts clearly below 0.284.
+  **P4** public s2 v=1 with the FPNet term off when the best library score >= 0.5
+  (`fp_max_lib=0.5`): if the local Class-1 loss (-0.022 on np-examples) transfers to the test,
+  > 0.284; if it does not (LB already showed no visible Class-1 damage), within the band of 0.284.
+  **P5** public s2 + merged m1 (logits averaged; the public author measured +0.019 LB for this
+  pair): > 0.284 + band, expected ~+0.01..+0.02.
+- **FPNet retrain runs, pre-registered (2026-09-26, plan Task 3.5).** R1 `s_ctr_aug` = our data
+  and bits + the public recipe (window-contrastive K=63, augmentation, validation every 2,000
+  steps on NP-only internal val, best-only saving, lr floor 0.02, beta2 0.98), 3 epochs, single
+  view. Prediction on LB at the same v as the public reference: **R1 >= public - 0.006**; if R1 <
+  0.269 (ours `all`) the recipe was not reproduced -> stop and diff recipes before R2. R2
+  `m_ctr_aug` = R1 + merge augmentation (merge_p 0.6), fed merged; **R1 + R2 averaged > R1 by >=
+  +0.006** (public: +0.019).
 - **Not submitted separately: `39723e6` (train SMILES over pool SMILES).** Expected LB effect
   ~0.001, below the ~0.006 resubmission noise, so a dedicated submission could not measure it;
   it is covered by `tests/test_submission.py` and ships with the next submission -- **re-version
