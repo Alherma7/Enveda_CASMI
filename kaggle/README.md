@@ -37,7 +37,7 @@ The src dataset must be re-versioned first so it contains `channel2.py`, `pool.p
 
 ## Channel 1 + 2 + FPNet (`fpnet_submission/`, sub-project B)
 
-`SHIPPED_PARAMS` has v=1 with the public weights (LB-selected 0.284, plan 2026-09-26 Task
+`SHIPPED_PARAMS` has v=4 with the public weights (LB-selected 0.303, plan 2026-09-26 Task
 0.3, although FPNet failed the local report gate). Every caller of
 `build_channel2_submission` therefore needs FPNet weights, or an explicit `params` with v=0
 (the old `channel2_submission/` kernel now fails with `FileNotFoundError` on purpose). The

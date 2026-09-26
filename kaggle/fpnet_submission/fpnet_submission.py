@@ -38,7 +38,7 @@ RUNS = {  # name -> ([(checkpoint file, view), ...], pool fingerprint file); vie
     "public": ([("fp_single_s2.pt", "single")], "fp_public.npy"),  # prvsiyan/casmi26-fp-models-v2 (CC0)
     "public_s2m1": ([("fp_single_s2.pt", "single"), ("fp_merged_m1.pt", "merged")], "fp_public.npy"),
 }
-RUN, V_PROBE, FP_MAX_LIB = "public", 4.0, None
+RUN, V_PROBE, FP_MAX_LIB = "public", None, None
 VIEWS, FP_NAME = RUNS[RUN]
 params = channel2.SHIPPED_PARAMS if V_PROBE is None else dataclasses.replace(channel2.SHIPPED_PARAMS, v=V_PROBE)
 if FP_MAX_LIB is not None:

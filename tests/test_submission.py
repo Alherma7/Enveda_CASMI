@@ -95,11 +95,11 @@ def test_build_channel1_submission_end_to_end(tmp_path):
     assert frame.loc[1, "smiles"] == submission.FALLBACK_SMILES
 
 
-def test_shipped_channel2_params_use_fpnet_at_v1():
+def test_shipped_channel2_params_use_fpnet_at_v4():
     from src import channel2
 
     assert channel2.SHIPPED_PARAMS == channel2.Channel2Params(
-        analog_window_da=200.0, n_analog=100, sim_power=1.0, w=16.0, gate_tau=0.8, v=1.0
+        analog_window_da=200.0, n_analog=100, sim_power=1.0, w=16.0, gate_tau=0.8, v=4.0
     )
 
 

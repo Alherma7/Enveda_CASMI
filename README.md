@@ -226,7 +226,11 @@ test molecule from its LC-MS/MS spectra, scored by MRR@25. See
   **0.298**, P3 (v=0.5) = **0.276**: the LB optimum of v is above 1 while the local report A
   curve is flat between 1 and 2 (public_s2 0.4968 / 0.4974) -> H6 supported; the harness also
   under-weights v. **P6** (added, v=4): pre-registered: local A says v=4 < v=2 (0.4880); if the
-  LB keeps rising, > 0.298 + 0.002.
+  LB keeps rising, > 0.298 + 0.002. **Result: P6 = 0.303** (local A said lower than v=2; the LB kept
+  rising). `SHIPPED_PARAMS` now v=4 with the public s2 weights (best measured, 0.303). Next
+  probes (pre-registered): **P7** v=8 vs v=4 -- if the LB still rises, > 0.305; local A says
+  lower. **P5** s2+m1 averaged at the best v vs s2 alone at that v -- author's +0.019; local A
+  says ~0 (s2m1 - s2 = -0.0002 at v=1, +0.011 at v=2).
 - **FPNet retrain runs, pre-registered (2026-09-26, plan Task 3.5).** R1 `s_ctr_aug` = our data
   and bits + the public recipe (window-contrastive K=63, augmentation, validation every 2,000
   steps on NP-only internal val, best-only saving, lr floor 0.02, beta2 0.98), 3 epochs, single
