@@ -31,6 +31,8 @@ class Channel2Params:
     tolerance: float = 0.01
     gate_tau: float = float("inf")
     v: float = 0.0
+    fp_max_lib: float = float("inf")
+    """The FPNet term is dropped for a molecule whose best library score reaches this (LB probe P4)."""
 
 
 SHIPPED_PARAMS = Channel2Params(analog_window_da=200.0, n_analog=100, sim_power=1.0, w=16.0, gate_tau=0.8, v=1.0)
@@ -53,10 +55,10 @@ def standardize(x: np.ndarray) -> np.ndarray:
 
 
 def combined_score(lib: np.ndarray, analog: np.ndarray, params: Channel2Params, fp_z: np.ndarray | None = None) -> np.ndarray:
-    """lib + w * analog (+ v * fp_z), except candidates with lib >= gate_tau,
-    which score GATE_BONUS + lib (above every ungated candidate, ordered by lib)."""
+    """lib + w * analog (+ v * fp_z unless the best lib reaches fp_max_lib), except candidates
+    with lib >= gate_tau, which score GATE_BONUS + lib (above every ungated candidate, ordered by lib)."""
     score = lib + params.w * analog
-    if fp_z is not None and params.v:
+    if fp_z is not None and params.v and (len(lib) == 0 or lib.max() < params.fp_max_lib):
         score = score + params.v * fp_z
     return np.where(lib >= params.gate_tau, GATE_BONUS + lib, score)
 

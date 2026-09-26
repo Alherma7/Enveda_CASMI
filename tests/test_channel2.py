@@ -1,3 +1,5 @@
+import dataclasses
+
 import numpy as np
 import pandas as pd
 
@@ -129,3 +131,13 @@ def test_fpnet_term_reorders_only_when_v_is_positive(tmp_path):
     assert channel2.rank_evidence(evidence, pool, index, {}, tilted, z=None, fp_packed=fp_packed)[0] == "X"
     gated = channel2.Channel2Params(w=1.0, v=10.0, gate_tau=0.5)
     assert channel2.rank_evidence(evidence, pool, index, {"X": 0.9}, gated, z=z, fp_packed=fp_packed)[0] == "X"
+
+
+def test_fp_term_is_off_when_the_best_library_score_reaches_fp_max_lib():
+    lib = np.array([0.6, 0.0, 0.0])
+    analog = np.zeros(3)
+    fp_z = np.array([-1.0, 5.0, 0.0])
+    on = channel2.Channel2Params(w=16.0, gate_tau=0.8, v=1.0)
+    off = dataclasses.replace(on, fp_max_lib=0.5)
+    assert np.argmax(channel2.combined_score(lib, analog, on, fp_z)) == 1
+    assert np.argmax(channel2.combined_score(lib, analog, off, fp_z)) == 0
