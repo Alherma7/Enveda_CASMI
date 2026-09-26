@@ -221,6 +221,12 @@ test molecule from its LC-MS/MS spectra, scored by MRR@25. See
   > 0.284; if it does not (LB already showed no visible Class-1 damage), within the band of 0.284.
   **P5** public s2 + merged m1 (logits averaged; the public author measured +0.019 LB for this
   pair): > 0.284 + band, expected ~+0.01..+0.02.
+  **Results (2026-09-26):** P1 = **0.284** (identical -> our pipeline is deterministic at LB
+  resolution; band = 0.002). P0 = **0.245** (the whole +0.039 is the FPNet term). P2 (v=2) =
+  **0.298**, P3 (v=0.5) = **0.276**: the LB optimum of v is above 1 while the local report A
+  curve is flat between 1 and 2 (public_s2 0.4968 / 0.4974) -> H6 supported; the harness also
+  under-weights v. **P6** (added, v=4): pre-registered: local A says v=4 < v=2 (0.4880); if the
+  LB keeps rising, > 0.298 + 0.002.
 - **FPNet retrain runs, pre-registered (2026-09-26, plan Task 3.5).** R1 `s_ctr_aug` = our data
   and bits + the public recipe (window-contrastive K=63, augmentation, validation every 2,000
   steps on NP-only internal val, best-only saving, lr floor 0.02, beta2 0.98), 3 epochs, single
