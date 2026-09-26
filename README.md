@@ -239,6 +239,28 @@ test molecule from its LC-MS/MS spectra, scored by MRR@25. See
   it is covered by `tests/test_submission.py` and ships with the next submission -- **re-version
   the `casmi2026-src` dataset first** (see `kaggle/README.md`).
 
+## Validation policy (2026-09-26, plan `2026-09-26-harness-diagnosis-and-fpnet-retrain.md` Task 2.1)
+
+Evidence behind it (notebook 05 tables `data/processed/diagnosis/`, LB probes P0-P3): on report A
+(np-examples, never trained on by ours or the public weights) the harness **orders** the two
+FPNet weights like the LB (public - ours = +0.051, CI [+0.035, +0.069]; LB +0.015), but it
+**sizes** neither (ours +0.006 local vs +0.024 LB; public +0.057 vs +0.039) and it put the
+optimum of `v` at ~1-2 where the LB prefers >= 2 (v=0.5 / 1 / 2 = 0.276 / 0.284 / 0.298). Our
+pipeline is deterministic on the LB (identical resubmission = identical score).
+
+1. **Local harness = filter.** It decides leaks (zero self-matches), candidate recall per class,
+   crashes/NaN, gross sign errors and compatibility (bits, shapes). It does not predict LB size
+   and does not choose `v` or any threshold.
+2. **Local model ranking = pre-filter only**, and only on a cohort that neither model trained on
+   (report A for the public weights; report A, B or tuning for models trained on our frozen
+   split). A model that loses locally on such a cohort by a CI entirely below 0 is not submitted.
+3. **LB = selector** for anything touching FPNet, `v` or the combination: one change per
+   submission against a named reference, prediction written here first, result recorded
+   whatever it is. Resolution = 0.002 (P1 reproduced 0.284 exactly).
+4. **Record the drift:** after each LB-scored change, write LB delta / local delta (report A).
+5. **Final selection (2 submissions):** the best public-LB configuration, and the best one that
+   differs from it in a single axis, to hedge public/private split noise.
+
 ## Row-wise noise floor (spec Section 4.6)
 
 **sd = 0.0118 MRR@25**, measured 2026-09-22 by resampling the 1,146 corrected tier1_sim
