@@ -116,3 +116,45 @@ def test_main_trains_end_to_end_from_explicit_paths(tmp_path):
     assert (tmp_path / "run" / "best.pt").exists() and (tmp_path / "run" / "history.csv").exists()
     model, bits = fpnet.load_checkpoint(tmp_path / "run" / "best.pt")
     assert model.nbits == 16 and bits.tolist() == list(range(16))
+
+
+def test_window_negatives_stay_in_window_and_never_return_the_positive():
+    mass = np.array([100.0, 100.0001, 100.0002, 300.0])
+    rng = np.random.default_rng(0)
+    negs = fpnet_train.sample_window_negatives(mass, np.array([0, 3]), k=8, ppm=10.0, rng=rng)
+    assert negs.shape == (2, 8)
+    assert set(negs[0]) <= {1, 2}                                  # same window, not the positive
+    assert ((negs[1] >= 0) & (negs[1] < len(mass))).all()          # lone structure -> random pool rows
+
+
+def test_contrastive_loss_is_finite_for_large_logits_and_prefers_the_positive():
+    nbits = 800
+    pos = torch.ones(nbits)
+    neg = torch.zeros(nbits)
+    z = torch.full((1, nbits), 5.0)
+    good = fpnet_train.contrastive_loss(z, torch.stack([pos, neg, neg])[None])
+    bad = fpnet_train.contrastive_loss(z, torch.stack([neg, pos, neg])[None])
+    assert torch.isfinite(good) and good < bad
+
+
+def test_unpack_bits_matches_numpy():
+    rng = np.random.default_rng(1)
+    packed = rng.integers(0, 256, size=(5, 3), dtype=np.uint8)
+    got = fpnet_train.unpack_bits(torch.from_numpy(packed), 20).numpy()
+    assert got.dtype == np.float32
+    assert (got == np.unpackbits(packed, axis=1, count=20)).all()
+
+
+def test_training_with_window_negatives_still_learns_the_toy_problem(tmp_path):
+    rows_frame, enc, pool, fp_packed = _toy(tmp_path)
+    rows, targets = fpnet_train.training_rows(rows_frame, enc.n_peaks, {"A", "B", "C"}, pool.row_of)
+    torch.manual_seed(0)
+    model = fpnet.FPNet(16, d=32, layers=2, heads=4)
+    cfg = fpnet_train.TrainConfig(epochs=15, batch_size=16, lr=1e-3, warmup_steps=5, log_every=10_000,
+                                  contrastive_k=2)
+    val_rows, val_ids = fpnet_train.validation_rows(rows_frame, enc.n_peaks, {"A", "B", "C"})
+    history = fpnet_train.train(model, enc, rows, targets, fp_packed, cfg,
+                                validate=fpnet_train.make_validator(enc, val_rows, val_ids, pool, fp_packed),
+                                log=lambda _m: None, pool_mass=pool.neutral_mass)
+    assert history[-1]["train_loss"] < history[0]["train_loss"]
+    assert history[-1]["window_mrr"] == 1.0

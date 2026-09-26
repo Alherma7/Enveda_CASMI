@@ -29,6 +29,11 @@ class TrainConfig:
     log_every: int = 500
     max_seconds: float | None = None
     calibration_steps: int = 200
+    contrastive_k: int = 0
+    """> 0 adds the public recipe's window-contrastive loss: the truth against this many decoys
+    drawn from the pool's ±`contrastive_ppm` window (plan 2026-09-26, Task 3.1)."""
+    contrastive_lam: float = 1.0
+    contrastive_ppm: float = 10.0
 
 
 def training_rows(rows_frame, n_peaks, keys: set, pool_row_of: dict, exclude_libs=()):
@@ -61,6 +66,42 @@ def validation_rows(rows_frame, n_peaks, keys: set, max_molecules: int = 2000, p
         rows.extend(sorted(picked))
         ids.extend([key] * len(picked))
     return np.asarray(rows, dtype=np.int64), np.asarray(ids, dtype=object)
+
+
+def sample_window_negatives(neutral_mass, pos_rows, k, ppm, rng):
+    """k decoys per positive from the pool's ±ppm window (pool sorted by mass); random rows when the
+    window holds only the positive. Public recipe (plan 2026-09-26, Phase 3)."""
+    mass = neutral_mass[pos_rows]
+    tol = mass * ppm / 1e6
+    lo = np.searchsorted(neutral_mass, mass - tol, "left")
+    hi = np.searchsorted(neutral_mass, mass + tol, "right")
+    out = np.empty((len(pos_rows), k), dtype=np.int64)
+    for r, (a, b, p) in enumerate(zip(lo, hi, pos_rows)):
+        if b - a <= 1:
+            out[r] = rng.integers(0, len(neutral_mass), k)
+            continue
+        c = rng.integers(a, b, k)
+        same = c == p
+        c[same] = np.where(c[same] + 1 < b, c[same] + 1, a)
+        out[r] = c
+    return out
+
+
+def contrastive_loss(z, cand_fp):
+    """Cross-entropy of the positive (column 0) among the candidates, scored by `f · z` in fp32,
+    centred per example and scaled by sqrt(nbits) so large logits cannot overflow the softmax."""
+    raw = torch.bmm(cand_fp.float(), z.float().unsqueeze(-1)).squeeze(-1)
+    scores = (raw - raw.mean(dim=1, keepdim=True)) / math.sqrt(z.shape[1])
+    return F.cross_entropy(scores, torch.zeros(len(z), dtype=torch.long, device=z.device))
+
+
+_SHIFTS = torch.arange(7, -1, -1, dtype=torch.uint8)
+
+
+def unpack_bits(packed, nbits: int):
+    """torch equivalent of `np.unpackbits(..., axis=-1, count=nbits)`, as float32 (runs on the GPU)."""
+    bits = (packed.unsqueeze(-1) >> _SHIFTS.to(packed.device)) & 1
+    return bits.reshape(*packed.shape[:-1], -1)[..., :nbits].float()
 
 
 def learning_rate(step: int, total: int, warmup: int, base: float) -> float:
@@ -112,8 +153,16 @@ def make_validator(enc, rows, molecule_ids, pool, fp_packed):
     return validate
 
 
-def train(model, enc, rows, target_rows, fp_packed, cfg: TrainConfig, validate=None, on_epoch_end=None, log=print) -> list:
+def train(model, enc, rows, target_rows, fp_packed, cfg: TrainConfig, validate=None, on_epoch_end=None, log=print,
+          pool_mass=None) -> list:
+    """`pool_mass` (the pool's sorted neutral masses) is needed when `cfg.contrastive_k` > 0."""
     device = next(model.parameters()).device
+    fp_device = None
+    if cfg.contrastive_k:
+        if pool_mass is None:
+            raise ValueError("contrastive_k > 0 needs pool_mass")
+        fp_device = torch.as_tensor(np.ascontiguousarray(fp_packed), device=device)
+        neg_rng = np.random.default_rng(cfg.seed + 1)
     use_amp = device.type == "cuda"
     optimizer = torch.optim.AdamW(model.parameters(), lr=cfg.lr, weight_decay=cfg.weight_decay)
     scaler = torch.amp.GradScaler(device.type, enabled=use_amp)
@@ -137,6 +186,11 @@ def train(model, enc, rows, target_rows, fp_packed, cfg: TrainConfig, validate=N
             with torch.autocast(device.type, dtype=torch.float16, enabled=use_amp):
                 logits = model(*inputs)
             loss = F.binary_cross_entropy_with_logits(logits.float(), y)
+            if fp_device is not None:
+                pos = target_rows[batch]
+                negs = sample_window_negatives(pool_mass, pos, cfg.contrastive_k, cfg.contrastive_ppm, neg_rng)
+                cand = torch.as_tensor(np.concatenate([pos[:, None], negs], 1), device=device)
+                loss = loss + cfg.contrastive_lam * contrastive_loss(logits.float(), unpack_bits(fp_device[cand], model.nbits))
             optimizer.zero_grad(set_to_none=True)
             scaler.scale(loss).backward()
             scaler.unscale_(optimizer)
