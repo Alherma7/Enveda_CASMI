@@ -78,21 +78,29 @@ class FPNet(nn.Module):
         return self.head(torch.cat([x[:, 0], mean], -1))
 
 
-def batch_inputs(enc: EncodedSpectra, rows, device):
+def batch_arrays(enc: EncodedSpectra, rows) -> tuple:
+    """The model's eight inputs for `rows` as numpy arrays (mz, it, pad, prec, adduct, instrument, ce, mode)."""
     rows = np.asarray(rows, dtype=np.int64)
     n = enc.n_peaks[rows].astype(np.int64)
     width = max(int(n.max()) if len(n) else 1, 1)
-    as_t = lambda x: torch.as_tensor(np.ascontiguousarray(x), device=device)  # noqa: E731
     return (
-        as_t(enc.mz[rows, :width].astype(np.float32)),
-        as_t(enc.intensity[rows, :width].astype(np.float32)),
-        as_t(np.arange(width)[None, :] >= n[:, None]),
-        as_t(enc.precursor_mz[rows].astype(np.float32)),
-        as_t(enc.adduct[rows].astype(np.int64)),
-        as_t(enc.instrument[rows].astype(np.int64)),
-        as_t(enc.collision_energy[rows].astype(np.float32)),
-        as_t(enc.polarity[rows].astype(np.float32)),
+        enc.mz[rows, :width].astype(np.float32),
+        enc.intensity[rows, :width].astype(np.float32),
+        np.arange(width)[None, :] >= n[:, None],
+        enc.precursor_mz[rows].astype(np.float32),
+        enc.adduct[rows].astype(np.int64),
+        enc.instrument[rows].astype(np.int64),
+        enc.collision_energy[rows].astype(np.float32),
+        enc.polarity[rows].astype(np.float32),
     )
+
+
+def to_tensors(arrays: tuple, device) -> tuple:
+    return tuple(torch.as_tensor(np.ascontiguousarray(x), device=device) for x in arrays)
+
+
+def batch_inputs(enc: EncodedSpectra, rows, device):
+    return to_tensors(batch_arrays(enc, rows), device)
 
 
 @torch.no_grad()

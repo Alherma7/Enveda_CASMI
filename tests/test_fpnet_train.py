@@ -158,3 +158,36 @@ def test_training_with_window_negatives_still_learns_the_toy_problem(tmp_path):
                                 log=lambda _m: None, pool_mass=pool.neutral_mass)
     assert history[-1]["train_loss"] < history[0]["train_loss"]
     assert history[-1]["window_mrr"] == 1.0
+
+
+def test_augment_keeps_at_least_one_peak_and_jitters_within_ppm():
+    rng = np.random.default_rng(0)
+    mz = np.full((64, 3), 300.0, np.float32)
+    it = np.ones((64, 3), np.float32)
+    pad = np.zeros((64, 3), bool)
+    m2, i2, p2 = fpnet_train.augment(mz, it, pad, rng)
+    assert (~p2).any(axis=1).all()
+    assert np.abs(m2 / 300.0 - 1).max() < 5e-5 and (i2 > 0).all()
+    assert p2.any() and not np.array_equal(i2, it)   # something was dropped and jittered
+
+
+def test_batch_arrays_and_batch_inputs_agree(tmp_path):
+    _frame, enc, _pool, _fp = _toy(tmp_path)
+    arrays = fpnet.batch_arrays(enc, [0, 5, 40])
+    tensors = fpnet.batch_inputs(enc, [0, 5, 40], "cpu")
+    assert len(arrays) == len(tensors) == 8
+    for a, t in zip(arrays, tensors):
+        assert np.array_equal(a, t.numpy())
+
+
+def test_training_with_augmentation_still_learns_the_toy_problem(tmp_path):
+    rows_frame, enc, pool, fp_packed = _toy(tmp_path)
+    rows, targets = fpnet_train.training_rows(rows_frame, enc.n_peaks, {"A", "B", "C"}, pool.row_of)
+    torch.manual_seed(0)
+    model = fpnet.FPNet(16, d=32, layers=2, heads=4)
+    cfg = fpnet_train.TrainConfig(epochs=15, batch_size=16, lr=1e-3, warmup_steps=5, log_every=10_000, augment=True)
+    val_rows, val_ids = fpnet_train.validation_rows(rows_frame, enc.n_peaks, {"A", "B", "C"})
+    history = fpnet_train.train(model, enc, rows, targets, fp_packed, cfg,
+                                validate=fpnet_train.make_validator(enc, val_rows, val_ids, pool, fp_packed),
+                                log=lambda _m: None)
+    assert history[-1]["window_mrr"] == 1.0

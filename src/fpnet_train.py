@@ -34,6 +34,8 @@ class TrainConfig:
     drawn from the pool's ±`contrastive_ppm` window (plan 2026-09-26, Task 3.1)."""
     contrastive_lam: float = 1.0
     contrastive_ppm: float = 10.0
+    augment: bool = False
+    """Public recipe's input noise on every training batch (Task 3.2): peak dropout, intensity and m/z jitter."""
 
 
 def training_rows(rows_frame, n_peaks, keys: set, pool_row_of: dict, exclude_libs=()):
@@ -104,6 +106,19 @@ def unpack_bits(packed, nbits: int):
     return bits.reshape(*packed.shape[:-1], -1)[..., :nbits].float()
 
 
+def augment(mz, it, pad, rng):
+    """Per-spectrum peak dropout at a rate ~U(0, 0.3), intensity x exp(N(0, 0.25)), m/z x (1 + N(0, 5e-6));
+    a spectrum left with no peak gets its first one back. Public recipe constants (plan 2026-09-26)."""
+    b, n = mz.shape
+    keep = rng.random((b, n)) > rng.uniform(0.0, 0.30, size=(b, 1))
+    pad = pad | ~keep
+    it = (it * np.exp(rng.normal(0.0, 0.25, size=(b, n)))).astype(np.float32)
+    mz = (mz * (1.0 + rng.normal(0.0, 5e-6, size=(b, n)))).astype(np.float32)
+    empty = pad.all(axis=1)
+    pad[empty, 0] = False
+    return mz, it, pad
+
+
 def learning_rate(step: int, total: int, warmup: int, base: float) -> float:
     if step < warmup:
         return base * (step + 1) / warmup
@@ -163,6 +178,7 @@ def train(model, enc, rows, target_rows, fp_packed, cfg: TrainConfig, validate=N
             raise ValueError("contrastive_k > 0 needs pool_mass")
         fp_device = torch.as_tensor(np.ascontiguousarray(fp_packed), device=device)
         neg_rng = np.random.default_rng(cfg.seed + 1)
+    aug_rng = np.random.default_rng(cfg.seed + 2)
     use_amp = device.type == "cuda"
     optimizer = torch.optim.AdamW(model.parameters(), lr=cfg.lr, weight_decay=cfg.weight_decay)
     scaler = torch.amp.GradScaler(device.type, enabled=use_amp)
@@ -178,7 +194,10 @@ def train(model, enc, rows, target_rows, fp_packed, cfg: TrainConfig, validate=N
             if step >= total:
                 break
             batch = np.sort(order[lo:lo + cfg.batch_size])
-            inputs = fpnet.batch_inputs(enc, rows[batch], device)
+            arrays = fpnet.batch_arrays(enc, rows[batch])
+            if cfg.augment:
+                arrays = (*augment(*arrays[:3], aug_rng), *arrays[3:])
+            inputs = fpnet.to_tensors(arrays, device)
             y = torch.as_tensor(np.unpackbits(np.asarray(fp_packed[target_rows[batch]]), axis=1, count=model.nbits),
                                 dtype=torch.float32, device=device)
             for group in optimizer.param_groups:
