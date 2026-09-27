@@ -253,6 +253,14 @@ test molecule from its LC-MS/MS spectra, scored by MRR@25. See
   CI [+0.001, +0.037]** (the only configuration so far that beats the public weights locally with
   a CI above 0). LB predictions (vs public s2 v=4 = 0.303): R1+R2 v=4 > 0.305; R2's merged
   view adds over R1 alone (author: +0.019; local R1+R2 - R1 at v=4 +0.005).
+  **Results (2026-09-27, kernel `alherma7/casmi2026-fpnet-submission` v7-v10):** R1+R2 v=4 =
+  **0.317** (pred. > 0.305: pass; +0.014 over public s2 v=4, new best, **shipped**: kernel
+  `RUN = "r1r2"`, `SHIPPED_PARAMS.v` stays 4). R1 alone v=4 = **0.303** (pred. >= 0.297: pass;
+  equal to public s2 v=4 -> recipe reproduced on the LB). R2's merged view therefore adds
+  +0.014 on the LB (pre-registered >= +0.006: pass; author +0.019; local report A only +0.005 ->
+  the harness under-sizes it again). **P5** public s2+m1 v=4 = **0.307**: +0.004 over s2 alone,
+  inside the ~0.006 noise band, below the pre-registered +0.01..+0.02 -> not supported for the
+  public pair (while our R1+R2 pair gains clearly). **P7** public s2 v=8: pending.
 - **Not submitted separately: `39723e6` (train SMILES over pool SMILES).** Expected LB effect
   ~0.001, below the ~0.006 resubmission noise, so a dedicated submission could not measure it;
   it is covered by `tests/test_submission.py` and ships with the next submission -- **re-version

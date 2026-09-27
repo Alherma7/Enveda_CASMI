@@ -30,8 +30,8 @@ sys.path.insert(0, str(package_root))
 
 from src import channel2, submission  # noqa: E402
 
-# Which FPNet weights to submit. The shipped configuration is the public reference weights at
-# channel2.SHIPPED_PARAMS.v (LB-selected, plan 2026-09-26 Task 0.3); "all" = our own weights.
+# Which FPNet weights to submit. The shipped configuration is R1+R2 (our retrain, LB 0.317) at
+# channel2.SHIPPED_PARAMS.v (LB-selected, README 2026-09-27); "public" = the public reference weights.
 # V_PROBE is None for a shipped submission; set it only for a pre-registered LB v-probe (README).
 RUNS = {  # name -> ([(checkpoint file, view), ...], pool fingerprint file); views' logits are averaged
     "all": ([("fpnet_all_best.pt", "single")], "fp_fpnet.npy"),  # models/fpnet/all/best.pt, flat
@@ -40,7 +40,7 @@ RUNS = {  # name -> ([(checkpoint file, view), ...], pool fingerprint file); vie
     "s_ctr_aug": ([("fpnet_s_ctr_aug_best.pt", "single")], "fp_fpnet.npy"),  # R1: public recipe, our data
     "r1r2": ([("fpnet_s_ctr_aug_best.pt", "single"), ("fpnet_m_ctr_aug_best.pt", "merged")], "fp_fpnet.npy"),  # R1 + R2
 }
-RUN, V_PROBE, FP_MAX_LIB = "public", None, None
+RUN, V_PROBE, FP_MAX_LIB = "r1r2", None, None
 VIEWS, FP_NAME = RUNS[RUN]
 params = channel2.SHIPPED_PARAMS if V_PROBE is None else dataclasses.replace(channel2.SHIPPED_PARAMS, v=V_PROBE)
 if FP_MAX_LIB is not None:
