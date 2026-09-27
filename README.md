@@ -260,7 +260,15 @@ test molecule from its LC-MS/MS spectra, scored by MRR@25. See
   +0.014 on the LB (pre-registered >= +0.006: pass; author +0.019; local report A only +0.005 ->
   the harness under-sizes it again). **P5** public s2+m1 v=4 = **0.307**: +0.004 over s2 alone,
   inside the ~0.006 noise band, below the pre-registered +0.01..+0.02 -> not supported for the
-  public pair (while our R1+R2 pair gains clearly). **P7** public s2 v=8: pending.
+  public pair (while our R1+R2 pair gains clearly). **P7** public s2 v=8 = **0.299** (pred. > 0.305
+  if the LB still rose: fail) -> public s2 curve v = 0 / 0.5 / 1 / 2 / 4 / 8 = 0.245 / 0.276 / 0.284 /
+  0.298 / 0.303 / 0.299: optimum near v=4, flat between 2 and 8. P7 ran on a **CPU-only kernel**
+  (`enable_gpu: false`; ~20 min total, FPNet ~45 s) after the GPU queue stalled; the submission kernel
+  stays on CPU (no GPU quota, no P100/T4 question). **P8** R1+R2 v=2 (CPU), pre-registered: local
+  report A says v=2 > v=4 (0.518 vs 0.507); switch `SHIPPED_PARAMS.v` to 2 only if > 0.317 + 0.005.
+  **Result: P8 = 0.303** -> v stays 4 (R1+R2 loses 0.014 from v=4 to v=2, while local A said it
+  gains 0.011: the harness again under-weights v, as with the public weights). Shipped: R1+R2 v=4,
+  CPU kernel.
 - **Not submitted separately: `39723e6` (train SMILES over pool SMILES).** Expected LB effect
   ~0.001, below the ~0.006 resubmission noise, so a dedicated submission could not measure it;
   it is covered by `tests/test_submission.py` and ships with the next submission -- **re-version
