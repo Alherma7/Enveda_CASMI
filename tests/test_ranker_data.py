@@ -1,0 +1,43 @@
+import numpy as np
+import pandas as pd
+
+from src import channel2, class2eval, ranker_data, ranker_features
+from src import pool as pool_mod
+from src.channel2 import CandidateArrays
+
+
+def test_query_libs_per_cohort():
+    assert ranker_data.QUERY_LIBS == {
+        "tuning": class2eval.TUNING_LIBS,
+        "internal_val_np": class2eval.TUNING_LIBS,
+        "report_b": class2eval.REPORT_B_LIBS,
+        "report_a": (class2eval.REPORT_LIB,),
+    }
+
+
+def test_internal_val_np_keeps_coconut_structures_with_a_natural_product_spectrum(tmp_path):
+    frame = pd.DataFrame({"inchikey14": ["A", "B", "C", "D"], "smiles": ["A", "B", "C", "D"],
+                          "neutral_mass": [1.0, 2.0, 3.0, 4.0], "source": ["coconut", "coconut", "train", "coconut"]})
+    pool_mod.save_pool(frame, np.zeros((4, pool_mod.FP_BYTES), np.uint8), tmp_path)
+    pool = pool_mod.load_pool(tmp_path)
+    meta = pd.DataFrame({"inchikey14": ["A", "A", "B", "C", "D", "E"],
+                         "ingest_lib": ["enveda-180", "riken", "enveda-180", "riken", "gnps", "riken"]})
+    # A: coconut + riken -> in; B: only enveda-180 -> out; C: train-only pool source -> out;
+    # D: coconut + gnps -> in; E: not in internal_val -> out
+    assert ranker_data.internal_val_np(meta, ["A", "B", "C", "D"], pool) == ["A", "D"]
+
+
+def test_mass_chunks_sorted_and_sized():
+    masses = {"a": 300.0, "b": 100.0, "c": 200.0, "d": np.nan, "e": 150.0}
+    assert ranker_data.mass_chunks(masses, 2) == [["b", "e"], ["c", "a"], ["d"]]
+
+
+def test_molecule_frame():
+    arrays = CandidateArrays(np.array(["A", "B"], dtype=object), np.array([0.9, 0.0]), np.zeros((2, 0)),
+                             np.zeros(0), None, np.array([0.001, 0.0]))
+    params = channel2.Channel2Params(gate_tau=0.8)
+    assert ranker_data.molecule_frame(arrays, "Z", 300.0, 2, params) is None
+    out = ranker_data.molecule_frame(arrays, "B", 300.0, 2, params)
+    assert out["label"].tolist() == [0, 1] and out["gated"].tolist() == [True, False]
+    assert out["mass_error_da"].tolist() == [0.001, 0.0]
+    assert list(out.columns[:16]) == list(ranker_features.FEATURES)
