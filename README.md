@@ -296,6 +296,14 @@ test molecule from its LC-MS/MS spectra, scored by MRR@25. See
   below-gate cost on the test exceeds the Class-2 value of `lib` (keep no-lib, next: Class-1-aware training);
   **with-lib > no-lib** => the reverse; within ±0.002 => no measurable Class-1 exposure. Each is adopted
   only if > 0.319; the better one of the two ships.
+  **Results (2026-09-28, kernel `alherma7/casmi2026-fpnet-submission` v13 / v15): with-lib = 0.247,
+  no-lib = 0.297**, both below the shipped formula (0.317) -> **neither adopted**, kernel back to `RANKER = None`.
+  Prediction for with-lib (0.29-0.37) **refuted**. Pair reading: no-lib > with-lib by +0.050 -> the Class-1
+  below-gate cost is large on the test. No-lib still loses −0.020 although local said +0.013 (CV) / +0.072
+  (report A): the harness measures Class 2 only; the no-lib probe already showed the model credits a truth's
+  library score far less than the formula (RR +0.020 vs +0.067 from lib 0 to 0.79), consistent with learning
+  "library hit = wrong" from Class-2-only training, reconstructed from `formula_score` minus the other
+  features. Drift: LB delta / local report-A delta = −0.070 / +0.114 (with-lib), −0.020 / +0.072 (no-lib).
 
 ## Validation policy (2026-09-26, plan `2026-09-26-harness-diagnosis-and-fpnet-retrain.md` Task 2.1)
 
