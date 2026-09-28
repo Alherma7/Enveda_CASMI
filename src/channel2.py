@@ -195,7 +195,20 @@ def rank_evidence(
     exclude: frozenset = frozenset(),
     z=None,
     fp_packed=None,
+    model=None,
+    n_spectra: int = 1,
 ) -> list[str]:
+    """Without `model`: the shipped formula (unchanged). With a trained ranker (sub-project C):
+    gated candidates first by library score, the rest by the model, ties by mass error."""
+    if model is not None:
+        from src import ranker, ranker_features  # lightgbm only on the model path
+
+        arrays = candidate_arrays(evidence, pool, index, lib_hits, params, exclude, z, fp_packed)
+        if len(arrays.keys) == 0:
+            return []
+        feats = ranker_features.candidate_features(arrays, evidence.target_mass, n_spectra, params)
+        order = ranker.order_candidates(ranker.predict(model, feats), arrays.lib, params.gate_tau, arrays.mass_error)
+        return arrays.keys[order].tolist()
     cand = _candidates(evidence, pool, exclude, lib_hits)
     if len(cand) == 0:
         return []
@@ -224,12 +237,14 @@ def predict_channel2(
     exclude: frozenset = frozenset(),
     fp_logits: dict | None = None,
     fp_packed=None,
+    model=None,
 ) -> dict[str, list[str]]:
     ranked = {}
     for molecule_id, molecule_rows in query_df.groupby("molecule_id", sort=False):
         evidence = gather_evidence(molecule_rows, pool, index, params)
         lib_hits = dict(lib_predictions.get(molecule_id, []))
         ranked[molecule_id] = rank_evidence(
-            evidence, pool, index, lib_hits, params, exclude, z=(fp_logits or {}).get(molecule_id), fp_packed=fp_packed
+            evidence, pool, index, lib_hits, params, exclude, z=(fp_logits or {}).get(molecule_id),
+            fp_packed=fp_packed, model=model, n_spectra=len(molecule_rows),
         )
     return ranked

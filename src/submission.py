@@ -160,6 +160,7 @@ def build_channel2_submission(
     fpnet_checkpoint: Path | None = None,
     fpnet_fp_name: str = pool_mod.FPNET_FP_FILE,
     fpnet_views: list | None = None,
+    ranker_path: Path | None = None,
 ) -> pd.DataFrame:
     """Channel 1 + Channel 2 (Channel 2 spec, Section 3.2): the same Channel 1
     steps as `build_channel1_submission`, then pool candidates (plus every
@@ -171,8 +172,16 @@ def build_channel2_submission(
     `fpnet_fp_name` picks the pool fingerprint file matching the weights'
     bit selection (`fp_public.npy` for the public reference weights). `fpnet_views` lists
     `(checkpoint, "single" | "merged")` pairs whose molecule logits are averaged (all must share
-    one bit set); `fpnet_checkpoint` alone means one "single" view."""
+    one bit set); `fpnet_checkpoint` alone means one "single" view. `ranker_path`: a trained
+    ranker (sub-project C) orders the ungated candidates instead of the formula; a given path that
+    does not exist is an error, never a silent fall-back to the formula."""
     params = params or channel2.SHIPPED_PARAMS
+    model = None
+    if ranker_path is not None:
+        from src import ranker  # lightgbm only when a ranker is shipped
+
+        model = ranker.load(ranker_path)
+        log(f"ranker: {Path(ranker_path).name}, {model.num_trees()} trees")
     test_df = pd.read_parquet(test_path)
     log(f"test: {len(test_df):,} spectra, {test_df['molecule_id'].nunique():,} molecules")
 
@@ -222,7 +231,8 @@ def build_channel2_submission(
             found = [out[molecule_id] for out in per_view if out.get(molecule_id) is not None]
             fp_logits[molecule_id] = np.mean(found, axis=0) if found else None
         log(f"fpnet: logits for {sum(v is not None for v in fp_logits.values()):,} molecules")
-    ranked = channel2.predict_channel2(test_df, pool, index, lib_predictions, params, fp_logits=fp_logits, fp_packed=fp_packed)
+    ranked = channel2.predict_channel2(test_df, pool, index, lib_predictions, params, fp_logits=fp_logits,
+                                       fp_packed=fp_packed, model=model)
     log(f"channel 2 done with {params}")
 
     structure_table = structure_mass_table(meta)

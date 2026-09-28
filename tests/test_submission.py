@@ -267,3 +267,9 @@ def test_channel2_submission_rejects_views_with_different_bit_selections(tmp_pat
         submission.build_channel2_submission(
             train, test, pool_dir, params=params, topn=3, log=lambda _m: None, fpnet_fp_name="fp_public.npy",
             fpnet_views=[(tmp_path / "a.pt", "single"), (tmp_path / "b.pt", "merged")])
+
+
+def test_channel2_submission_rejects_a_missing_ranker_file(tmp_path):
+    with pytest.raises(FileNotFoundError):
+        submission.build_channel2_submission(tmp_path / "train.parquet", tmp_path / "test.parquet", tmp_path,
+                                             ranker_path=tmp_path / "missing_ranker.txt")

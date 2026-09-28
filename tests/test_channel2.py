@@ -173,3 +173,33 @@ def test_candidate_arrays_fp_scores(tmp_path):
     evidence = channel2.gather_evidence(query, pool, index, params)
     arrays = channel2.candidate_arrays(evidence, pool, index, {}, params, z=z, fp_packed=fp_packed)
     assert arrays.fp.tolist() == [-5.0, 15.0]
+
+
+def _fp_model():
+    from src import ranker
+    from tests.test_ranker import synthetic
+    return ranker.train(synthetic(seed=0), num_boost_round=50)
+
+
+def test_model_path_reorders_by_the_model_and_keeps_the_gate(tmp_path):
+    pool, index, query = _setup(tmp_path)
+    fp_packed = np.packbits(np.array([[0, 0, 0, 0], [1, 0, 0, 0], [0, 1, 1, 1]], np.uint8), axis=1)  # R, X, Y
+    z = np.array([-5.0, 5.0, 5.0, 5.0], np.float32)  # Y's f.z = 15, X's = -5
+    params = channel2.Channel2Params(w=1.0, gate_tau=0.5)
+    evidence = channel2.gather_evidence(query, pool, index, params)
+    model = _fp_model()  # learned: high fp_raw = truth
+    formula = channel2.rank_evidence(evidence, pool, index, {}, params, z=z, fp_packed=fp_packed)
+    assert formula[0] == "X"  # v = 0: analog evidence decides
+    learned = channel2.rank_evidence(evidence, pool, index, {}, params, z=z, fp_packed=fp_packed, model=model, n_spectra=1)
+    assert learned[0] == "Y" and set(learned) == set(formula)
+    gated = channel2.rank_evidence(evidence, pool, index, {"X": 0.9}, params, z=z, fp_packed=fp_packed, model=model)
+    assert gated[0] == "X"
+
+
+def test_model_path_without_fpnet_logits_and_empty_molecule(tmp_path):
+    pool, index, query = _setup(tmp_path)
+    model = _fp_model()
+    ranked = channel2.predict_channel2(query, pool, index, {}, channel2.Channel2Params(), model=model)
+    assert set(ranked["m1"]) == {"X", "Y"}
+    query.loc[0, "adduct"] = "[M+2H]2+"
+    assert channel2.predict_channel2(query, pool, index, {}, channel2.Channel2Params(), model=model)["m1"] == []
