@@ -1,0 +1,195 @@
+"""Writes notebooks/06_ranker.ipynb (sub-project C plan, Task 7). Kept as a script so the code
+cells are reviewable as plain Python; findings are filled in the notebook itself."""
+import json
+from pathlib import Path
+
+CELLS = []
+
+
+def md(text):
+    CELLS.append({"cell_type": "markdown", "metadata": {}, "source": text.strip("\n")})
+
+
+def code(text):
+    CELLS.append({"cell_type": "code", "metadata": {}, "execution_count": None, "outputs": [], "source": text.strip("\n")})
+
+
+def findings():
+    md("**Qué hallazgo hemos encontrado:** _(pendiente de ejecución)_\n\n**Qué significa para el proyecto:** _(pendiente)_")
+
+
+md(r"""
+# 06 — Ranker entrenado (sub-proyecto C)
+
+Hoy el orden de los candidatos que no pasan la compuerta de librería (similitud < 0.8) sale de una **suma a mano**:
+`librería + 16·primos + 4·FPNet`. Aquí entrenamos un modelo (LightGBM, objetivo de ranking) que aprende a combinar
+esas señales, con moléculas que FPNet **no vio** al entrenar. Spec: `docs/superpowers/specs/2026-09-28-subproject-c-ranker-design.md`.
+
+**En sencillo:** en vez de fijar nosotros cuánto vale cada pista, dejamos que un modelo lo aprenda de ejemplos
+donde sabemos la respuesta. El banco local solo **filtra** (no enviamos si pierde claramente); quien decide es el
+leaderboard (política de validación del README).
+""")
+
+md(r"""
+## 1. Preparación
+
+**Qué analizamos:** la tabla construida por `scripts/build_ranker_dataset.py`: una fila por candidato, un grupo por
+(molécula, sorteo). Cohortes: ajuste (1.500) y B (500) = limpias; A (250) = solo filtro final; `internal_val_np`
+(1.093) = casi limpias (eligieron el checkpoint de FPNet).
+
+**Qué hallazgo buscamos:** tamaños esperados; recall (verdad entre los candidatos) alto en A, B e `internal_val_np`
+(~0.9 en la prueba reducida) y **bajo en ajuste (~0.4)**, porque esa cohorte no se filtró a COCONUT y la verdad solo
+cuenta como candidata si está en COCONUT (los grupos sin verdad puntúan 0 en ambos brazos y no entrenan); espectros
+por molécula algo por debajo del 3.03 del test (cada molécula aporta como mucho los que tiene).
+""")
+
+code(r"""
+import json
+import sys
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+
+ROOT = Path.cwd() if (Path.cwd() / "src").exists() else Path.cwd().parent
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+from src import channel2, config, ranker, ranker_eval, ranker_features
+
+DIR = config.DATA_PROCESSED_DIR / "ranker"
+TAU = channel2.SHIPPED_PARAMS.gate_tau
+COLS = [*ranker_features.FEATURES, "label", "group", "molecule", "draw", "gated", "mass_error_da"]
+groups = pd.read_parquet(DIR / "groups.parquet")
+table = {c: pd.read_parquet(DIR / f"{c}.parquet", columns=COLS) for c in ("tuning", "report_b", "report_a", "internal_val_np")}
+print(json.loads((DIR / "build.json").read_text()))
+print(groups.groupby("cohort").agg(moleculas=("molecule", "nunique"), grupos=("group", "size"),
+                                   recall=("truth_in_candidates", "mean"), formula_rr=("formula_rr", "mean"),
+                                   candidatos_mediana=("n_candidates", "median")).round(4).to_string())
+print({c: f"{len(f):,} filas" for c, f in table.items()})
+""")
+findings()
+
+md(r"""
+## 2. Control de fontanería (obligatorio)
+
+**Qué analizamos:** puntuamos cada grupo con la columna `formula_score` usando el camino de evaluación del ranker
+(`order_candidates` + `group_rr`) y lo comparamos con el RR que calculó, al construir la tabla, el código
+**independiente** del banco actual (`class2eval.channel2_rr`).
+
+**Qué hallazgo buscamos (escrito antes):** diferencia máxima **0** en todas las cohortes. Si no es 0, **paramos**: las
+variables o el orden no son los del envío de 0.317 y nada de lo que sigue sería fiable.
+""")
+
+code(r"""
+worst = {}
+for c, frame in table.items():
+    rr = ranker_eval.group_rr(frame, frame["formula_score"].to_numpy(), TAU)
+    ref = groups.set_index("group").loc[rr.index, "formula_rr"].to_numpy()
+    worst[c] = float(np.abs(rr.to_numpy() - ref).max())
+print(worst)
+assert max(worst.values()) < 1e-12, "control fallido: parar"
+""")
+findings()
+
+md(r"""
+## 3. Paso 1a — Validación cruzada en las cohortes limpias (ajuste + B)
+
+**Qué analizamos:** 5 particiones por molécula (sus 5 sorteos juntos). Cada partición se puntúa con un modelo
+entrenado en las otras (menos una, usada para parar a tiempo). Comparamos el RR@25 por molécula del ranker con el de
+la fórmula enviada, sobre los mismos candidatos.
+
+**Qué hallazgo buscamos (escrito antes):** IC 95% bootstrap pareado de (ranker − fórmula). **IC entero < 0 → no se
+envía.** Cualquier otro resultado sigue adelante (el tamaño lo decide el leaderboard, no este banco).
+""")
+
+code(r"""
+clean = pd.concat([table["tuning"], table["report_b"]], ignore_index=True)
+clean_groups = groups[groups["cohort"].isin(["tuning", "report_b"])]
+folds = ranker_eval.assign_folds(clean_groups["molecule"])
+formula_clean = ranker_eval.molecule_rr(clean_groups, clean_groups.set_index("group")["formula_rr"])
+oof, iters = ranker_eval.cross_validate(clean, clean_groups, folds, gate_tau=TAU)
+print(f"fórmula {formula_clean.mean():.4f} | ranker {oof.mean():.4f} | iteraciones {iters}")
+print("ranker − fórmula:", ranker_eval.paired_delta(oof, formula_clean))
+""")
+findings()
+
+md(r"""
+## 4. Paso 1b — ¿Ayuda añadir `internal_val_np` al entrenamiento?
+
+**Qué analizamos:** las mismas particiones; en cada una entrenamos **con** y **sin** las moléculas de validación
+interna de FPNet, y medimos solo en la partición limpia apartada.
+
+**Qué hallazgo buscamos (escrito antes):** si la media de (con − sin) es > 0 se quedan (`USE_EXTRA = True`); si no,
+fuera. Se anota el IC sea cual sea.
+""")
+
+code(r"""
+extra = set(groups.loc[groups["cohort"] == "internal_val_np", "molecule"])
+both = pd.concat([clean, table["internal_val_np"]], ignore_index=True)
+oof_x, iters_x = ranker_eval.cross_validate(both, clean_groups, folds, extra_molecules=extra, gate_tau=TAU)
+d = ranker_eval.paired_delta(oof_x, oof)
+USE_EXTRA = d["mean"] > 0
+print(f"con extra {oof_x.mean():.4f} | sin {oof.mean():.4f} | con − sin {d} | USE_EXTRA = {USE_EXTRA}")
+print("con extra − fórmula:", ranker_eval.paired_delta(oof_x, formula_clean))
+""")
+findings()
+
+md(r"""
+## 5. Paso 2 — Curva de aprendizaje (¿hacen falta más datos?)
+
+**Qué analizamos:** RR fuera de muestra entrenando con 25%, 50% y 100% de las moléculas de entrenamiento.
+
+**Qué hallazgo buscamos (escrito antes):** si (100% − 50%) tiene IC entero > 0, la curva sigue subiendo → se
+redacta la propuesta de fase 2 (reentrenar FPNet por particiones para tener más moléculas fuera de muestra, con las
+horas de GPU frente a la cuota). Si no, no hay fase 2.
+""")
+
+code(r"""
+base, extra_set = (both, extra) if USE_EXTRA else (clean, frozenset())
+curve = {1.0: oof_x if USE_EXTRA else oof}
+for f in (0.25, 0.5):
+    curve[f], _ = ranker_eval.cross_validate(base, clean_groups, folds, extra_molecules=extra_set, fraction=f, gate_tau=TAU)
+print({f: round(s.mean(), 4) for f, s in sorted(curve.items())})
+print("100% − 50%:", ranker_eval.paired_delta(curve[1.0], curve[0.5]))
+print("50% − 25%:", ranker_eval.paired_delta(curve[0.5], curve[0.25]))
+""")
+findings()
+
+md(r"""
+## 6. Pasos 3 y 4 — Modelo final e informe A (una sola mirada)
+
+**Qué analizamos:** entrenamos el modelo final con todas las moléculas de entrenamiento elegidas (número de rondas =
+mediana de la validación cruzada) y lo miramos **una vez** en el informe A (np-examples, 250 moléculas, 5 sorteos)
+frente a la fórmula. Nada se ajusta con este resultado. Guardamos el modelo y una muestra de 200 filas con sus
+puntuaciones esperadas para la auto-comprobación en Kaggle.
+
+**Qué hallazgo buscamos (escrito antes):** IC de (ranker − fórmula) en A. **IC entero < 0 → no se envía.** Sabemos que
+este banco no predice el tamaño del efecto en el leaderboard (README), así que solo filtra.
+""")
+
+code(r"""
+rounds = int(np.median(iters_x if USE_EXTRA else iters))
+final = ranker.train(base[~base["gated"]], num_boost_round=rounds)
+ra, ra_groups = table["report_a"], groups[groups["cohort"] == "report_a"]
+rr_model = ranker_eval.molecule_rr(ra_groups, ranker_eval.group_rr(ra, ranker.predict(final, ra), TAU))
+rr_formula = ranker_eval.molecule_rr(ra_groups, ra_groups.set_index("group")["formula_rr"])
+print(f"rondas {rounds} | A fórmula {rr_formula.mean():.4f} | A ranker {rr_model.mean():.4f}")
+print("A: ranker − fórmula:", ranker_eval.paired_delta(rr_model, rr_formula))
+gain = pd.Series(final.feature_importance("gain"), index=final.feature_name())
+print((gain / gain.sum()).sort_values(ascending=False).round(3).to_string())
+MODEL = ROOT / "models/ranker/ranker_r1r2.txt"
+ranker.save(final, MODEL)
+check = ra.head(200)[list(ranker_features.FEATURES)].copy()
+check["expected"] = ranker.predict(final, check)
+check.to_parquet(MODEL.with_name("ranker_check.parquet"), index=False)
+print("guardado:", MODEL, "|", final.num_trees(), "árboles")
+""")
+findings()
+
+nb = {"cells": CELLS, "metadata": {"kernelspec": {"display_name": "Python 3", "language": "python", "name": "python3"},
+                                   "language_info": {"name": "python"}}, "nbformat": 4, "nbformat_minor": 5}
+for c in nb["cells"]:
+    c["source"] = c["source"].splitlines(keepends=True)
+Path(__file__).resolve().parent.parent.joinpath("notebooks/06_ranker.ipynb").write_text(
+    json.dumps(nb, ensure_ascii=False, indent=1), encoding="utf-8")
+print("written")
