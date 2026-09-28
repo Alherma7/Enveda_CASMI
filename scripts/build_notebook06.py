@@ -258,6 +258,82 @@ print("guardado:", MODEL_NL, "|", final_nl.num_trees(), "árboles")
 """)
 findings()
 
+md(r"""
+## 8. Entrenamiento con clase 1 + clase 2 (tras el par del leaderboard)
+
+**Qué analizamos:** en el leaderboard, el ranker entrenado solo con clase 2 perdió (con `lib` 0.247, sin `lib` 0.297,
+fórmula 0.317): el test tiene mucha clase 1 por debajo de la compuerta y el modelo nunca vio una coincidencia de
+librería que **fuese** la respuesta. Aquí añadimos grupos en **condición clase 1** (`data/processed/ranker_c1/`: cada
+molécula consulta desde una librería y conserva sus espectros de las otras como referencia pública; informe A en esta
+condición = "A1" del notebook 05) y entrenamos con las dos condiciones mezcladas en su proporción natural, con las 16
+variables. La validación cruzada usa las mismas particiones por molécula y se puntúa **por separado** en cada condición.
+
+**Qué hallazgo buscamos (escrito antes):** (1) control exacto en la tabla nueva (solo empates float32 admitidos);
+(2) validación cruzada: mezclado − fórmula en clase 2 y en clase 1, cada uno con su IC; (3) sensibilidad: la verdad no
+debe hundirse al subir su `lib`; (4) informe A: **se envía si en A1 el IC de (mezclado − fórmula) no es entero < 0 y
+en A2 la media es > 0**.
+""")
+
+code(r"""
+DIR1 = config.DATA_PROCESSED_DIR / "ranker_c1"
+OFFSET = int(groups["group"].max()) + 1  # ids de grupo de la tabla clase 1 empiezan en 0: se desplazan
+groups1 = pd.read_parquet(DIR1 / "groups.parquet").assign(group=lambda d: d["group"] + OFFSET)
+table1 = {c: pd.read_parquet(DIR1 / f"{c}.parquet", columns=COLS).assign(group=lambda d: d["group"] + OFFSET)
+          for c in ("tuning", "report_a", "internal_val_np")}
+build1 = json.loads((DIR1 / "build.json").read_text())
+print({k: build1[k] for k in ("molecules", "recall", "truth_lib_positive", "truth_gated", "seconds")})
+for c, frame in table1.items():
+    rr = ranker_eval.group_rr(frame, frame["formula_score"].to_numpy(), TAU)
+    ref = groups1.set_index("group").loc[rr.index, "formula_rr"]
+    bad = rr.index[np.abs(rr.to_numpy() - ref.to_numpy()) > 1e-12]
+    unexplained = [g for g in bad
+                   if (frame.loc[frame["group"] == g, "formula_score"]
+                       == frame.loc[(frame["group"] == g) & (frame["label"] == 1), "formula_score"].iloc[0]).sum() < 2]
+    print(f"control {c}: {len(rr)} grupos, {len(bad)} distintos, {len(unexplained)} sin empate")
+    assert not unexplained, "control fallido: parar"
+
+# validación cruzada mezclada, puntuada por condición
+mixed = pd.concat([base, table1["tuning"], table1["internal_val_np"]], ignore_index=True)
+g1_clean = groups1[groups1["cohort"] == "tuning"]
+rr_mixed, iters_mixed = ranker_eval.cross_validate(mixed, pd.concat([clean_groups, g1_clean]), folds,
+                                                   extra_molecules=extra_set, gate_tau=TAU, by_group=True)
+c2_mixed = ranker_eval.molecule_rr(clean_groups, rr_mixed)
+c1_mixed = ranker_eval.molecule_rr(g1_clean, rr_mixed)
+c1_formula = ranker_eval.molecule_rr(g1_clean, g1_clean.set_index("group")["formula_rr"])
+print(f"CV clase 2: mezclado {c2_mixed.mean():.4f} | solo-clase-2 {curve[1.0].mean():.4f} | fórmula {formula_clean.mean():.4f}")
+print("   mezclado − fórmula:", ranker_eval.paired_delta(c2_mixed, formula_clean))
+print(f"CV clase 1 ({len(c1_formula)} moléculas): mezclado {c1_mixed.mean():.4f} | fórmula {c1_formula.mean():.4f}")
+print("   mezclado − fórmula:", ranker_eval.paired_delta(c1_mixed, c1_formula))
+
+final_mx = ranker.train(mixed[~mixed["gated"]], num_boost_round=int(np.median(iters_mixed)))
+rows = []
+for value in (0.0, 0.3, 0.5, 0.7, 0.79):
+    probe = with_truth_lib(ra, value)
+    rows.append({"lib_verdad": value,
+                 "fórmula": ranker_eval.group_rr(probe, probe["formula_score"].to_numpy(), TAU).mean(),
+                 "mezclado": ranker_eval.group_rr(probe, ranker.predict(final_mx, probe), TAU).mean()})
+print(pd.DataFrame(rows).round(4).to_string(index=False))
+
+ra1, ra1_groups = table1["report_a"], groups1[groups1["cohort"] == "report_a"]
+a2_mx = ranker_eval.molecule_rr(ra_groups, ranker_eval.group_rr(ra, ranker.predict(final_mx, ra), TAU))
+a1_mx = ranker_eval.molecule_rr(ra1_groups, ranker_eval.group_rr(ra1, ranker.predict(final_mx, ra1), TAU))
+a1_formula = ranker_eval.molecule_rr(ra1_groups, ra1_groups.set_index("group")["formula_rr"])
+d_a2, d_a1 = ranker_eval.paired_delta(a2_mx, rr_formula), ranker_eval.paired_delta(a1_mx, a1_formula)
+print(f"A2: mezclado {a2_mx.mean():.4f} | fórmula {rr_formula.mean():.4f} | {d_a2}")
+print(f"A1: mezclado {a1_mx.mean():.4f} | fórmula {a1_formula.mean():.4f} | {d_a1}")
+SEND = d_a1["ci_high"] >= 0 and d_a2["mean"] > 0
+print("SE ENVÍA:", SEND)
+gain = pd.Series(final_mx.feature_importance("gain"), index=final_mx.feature_name())
+print((gain / gain.sum()).sort_values(ascending=False).round(3).to_string())
+MODEL_MX = ROOT / "models/ranker/ranker_r1r2_mixed.txt"
+ranker.save(final_mx, MODEL_MX)
+check_mx = ra1.head(200)[list(ranker_features.FEATURES)].copy()
+check_mx["expected"] = ranker.predict(final_mx, check_mx)
+check_mx.to_parquet(MODEL_MX.with_name("ranker_r1r2_mixed_check.parquet"), index=False)
+print("guardado:", MODEL_MX, "|", final_mx.num_trees(), "árboles")
+""")
+findings()
+
 nb = {"cells": CELLS, "metadata": {"kernelspec": {"display_name": "Python 3", "language": "python", "name": "python3"},
                                    "language_info": {"name": "python"}}, "nbformat": 4, "nbformat_minor": 5}
 for c in nb["cells"]:

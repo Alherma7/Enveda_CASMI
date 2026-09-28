@@ -44,7 +44,8 @@ RUN, V_PROBE, FP_MAX_LIB = "r1r2", None, None
 # Trained ranker for the ungated candidates (sub-project C, dataset alherma7/casmi2026-ranker); None = the formula.
 RANKER = None  # LB: with-lib 0.247, no-lib 0.297 < formula 0.317 (README, 2026-09-28)
 RANKER_CHECKS = {"ranker_r1r2.txt": "ranker_check.parquet",  # self-check sample saved with each model
-                 "ranker_r1r2_nolib.txt": "ranker_r1r2_nolib_check.parquet"}
+                 "ranker_r1r2_nolib.txt": "ranker_r1r2_nolib_check.parquet",
+                 "ranker_r1r2_mixed.txt": "ranker_r1r2_mixed_check.parquet"}
 VIEWS, FP_NAME = RUNS[RUN]
 params = channel2.SHIPPED_PARAMS if V_PROBE is None else dataclasses.replace(channel2.SHIPPED_PARAMS, v=V_PROBE)
 if FP_MAX_LIB is not None:
