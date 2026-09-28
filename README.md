@@ -312,7 +312,11 @@ test molecule from its LC-MS/MS spectra, scored by MRR@25. See
   (−0.003..−0.007) -> **all of the ranker's Class-2 gain comes from demoting wrong candidates with a library
   hit**; second threshold (ranker only when the molecule's max library score < tau2; tuning-only OOF,
   `scripts/ranker_second_threshold.py`): Class 1 already loses at tau2 = 0.1 (−0.006 with 3% of its groups
-  routed, C2 +0.004) -> no useful tau2. **Sub-project C CLOSED as a negative result (2026-09-28);** kernel
+  routed, C2 +0.004) -> no useful tau2. Public-notebook-style changes (`scripts/ranker_public_style_cv.py`,
+  tuning OOF, control reproduces section 8 exactly: C2 +0.0277 / C1 −0.0170): gated rows in training C1
+  −0.016, + group-relative library features and library x FPNet agreement −0.013, + Class-1 weight 50% −0.009
+  (C2 drops to +0.023); every C1 CI entirely < 0 -> not the fix. Untested: a Class-1 table whose FPNet
+  logits are in-sample (as for real Class-1 test molecules); the LB losses already included that effect. **Sub-project C CLOSED as a negative result (2026-09-28);** kernel
   stays `RANKER = None` (0.317); `src/ranker*.py` kept, tested, for a future stronger Class-2 signal.
 
 ## Validation policy (2026-09-26, plan `2026-09-26-harness-diagnosis-and-fpnet-retrain.md` Task 2.1)
