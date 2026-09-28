@@ -54,3 +54,20 @@ def test_combine_parts_renumbers_groups_globally_and_keeps_rows_contiguous():
     assert groups["group"].tolist() == [0, 1, 2, 3, 4]
     assert frame["group"].tolist() == [0, 0, 1, 1, 2, 2, 4, 4]
     assert ranker_data.combine_parts([]) == (None, None)
+
+
+def test_class1_assignment_picks_the_richest_query_library_and_needs_another_library():
+    meta = pd.DataFrame({
+        "inchikey14": ["A", "A", "A", "A", "B", "B", "C", "D", "D"],
+        "ingest_lib": ["riken", "riken", "mona", "enveda-180", "gnps", "gnps", "riken", "mona", "riken"],
+    })
+    # A: riken (2 rows) is its richest query lib, mona + enveda-180 stay as references;
+    # B and C: every spectrum in one library -> no Class-1 reference -> left out;
+    # D: tie between mona and riken (1 row each) -> alphabetical, "mona"
+    got = ranker_data.class1_assignment(meta, ["A", "B", "C", "D"], ("riken", "mona", "gnps"))
+    assert got == {"A": "riken", "D": "mona"}
+
+
+def test_class1_assignment_report_a_style_single_query_library():
+    meta = pd.DataFrame({"inchikey14": ["A", "A", "B"], "ingest_lib": ["enveda-np-examples", "gnps", "enveda-np-examples"]})
+    assert ranker_data.class1_assignment(meta, ["A", "B"], ("enveda-np-examples",)) == {"A": "enveda-np-examples"}

@@ -29,7 +29,8 @@ SPEC_COLS = ["inchikey14", "precursor_mz", "adduct", "instrument_type", "ionizat
 VIEWS = [(ROOT / "models/fpnet/s_ctr_aug/best.pt", "single"), (ROOT / "models/fpnet/m_ctr_aug/best.pt", "merged")]
 COHORT_ORDER = ("tuning", "report_b", "report_a", "internal_val_np")
 PART_COLUMNS = [*ranker_features.FEATURES, "label", "gated", "mass_error_da", "group", "molecule", "draw"]
-GROUP_COLUMNS = ["group", "cohort", "molecule", "draw", "truth_in_candidates", "formula_rr", "n_candidates", "n_spectra"]
+GROUP_COLUMNS = ["group", "cohort", "molecule", "draw", "truth_in_candidates", "formula_rr", "n_candidates", "n_spectra",
+                 "truth_lib"]
 
 
 def molecule_z(models, q):
@@ -44,11 +45,16 @@ def molecule_z(models, q):
 def main(argv=None):
     parser = argparse.ArgumentParser()
     parser.add_argument("--train", type=Path, default=config.TRAIN_PARQUET)
-    parser.add_argument("--out", type=Path, default=config.DATA_PROCESSED_DIR / "ranker")
+    parser.add_argument("--out", type=Path, default=None, help="default data/processed/ranker (class2) or ranker_c1")
+    parser.add_argument("--condition", choices=("class2", "class1"), default="class2",
+                        help="class1: each molecule queries from one library and keeps its other libraries' spectra")
     parser.add_argument("--draws", type=int, default=5)
     parser.add_argument("--chunk", type=int, default=400)
     parser.add_argument("--limit", type=int, default=None, help="molecules per cohort (smoke test only)")
     args = parser.parse_args(argv)
+    class1 = args.condition == "class1"
+    if args.out is None:
+        args.out = config.DATA_PROCESSED_DIR / ("ranker_c1" if class1 else "ranker")
     t0 = time.time()
     log = lambda msg: print(f"[{time.time() - t0:7.0f}s] {msg}", flush=True)  # noqa: E731
     args.out.mkdir(parents=True, exist_ok=True)
@@ -69,27 +75,42 @@ def main(argv=None):
     if args.limit:
         sets = {name: keys[:args.limit] for name, keys in sets.items()}
     fpnet_data.assert_no_leak(set(cohorts["train"]), sets)  # FPNet never trained on any of them
+    if class1:
+        # Class-1 condition: query from one library per molecule, keep its other libraries as
+        # public references (report_b structures are single-library by definition: none)
+        sets.pop("report_b")
+        assignment = {c: ranker_data.class1_assignment(meta, keys, ranker_data.QUERY_LIBS[c]) for c, keys in sets.items()}
+        sets = {c: sorted(a) for c, a in assignment.items()}
+        pairs = {f"{key}|{lib}" for a in assignment.values() for key, lib in a.items()}
+        query_rows = (meta["inchikey14"] + "|" + meta["ingest_lib"]).isin(pairs).to_numpy()
+        ref_meta = meta.loc[~query_rows]
     held = set().union(*map(set, sets.values()))
     log({name: len(keys) for name, keys in sets.items()})
 
-    ref_meta = meta.loc[~meta["inchikey14"].isin(held)]
+    if not class1:
+        ref_meta = meta.loc[~meta["inchikey14"].isin(held)]
     # batched: the 266k raw representative spectra in one piece peaked at 6.4 GB
     index = analogs.build_analog_index_from_parquet(args.train, analogs.representative_rows(ref_meta), pool)
-    assert not any(key in held for key in index.inchikey14), "held-out structure in the analog index"
+    if not class1:
+        assert not any(key in held for key in index.inchikey14), "held-out structure in the analog index"
     ref_mass = features.neutral_mass(ref_meta["precursor_mz"].to_numpy(), ref_meta["adduct"].to_numpy())
     ok = ~np.isnan(ref_mass)
     ref_order = np.argsort(ref_mass[ok], kind="stable")
     ref_labels, ref_sorted = ref_meta.index[ok][ref_order], ref_mass[ok][ref_order]
-    exclude = class2eval.pool_exclusions(held, pool)
+    exclude = frozenset() if class1 else class2eval.pool_exclusions(held, pool)  # Class 1: truth is a known structure
     counts = pd.read_parquet(config.TEST_PARQUET, columns=["molecule_id"]).groupby("molecule_id").size().to_numpy()
     log(f"analog index {len(index.inchikey14):,}; reference rows {len(ref_labels):,}")
 
     parts_dir = args.out / "parts"
     parts_dir.mkdir(exist_ok=True)
     realized = {}
-    for cohort in COHORT_ORDER:
+    run_cohorts = [c for c in COHORT_ORDER if c in sets]
+    for cohort in run_cohorts:
         keys = set(sets[cohort])
-        query_pool = meta.index[meta["inchikey14"].isin(keys) & meta["ingest_lib"].isin(ranker_data.QUERY_LIBS[cohort])]
+        if class1:
+            query_pool = meta.index[query_rows & meta["inchikey14"].isin(keys).to_numpy()]
+        else:
+            query_pool = meta.index[meta["inchikey14"].isin(keys) & meta["ingest_lib"].isin(ranker_data.QUERY_LIBS[cohort])]
         draw_rows = [class2eval.sample_query_rows(meta, query_pool, counts, seed=d) for d in range(args.draws)]
         qm = meta.loc[query_pool]
         masses = pd.Series(features.neutral_mass(qm["precursor_mz"].to_numpy(), qm["adduct"].to_numpy()),
@@ -115,8 +136,9 @@ def main(argv=None):
                 for d, rows in enumerate(rows_d):
                     q = qdf.loc[rows]
                     lib_pred = channel1.predict_channel1(q, library, ppm_window=8.5, entropy_weight=True)
-                    leaks = class2eval.check_no_leaks(lib_pred, index, held)
-                    assert not leaks["lib_leaks"] and not leaks["analog_leaks"], leaks
+                    if not class1:
+                        leaks = class2eval.check_no_leaks(lib_pred, index, held)
+                        assert not leaks["lib_leaks"] and not leaks["analog_leaks"], leaks
                     z = molecule_z(models, q)
                     for mid, g in q.groupby("molecule_id", sort=True):
                         ev = channel2.gather_evidence(g, pool, index, params)
@@ -126,13 +148,16 @@ def main(argv=None):
                         formula_rr = float(class2eval.channel2_rr(prep, params)[0])
                         frame = ranker_data.molecule_frame(arrays, mid, ev.target_mass, len(g), params)
                         local = len(group_rows)
+                        truth_lib = float(arrays.lib[arrays.keys == mid].max()) if (arrays.keys == mid).any() else 0.0
                         if frame is not None:
-                            assert not frame.loc[frame["label"] == 1, "gated"].any(), f"gated truth {mid}"
+                            if not class1:
+                                assert not frame.loc[frame["label"] == 1, "gated"].any(), f"gated truth {mid}"
                             frame["group"], frame["molecule"], frame["draw"] = local, mid, d
                             frames.append(frame)
                         group_rows.append({"group": local, "cohort": cohort, "molecule": mid, "draw": d,
                                            "truth_in_candidates": frame is not None, "formula_rr": formula_rr,
-                                           "n_candidates": len(arrays.keys), "n_spectra": len(g)})
+                                           "n_candidates": len(arrays.keys), "n_spectra": len(g),
+                                           "truth_lib": truth_lib})
                 del library, qdf
             frame_part = pd.concat(frames, ignore_index=True) if frames else pd.DataFrame(columns=PART_COLUMNS)
             frame_part.to_parquet(frame_path, index=False)
@@ -141,7 +166,7 @@ def main(argv=None):
 
     # assemble: global group ids in COHORT_ORDER, one frame file per cohort, one groups file
     all_groups, offset = [], 0
-    for cohort in COHORT_ORDER:
+    for cohort in run_cohorts:
         names = sorted(p.name for p in parts_dir.glob(f"{cohort}_[0-9][0-9][0-9].parquet"))
         parts = [(pd.read_parquet(parts_dir / n), pd.read_parquet(parts_dir / n.replace(".parquet", "_groups.parquet")))
                  for n in names]
@@ -162,7 +187,10 @@ def main(argv=None):
              "molecules": {k: len(v) for k, v in sets.items()}, "held_out": len(held),
              "reference_rows": int(len(ref_labels)), "realized_spectra_per_molecule": realized,
              "test_spectra_per_molecule": float(counts.mean()),
+             "condition": args.condition,
              "recall": groups.groupby("cohort")["truth_in_candidates"].mean().round(4).to_dict(),
+             "truth_lib_positive": groups.groupby("cohort")["truth_lib"].apply(lambda x: (x > 0).mean()).round(4).to_dict(),
+             "truth_gated": groups.groupby("cohort")["truth_lib"].apply(lambda x: (x >= params.gate_tau).mean()).round(4).to_dict(),
              "seconds": round(time.time() - t0)}
     (args.out / "build.json").write_text(json.dumps(build, indent=1))
     log(build)

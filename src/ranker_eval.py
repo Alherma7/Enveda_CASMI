@@ -43,10 +43,11 @@ def molecule_rr(groups: pd.DataFrame, rr_by_group: pd.Series) -> pd.Series:
 
 def cross_validate(frame: pd.DataFrame, groups: pd.DataFrame, folds: dict, extra_molecules=frozenset(),
                    fraction: float = 1.0, feature_names=FEATURES, gate_tau: float = 0.8,
-                   seed: int = config.RANDOM_STATE) -> tuple[pd.Series, list[int]]:
+                   seed: int = config.RANDOM_STATE, by_group: bool = False) -> tuple[pd.Series, list[int]]:
     """Fold k is scored by a model trained on the folds other than k and k+1 (plus
     `extra_molecules`, never scored), early-stopped on fold k+1. `fraction` < 1 subsamples the
-    training molecules (learning curve). Gated rows never enter training."""
+    training molecules (learning curve). Gated rows never enter training. `by_group`: return the
+    OOF RR of each scored group (to score conditions separately) instead of the molecule mean."""
     n_splits = max(folds.values()) + 1
     row_fold = frame["molecule"].map(folds)
     trainable = ~frame["gated"].to_numpy(dtype=bool)
@@ -64,8 +65,11 @@ def cross_validate(frame: pd.DataFrame, groups: pd.DataFrame, folds: dict, extra
         iterations.append(int(model.best_iteration))
         test = frame[(row_fold == k).to_numpy()]
         parts.append(group_rr(test, ranker.predict(model, test), gate_tau))
+    rr = pd.concat(parts)
+    if by_group:
+        return rr, iterations
     scored = groups[groups["molecule"].isin(set(folds))]
-    return molecule_rr(scored, pd.concat(parts)), iterations
+    return molecule_rr(scored, rr), iterations
 
 
 def paired_delta(a: pd.Series, b: pd.Series) -> dict:

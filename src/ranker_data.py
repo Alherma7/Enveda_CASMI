@@ -58,3 +58,23 @@ def combine_parts(parts: list) -> tuple:
         groups.append(part_groups.assign(group=part_groups["group"].to_numpy() + offset))
         offset += len(part_groups)
     return pd.concat(frames, ignore_index=True), pd.concat(groups, ignore_index=True)
+
+
+def class1_assignment(meta: pd.DataFrame, keys, query_libs) -> dict:
+    """Class-1 condition (sub-project C, section 8): each molecule queries from its query library
+    with the most spectra (ties alphabetical) and keeps its spectra in every OTHER library as
+    public references. Molecules with no spectrum outside that library cannot be Class 1 and are
+    left out."""
+    wanted = set(keys)
+    rows = meta.loc[meta["inchikey14"].isin(wanted), ["inchikey14", "ingest_lib"]]
+    counts = rows.groupby(["inchikey14", "ingest_lib"]).size()
+    out = {}
+    for key, per_lib in counts.groupby(level=0):
+        per_lib = per_lib.droplevel(0)
+        in_query = per_lib[per_lib.index.isin(query_libs)]
+        if in_query.empty:
+            continue
+        best = sorted(in_query.index, key=lambda lib: (-in_query[lib], lib))[0]
+        if (per_lib.index != best).any():
+            out[key] = best
+    return out

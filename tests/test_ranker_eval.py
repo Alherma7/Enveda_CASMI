@@ -69,3 +69,13 @@ def test_paired_delta():
     b = pd.Series({"x": 0.5, "y": 0.5, "z": 0.0})
     out = ranker_eval.paired_delta(a, b)
     assert np.isclose(out["mean"], 1 / 3) and out["n"] == 3 and out["ci_low"] <= out["mean"] <= out["ci_high"]
+
+
+def test_cross_validate_by_group_returns_the_oof_rr_of_every_scored_group():
+    frame = synthetic(n_groups=200)
+    groups = _groups(frame)
+    folds = ranker_eval.assign_folds(groups["molecule"])
+    by_group, _ = ranker_eval.cross_validate(frame, groups, folds, gate_tau=0.8, by_group=True)
+    by_molecule, _ = ranker_eval.cross_validate(frame, groups, folds, gate_tau=0.8)
+    assert set(by_group.index) == set(groups["group"])
+    assert np.allclose(ranker_eval.molecule_rr(groups, by_group).sort_index(), by_molecule.sort_index())
