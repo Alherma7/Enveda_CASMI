@@ -142,6 +142,50 @@ def _candidates(evidence: MoleculeEvidence, pool: CandidatePool, exclude: frozen
     return cand
 
 
+@dataclass
+class CandidateArrays:
+    """Per-candidate inputs of one molecule's ranking, shared by the model path of
+    `rank_evidence` and the ranker dataset builder (sub-project C spec, Section 4.4)."""
+
+    keys: np.ndarray
+    lib: np.ndarray
+    tanimoto: np.ndarray
+    """(n_candidates, n_analogs): Tanimoto to the analogs kept by `_restrict_analogs`."""
+    analog_sims: np.ndarray
+    """Spectral similarity of each kept analog to the query, clipped at 0."""
+    fp: np.ndarray | None
+    """Raw FPNet `f . z` per candidate, or None without logits."""
+    mass_error: np.ndarray
+    """|candidate neutral mass - target mass| in Da."""
+
+
+def candidate_arrays(
+    evidence: MoleculeEvidence,
+    pool: CandidatePool,
+    index: AnalogIndex,
+    lib_hits: dict,
+    params: Channel2Params,
+    exclude: frozenset = frozenset(),
+    z=None,
+    fp_packed=None,
+) -> CandidateArrays:
+    cand = _candidates(evidence, pool, exclude, lib_hits)
+    keys = pool.inchikey14[cand]
+    rows, sims = _restrict_analogs(evidence, index, params)
+    if len(cand) and len(rows):
+        tanimoto = pool_mod.tanimoto(pool.fingerprints[cand], index.fingerprints[rows])
+    else:
+        tanimoto = np.zeros((len(cand), len(rows)))
+    return CandidateArrays(
+        keys=keys,
+        lib=np.array([lib_hits.get(key, 0.0) for key in keys], dtype=np.float64),
+        tanimoto=tanimoto,
+        analog_sims=np.clip(np.asarray(sims, dtype=np.float64), 0.0, None),
+        fp=fp_candidate_scores(cand, z, fp_packed),
+        mass_error=np.abs(pool.neutral_mass[cand] - evidence.target_mass),
+    )
+
+
 def rank_evidence(
     evidence: MoleculeEvidence,
     pool: CandidatePool,

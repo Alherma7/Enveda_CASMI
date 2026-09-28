@@ -141,3 +141,35 @@ def test_fp_term_is_off_when_the_best_library_score_reaches_fp_max_lib():
     off = dataclasses.replace(on, fp_max_lib=0.5)
     assert np.argmax(channel2.combined_score(lib, analog, on, fp_z)) == 1
     assert np.argmax(channel2.combined_score(lib, analog, off, fp_z)) == 0
+
+
+def test_candidate_arrays_match_the_formula_inputs(tmp_path):
+    pool, index, query = _setup(tmp_path)
+    params = channel2.Channel2Params()
+    evidence = channel2.gather_evidence(query, pool, index, params)
+    arrays = channel2.candidate_arrays(evidence, pool, index, {"Y": 0.3}, params)
+    assert arrays.keys.tolist() == ["X", "Y"]
+    assert arrays.lib.tolist() == [0.0, 0.3]
+    assert arrays.tanimoto.shape == (2, 1) and arrays.fp is None
+    expected = channel2.analog_scores(pool.fingerprints[[1, 2]], index.fingerprints, evidence.analog_sims, params.sim_power)
+    assert np.allclose((arrays.tanimoto * arrays.analog_sims ** params.sim_power).max(axis=1), expected)
+    assert np.allclose(arrays.mass_error, np.abs(pool.neutral_mass[[1, 2]] - evidence.target_mass))
+
+
+def test_candidate_arrays_keep_library_hits_outside_the_window_and_no_analogs(tmp_path):
+    pool, index, query = _setup(tmp_path)
+    params = channel2.Channel2Params(analog_window_da=1.0)  # R is 14 Da away: no analog
+    evidence = channel2.gather_evidence(query, pool, index, params)
+    arrays = channel2.candidate_arrays(evidence, pool, index, {"R": 0.95}, params)
+    assert set(arrays.keys) == {"R", "X", "Y"}
+    assert arrays.tanimoto.shape == (3, 0) and arrays.analog_sims.shape == (0,)
+
+
+def test_candidate_arrays_fp_scores(tmp_path):
+    pool, index, query = _setup(tmp_path)
+    fp_packed = np.packbits(np.array([[0, 0, 0, 0], [1, 0, 0, 0], [0, 1, 1, 1]], np.uint8), axis=1)
+    z = np.array([-5.0, 5.0, 5.0, 5.0], np.float32)
+    params = channel2.Channel2Params()
+    evidence = channel2.gather_evidence(query, pool, index, params)
+    arrays = channel2.candidate_arrays(evidence, pool, index, {}, params, z=z, fp_packed=fp_packed)
+    assert arrays.fp.tolist() == [-5.0, 15.0]
