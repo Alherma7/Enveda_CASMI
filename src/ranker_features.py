@@ -1,0 +1,70 @@
+"""Candidate features for the trained ranker (sub-project C spec, Section 4.1). One pure
+function, used identically by the offline dataset builder and by the submission, so the model
+never sees a feature computed two different ways. No "is a train structure" / "is in a curated
+database" flag on purpose: a leak in our harness, and a membership prior that won locally and
+lost on the LB for the 3rd-place team (RESOURCES.md, forum notes)."""
+import dataclasses
+
+import numpy as np
+import pandas as pd
+
+from src import channel2
+
+FEATURES = (
+    "lib", "mass_error_ppm",
+    "analog_score", "best_analog_tanimoto", "sim_of_best_tanimoto_analog",
+    "fp_raw", "fp_z", "fp_rank",
+    "fp_gap_to_max", "analog_gap_to_max",
+    "formula_score",
+    "n_candidates", "n_spectra", "target_mass", "max_analog_sim", "max_lib",
+)
+
+
+def candidate_features(arrays: channel2.CandidateArrays, target_mass: float, n_spectra: int,
+                       params: channel2.Channel2Params) -> pd.DataFrame:
+    """One float32 row per candidate, columns `FEATURES`. Missing FPNet logits give fp_* = 0 and
+    fp_rank = n (the formula drops the term then); no analog gives analog_* = 0."""
+    n = len(arrays.lib)
+    if n == 0:
+        return pd.DataFrame({name: np.zeros(0, dtype=np.float32) for name in FEATURES})
+    tan, sims = arrays.tanimoto, arrays.analog_sims
+    if tan.shape[1]:
+        analog = (tan * (sims ** params.sim_power)[None, :]).max(axis=1)
+        best = tan.argmax(axis=1)
+        best_tan = tan[np.arange(n), best]
+        sim_best = np.where(best_tan > 0, sims[best], 0.0)
+        max_sim = float(sims.max())
+    else:
+        analog = best_tan = sim_best = np.zeros(n)
+        max_sim = 0.0
+    if arrays.fp is None:
+        fp_raw = fp_z = fp_gap = np.zeros(n)
+        fp_rank = np.full(n, float(n))
+        formula_fp = None
+    else:
+        fp_raw = np.asarray(arrays.fp, dtype=np.float64)
+        fp_z = channel2.standardize(fp_raw)
+        fp_rank = np.empty(n)
+        fp_rank[np.argsort(-fp_raw, kind="stable")] = np.arange(1, n + 1)
+        fp_gap = fp_raw.max() - fp_raw
+        formula_fp = fp_z
+    formula = channel2.combined_score(arrays.lib, analog, dataclasses.replace(params, gate_tau=float("inf")), formula_fp)
+    columns = {
+        "lib": arrays.lib,
+        "mass_error_ppm": arrays.mass_error / target_mass * 1e6,
+        "analog_score": analog,
+        "best_analog_tanimoto": best_tan,
+        "sim_of_best_tanimoto_analog": sim_best,
+        "fp_raw": fp_raw,
+        "fp_z": fp_z,
+        "fp_rank": fp_rank,
+        "fp_gap_to_max": fp_gap,
+        "analog_gap_to_max": analog.max() - analog,
+        "formula_score": formula,
+        "n_candidates": np.full(n, float(n)),
+        "n_spectra": np.full(n, float(n_spectra)),
+        "target_mass": np.full(n, float(target_mass)),
+        "max_analog_sim": np.full(n, max_sim),
+        "max_lib": np.full(n, float(arrays.lib.max())),
+    }
+    return pd.DataFrame({name: np.asarray(columns[name], dtype=np.float32) for name in FEATURES})
