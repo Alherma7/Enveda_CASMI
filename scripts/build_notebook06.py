@@ -198,6 +198,66 @@ print("guardado:", MODEL, "|", final.num_trees(), "árboles")
 """)
 findings()
 
+md(r"""
+## 7. Variante sin `lib` (añadida tras el hallazgo de la sección 6)
+
+**Qué analizamos:** el modelo de la sección 6 se entrenó solo con grupos de clase 2, donde todo candidato con
+coincidencia de librería es incorrecto; una prueba de sensibilidad mostró que castiga la librería por debajo de la
+compuerta (verdad con `lib` 0.3-0.79 en informe A: RR 0.65 → 0.10). Aquí entrenamos la **misma receta sin `lib` ni
+`max_lib`** (la librería sigue entrando a través de `formula_score`), la comparamos en la misma validación cruzada y
+repetimos la prueba de sensibilidad para los dos modelos. Ambos van al leaderboard (decisión del usuario,
+2026-09-28): la diferencia entre los dos mide en el test real cuánto cuesta el problema de clase 1.
+
+**Qué hallazgo buscamos (escrito antes):** (1) validación cruzada (clase 2): sin `lib` − con `lib`, IC 95%; se espera
+una pérdida pequeña o nula (la librería casi no discrimina en clase 2). (2) Sensibilidad: con el modelo sin `lib`, el
+RR de la verdad **no debe caer** al subirle la `lib` por debajo de 0.8 (como en la fórmula). (3) Informe A (segunda
+mirada, solo como filtro de este modelo nuevo): IC de (sin `lib` − fórmula) no entero < 0.
+""")
+
+code(r"""
+NOLIB = [f for f in ranker_features.FEATURES if f not in ("lib", "max_lib")]
+oof_nl, iters_nl = ranker_eval.cross_validate(base, clean_groups, folds, extra_molecules=extra_set,
+                                              feature_names=NOLIB, gate_tau=TAU)
+print(f"CV: sin lib {oof_nl.mean():.4f} | con lib {curve[1.0].mean():.4f} | fórmula {formula_clean.mean():.4f}")
+print("sin lib − con lib:", ranker_eval.paired_delta(oof_nl, curve[1.0]))
+print("sin lib − fórmula:", ranker_eval.paired_delta(oof_nl, formula_clean))
+
+final_nl = ranker.train(base[~base["gated"]], feature_names=NOLIB, num_boost_round=int(np.median(iters_nl)))
+
+
+def with_truth_lib(frame, value):
+    # la verdad recibe `lib` = value (por debajo de la compuerta); la fórmula lo suma como en el envío
+    out = frame.copy()
+    truth = out["label"] == 1
+    out.loc[truth, "lib"] = value
+    out.loc[truth, "formula_score"] = out.loc[truth, "formula_score"] + value
+    out["max_lib"] = out.groupby("group")["lib"].transform("max").astype(np.float32)
+    return out
+
+
+rows = []
+for value in (0.0, 0.3, 0.5, 0.7, 0.79):
+    probe = with_truth_lib(ra, value)
+    rows.append({"lib_verdad": value,
+                 "fórmula": ranker_eval.group_rr(probe, probe["formula_score"].to_numpy(), TAU).mean(),
+                 "con lib": ranker_eval.group_rr(probe, ranker.predict(final, probe), TAU).mean(),
+                 "sin lib": ranker_eval.group_rr(probe, ranker.predict(final_nl, probe), TAU).mean()})
+print(pd.DataFrame(rows).round(4).to_string(index=False))
+
+rr_nl = ranker_eval.molecule_rr(ra_groups, ranker_eval.group_rr(ra, ranker.predict(final_nl, ra), TAU))
+print(f"A: sin lib {rr_nl.mean():.4f} | con lib {rr_model.mean():.4f} | fórmula {rr_formula.mean():.4f}")
+print("A: sin lib − fórmula:", ranker_eval.paired_delta(rr_nl, rr_formula))
+gain = pd.Series(final_nl.feature_importance("gain"), index=final_nl.feature_name())
+print((gain / gain.sum()).sort_values(ascending=False).round(3).to_string())
+MODEL_NL = ROOT / "models/ranker/ranker_r1r2_nolib.txt"
+ranker.save(final_nl, MODEL_NL)
+check_nl = ra.head(200)[NOLIB].copy()
+check_nl["expected"] = ranker.predict(final_nl, check_nl)
+check_nl.to_parquet(MODEL_NL.with_name("ranker_r1r2_nolib_check.parquet"), index=False)
+print("guardado:", MODEL_NL, "|", final_nl.num_trees(), "árboles")
+""")
+findings()
+
 nb = {"cells": CELLS, "metadata": {"kernelspec": {"display_name": "Python 3", "language": "python", "name": "python3"},
                                    "language_info": {"name": "python"}}, "nbformat": 4, "nbformat_minor": 5}
 for c in nb["cells"]:
