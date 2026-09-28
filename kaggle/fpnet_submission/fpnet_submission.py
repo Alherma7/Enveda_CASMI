@@ -42,7 +42,7 @@ RUNS = {  # name -> ([(checkpoint file, view), ...], pool fingerprint file); vie
 }
 RUN, V_PROBE, FP_MAX_LIB = "r1r2", None, None
 # Trained ranker for the ungated candidates (sub-project C, dataset alherma7/casmi2026-ranker); None = the formula.
-RANKER = "ranker_r1r2.txt"
+RANKER = "ranker_r1r2_nolib.txt"
 RANKER_CHECKS = {"ranker_r1r2.txt": "ranker_check.parquet",  # self-check sample saved with each model
                  "ranker_r1r2_nolib.txt": "ranker_r1r2_nolib_check.parquet"}
 VIEWS, FP_NAME = RUNS[RUN]
