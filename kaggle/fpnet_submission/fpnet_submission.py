@@ -43,6 +43,8 @@ RUNS = {  # name -> ([(checkpoint file, view), ...], pool fingerprint file); vie
 RUN, V_PROBE, FP_MAX_LIB = "r1r2", None, None
 # Trained ranker for the ungated candidates (sub-project C, dataset alherma7/casmi2026-ranker); None = the formula.
 RANKER = "ranker_r1r2.txt"
+RANKER_CHECKS = {"ranker_r1r2.txt": "ranker_check.parquet",  # self-check sample saved with each model
+                 "ranker_r1r2_nolib.txt": "ranker_r1r2_nolib_check.parquet"}
 VIEWS, FP_NAME = RUNS[RUN]
 params = channel2.SHIPPED_PARAMS if V_PROBE is None else dataclasses.replace(channel2.SHIPPED_PARAMS, v=V_PROBE)
 if FP_MAX_LIB is not None:
@@ -58,7 +60,7 @@ if RANKER is not None:
     from src import ranker
 
     ranker_path = find_one(RANKER)
-    check = pd.read_parquet(find_one("ranker_check.parquet"))
+    check = pd.read_parquet(find_one(RANKER_CHECKS[RANKER]))
     got = ranker.predict(ranker.load(ranker_path), check)
     assert np.allclose(got, check["expected"].to_numpy(), atol=1e-6), "ranker self-check failed"
     print(f"lightgbm {lightgbm.__version__}; ranker self-check ok on {len(check)} rows", flush=True)

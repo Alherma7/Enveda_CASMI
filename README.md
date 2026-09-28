@@ -288,6 +288,14 @@ test molecule from its LC-MS/MS spectra, scored by MRR@25. See
   an LB measurement (user's call, 2026-09-28), followed by the same model without `lib`/`max_lib` so the
   pair isolates that cost. Prediction (wide, the harness does not size LB effects): LB between 0.29 and
   0.37, central ~0.33; adopt only if > 0.319.
+  **No-lib variant, pre-registered before either LB score is known** (`ranker_r1r2_nolib.txt`, 14 features
+  = the 16 minus `lib`/`max_lib`, 175 trees; notebook 06 section 7): CV no-lib − with-lib **−0.022 CI
+  [−0.026, −0.018]** (library hits on wrong candidates are real Class-2 evidence), no-lib − formula +0.013 CI
+  [+0.009, +0.018]; report A 0.586 (with-lib 0.627, formula 0.514); truth-lib probe monotone (0.60 -> 0.62,
+  no collapse). Reading of the pair (same kernel, one change): **no-lib > with-lib** on LB => the Class-1
+  below-gate cost on the test exceeds the Class-2 value of `lib` (keep no-lib, next: Class-1-aware training);
+  **with-lib > no-lib** => the reverse; within ±0.002 => no measurable Class-1 exposure. Each is adopted
+  only if > 0.319; the better one of the two ships.
 
 ## Validation policy (2026-09-26, plan `2026-09-26-harness-diagnosis-and-fpnet-retrain.md` Task 2.1)
 
