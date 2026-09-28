@@ -176,12 +176,12 @@ def build_channel2_submission(
     ranker (sub-project C) orders the ungated candidates instead of the formula; a given path that
     does not exist is an error, never a silent fall-back to the formula."""
     params = params or channel2.SHIPPED_PARAMS
-    model = None
+    ranker_model = None
     if ranker_path is not None:
         from src import ranker  # lightgbm only when a ranker is shipped
 
-        model = ranker.load(ranker_path)
-        log(f"ranker: {Path(ranker_path).name}, {model.num_trees()} trees")
+        ranker_model = ranker.load(ranker_path)
+        log(f"ranker: {Path(ranker_path).name}, {ranker_model.num_trees()} trees")
     test_df = pd.read_parquet(test_path)
     log(f"test: {len(test_df):,} spectra, {test_df['molecule_id'].nunique():,} molecules")
 
@@ -232,7 +232,7 @@ def build_channel2_submission(
             fp_logits[molecule_id] = np.mean(found, axis=0) if found else None
         log(f"fpnet: logits for {sum(v is not None for v in fp_logits.values()):,} molecules")
     ranked = channel2.predict_channel2(test_df, pool, index, lib_predictions, params, fp_logits=fp_logits,
-                                       fp_packed=fp_packed, model=model)
+                                       fp_packed=fp_packed, model=ranker_model)
     log(f"channel 2 done with {params}")
 
     structure_table = structure_mass_table(meta)

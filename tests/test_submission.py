@@ -273,3 +273,19 @@ def test_channel2_submission_rejects_a_missing_ranker_file(tmp_path):
     with pytest.raises(FileNotFoundError):
         submission.build_channel2_submission(tmp_path / "train.parquet", tmp_path / "test.parquet", tmp_path,
                                              ranker_path=tmp_path / "missing_ranker.txt")
+
+
+def test_channel2_submission_runs_with_fpnet_and_a_ranker(tmp_path):
+    # the FPNet loop's own local `model` once shadowed the ranker (Task 4 of the ranker plan)
+    from src import ranker
+    from tests.test_ranker import synthetic
+
+    train, test, pool_dir = _channel2_fixture(tmp_path)
+    fpnet.save_checkpoint(tmp_path / "w.pt", fpnet.FPNet(8, d=16, layers=1, heads=2), np.arange(8))
+    np.save(pool_dir / pool_mod.FPNET_FP_FILE, np.zeros((3, 1), np.uint8))
+    ranker.save(ranker.train(synthetic(n_groups=60), num_boost_round=5), tmp_path / "ranker.txt")
+    params = dataclasses.replace(channel2.SHIPPED_PARAMS, v=1.0)
+    result = submission.build_channel2_submission(train, test, pool_dir, params=params, topn=3, log=lambda _m: None,
+                                                  fpnet_checkpoint=tmp_path / "w.pt", ranker_path=tmp_path / "ranker.txt")
+    assert result["molecule_id"].tolist() == ["m1", "m2", "m3"]
+    assert result.loc[0, "smiles"].split(";")[0] == "CCO"  # confident library match stays first
