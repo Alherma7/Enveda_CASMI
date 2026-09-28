@@ -1,5 +1,6 @@
 import numpy as np
 import pandas as pd
+import pytest
 
 from src import ranker_eval
 from tests.test_ranker import synthetic
@@ -69,6 +70,16 @@ def test_paired_delta():
     b = pd.Series({"x": 0.5, "y": 0.5, "z": 0.0})
     out = ranker_eval.paired_delta(a, b)
     assert np.isclose(out["mean"], 1 / 3) and out["n"] == 3 and out["ci_low"] <= out["mean"] <= out["ci_high"]
+
+
+def test_cross_validate_forwards_monotone_constraints():
+    frame = synthetic(n_groups=200)
+    groups = _groups(frame)
+    folds = ranker_eval.assign_folds(groups["molecule"])
+    oof, _ = ranker_eval.cross_validate(frame, groups, folds, gate_tau=0.8, monotone={"lib": 1, "formula_score": 1})
+    assert set(oof.index) == set(folds)
+    with pytest.raises(ValueError):  # proves the argument reaches ranker.train
+        ranker_eval.cross_validate(frame, groups, folds, gate_tau=0.8, monotone={"nope": 1})
 
 
 def test_cross_validate_by_group_returns_the_oof_rr_of_every_scored_group():

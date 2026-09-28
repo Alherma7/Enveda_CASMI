@@ -286,9 +286,16 @@ for c, frame in table1.items():
     rr = ranker_eval.group_rr(frame, frame["formula_score"].to_numpy(), TAU)
     ref = groups1.set_index("group").loc[rr.index, "formula_rr"]
     bad = rr.index[np.abs(rr.to_numpy() - ref.to_numpy()) > 1e-12]
-    unexplained = [g for g in bad
-                   if (frame.loc[frame["group"] == g, "formula_score"]
-                       == frame.loc[(frame["group"] == g) & (frame["label"] == 1), "formula_score"].iloc[0]).sum() < 2]
+    unexplained = []
+    for g in bad:  # admitted: exact float32 truth ties -- on formula_score, or on lib among gated candidates
+        part = frame[frame["group"] == g]
+        truth = part[part["label"] == 1].iloc[0]
+        if truth["gated"]:
+            tied = (part["gated"] & (part["lib"] == truth["lib"])).sum() > 1
+        else:
+            tied = (part["formula_score"] == truth["formula_score"]).sum() > 1
+        if not tied:
+            unexplained.append(g)
     print(f"control {c}: {len(rr)} grupos, {len(bad)} distintos, {len(unexplained)} sin empate")
     assert not unexplained, "control fallido: parar"
 

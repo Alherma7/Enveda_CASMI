@@ -49,13 +49,22 @@ def _dataset(frame: pd.DataFrame, feature_names, reference=None) -> lgb.Dataset:
 
 
 def train(frame: pd.DataFrame, feature_names=FEATURES, num_boost_round: int = 2000,
-          valid: pd.DataFrame | None = None, early_stopping_rounds: int = 100) -> lgb.Booster:
+          valid: pd.DataFrame | None = None, early_stopping_rounds: int = 100,
+          monotone: dict | None = None) -> lgb.Booster:
+    """`monotone`: {feature: +1 / -1} LightGBM monotone constraints, e.g. {"lib": 1} so a library
+    match can never lower a candidate's score (Class-2-only data teaches the opposite; LB 2026-09-28)."""
+    params = dict(PARAMS)
+    if monotone:
+        unknown = set(monotone) - set(feature_names)
+        if unknown:
+            raise ValueError(f"monotone constraints on features the model does not use: {sorted(unknown)}")
+        params["monotone_constraints"] = [int(monotone.get(name, 0)) for name in feature_names]
     train_set = _dataset(frame, feature_names)
     kwargs = {}
     if valid is not None:
         kwargs["valid_sets"] = [_dataset(valid, feature_names, reference=train_set)]
         kwargs["callbacks"] = [lgb.early_stopping(early_stopping_rounds, verbose=False)]
-    return lgb.train(PARAMS, train_set, num_boost_round=num_boost_round, **kwargs)
+    return lgb.train(params, train_set, num_boost_round=num_boost_round, **kwargs)
 
 
 def predict(model: lgb.Booster, features: pd.DataFrame) -> np.ndarray:

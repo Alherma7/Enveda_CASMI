@@ -87,6 +87,28 @@ def test_load_rejects_missing_file_and_unknown_features(tmp_path):
         ranker.load(tmp_path / "old.txt")
 
 
+def test_monotone_constraint_forbids_punishing_library_evidence():
+    # Class-2-only data teaches "library hit = wrong"; +1 on lib / formula_score must forbid it
+    rng = np.random.default_rng(5)
+    frame = synthetic(n_groups=200)
+    wrong = frame["label"].to_numpy() == 0
+    hit = wrong & (rng.random(len(frame)) < 0.3)
+    frame.loc[hit, "lib"] = rng.uniform(0.3, 0.79, hit.sum()).astype(np.float32)
+    frame["fp_raw"] = rng.normal(size=len(frame)).astype(np.float32)  # no other signal: lib is all the model sees
+    free = ranker.train(frame, num_boost_round=50)
+    tied = ranker.train(frame, num_boost_round=50, monotone={"lib": 1, "formula_score": 1})
+    probe = frame[frame["label"] == 1].copy()
+    low, high = probe.copy(), probe.copy()
+    low["lib"], high["lib"] = np.float32(0.0), np.float32(0.7)
+    assert (ranker.predict(free, high) < ranker.predict(free, low)).mean() > 0.5  # the unconstrained model punishes
+    assert (ranker.predict(tied, high) >= ranker.predict(tied, low) - 1e-9).all()
+
+
+def test_monotone_rejects_unknown_feature():
+    with pytest.raises(ValueError):
+        ranker.train(synthetic(n_groups=60), num_boost_round=5, monotone={"not_a_feature": 1})
+
+
 def test_load_accepts_a_model_on_a_subset_of_the_features(tmp_path):
     # the no-lib variant: trained without `lib` / `max_lib`, still loadable and predictable
     frame = synthetic(n_groups=60)
