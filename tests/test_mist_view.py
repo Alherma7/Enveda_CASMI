@@ -1,4 +1,8 @@
 import numpy as np
+import pandas as pd
+import pytest
+from rdkit import Chem, DataStructs
+from rdkit.Chem import AllChem
 
 from src import mist_view
 
@@ -53,3 +57,46 @@ def test_collate_pads_to_the_longest_spectrum():
     longest = max(len(a["peak_type"]), len(b["peak_type"]))
     assert batch["form_vec"].shape == (2, longest, 18)
     assert batch["num_peaks"].tolist() == [len(a["peak_type"]), len(b["peak_type"])]
+
+
+
+def test_formula_and_morgan_match_rdkit():
+    formula, packed = mist_view.formula_and_morgan("OCC1OC(O)C(O)C(O)C1O")
+    assert formula == "C6H12O6" and packed.dtype == np.uint8 and packed.shape == (512,)
+    fp = AllChem.GetMorganFingerprintAsBitVect(Chem.MolFromSmiles("OCC1OC(O)C(O)C(O)C1O"), 2, nBits=4096)
+    bits = np.zeros((0,), dtype=np.int8)
+    DataStructs.ConvertToNumpyArray(fp, bits)
+    assert np.array_equal(np.unpackbits(packed), bits.astype(np.uint8))
+
+
+def test_formula_and_morgan_unparseable_smiles():
+    formula, packed = mist_view.formula_and_morgan("not a smiles")
+    assert formula == "" and not packed.any()
+
+
+def test_candidate_scores_cosine_per_own_formula_and_nan_otherwise():
+    pred = np.zeros(4096)
+    pred[:8] = 1.0
+    bits = np.zeros((3, 4096), dtype=np.uint8)
+    bits[0, :8] = 1       # same bits as the prediction -> cosine 1
+    bits[1, 8:16] = 1     # disjoint -> cosine 0
+    bits[2, :8] = 1       # formula without prediction -> NaN
+    packed = np.packbits(bits, axis=1)
+    out = mist_view.candidate_scores({"C6H12O6": pred}, np.array(["C6H12O6", "C6H12O6", "C5H10O5"]), packed)
+    assert np.isclose(out[0], 1.0) and np.isclose(out[1], 0.0) and np.isnan(out[2])
+
+
+def test_scorer_returns_none_without_usable_spectra():
+    rows = pd.DataFrame({"ms2_mzs": [MZ], "ms2_normalized_intensities": [INTENSITY],
+                         "precursor_mz": [PRECURSOR], "adduct": ["[M-H]-"]})
+    scorer = mist_view.MistScorer(model=None, formulas=np.array(["C6H12O6"]), morgan=np.zeros((1, 512), np.uint8))
+    assert scorer.scores(rows, np.array([0])) is None
+
+
+@pytest.mark.skipif(not mist_view.Path("models/mist/mist_msg.pt").exists(), reason="checkpoint not extracted")
+def test_molecule_predictions_one_entry_per_usable_formula():
+    model = mist_view.load_encoder("models/mist/mist_msg.pt")
+    rows = pd.DataFrame({"ms2_mzs": [MZ, MZ], "ms2_normalized_intensities": [INTENSITY, INTENSITY],
+                         "precursor_mz": [PRECURSOR, PRECURSOR], "adduct": ["[M+H]+", "[M-H]-"]})
+    preds = mist_view.molecule_predictions(model, rows, {"C6H12O6", "C6H12O6Hg"})
+    assert set(preds) == {"C6H12O6"} and preds["C6H12O6"].shape == (4096,)

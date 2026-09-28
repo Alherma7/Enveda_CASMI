@@ -1,10 +1,15 @@
 """MIST as a second spectrum -> fingerprint view (spec 2026-09-28-mist-view-design.md). The encoder
 code is FRIGID's (src/mist_model.py, Apache 2.0, see NOTICE_MIST); the checkpoint mist_msg.pt is
 CC BY-NC 4.0 and never committed (models/mist/)."""
+from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
+import pandas as pd
 import torch
+from rdkit import Chem, DataStructs
+from rdkit.Chem import AllChem
+from rdkit.Chem.rdMolDescriptors import CalcMolFormula
 
 from src import mist_model
 
@@ -106,3 +111,75 @@ def collate(items: list[dict]) -> dict:
         "num_peaks": torch.from_numpy(lengths).long(),
         "instruments": torch.FloatTensor([i["instrument"] for i in items]),
     }
+
+
+MORGAN_FILE, FORMULA_FILE = "fp_morgan4096.npy", "mist_formula.npy"
+
+
+def formula_and_morgan(smiles: str) -> tuple[str, np.ndarray]:
+    """Neutral formula and packed 4096-bit radius-2 Morgan fingerprint (FRIGID FingerprintFeaturizer)."""
+    mol = Chem.MolFromSmiles(smiles) if isinstance(smiles, str) else None
+    if mol is None:
+        return "", np.zeros(512, dtype=np.uint8)
+    bits = np.zeros((0,), dtype=np.int8)
+    DataStructs.ConvertToNumpyArray(AllChem.GetMorganFingerprintAsBitVect(mol, 2, nBits=4096), bits)
+    return CalcMolFormula(mol), np.packbits(bits.astype(np.uint8))
+
+
+def molecule_predictions(model, rows: pd.DataFrame, formulas) -> dict:
+    """Mean MIST probabilities over the molecule's usable spectra, per candidate formula."""
+    out = {}
+    for formula in sorted(set(formulas) - {""}):
+        items = []
+        for mz, it, pmz, adduct in zip(rows["ms2_mzs"], rows["ms2_normalized_intensities"],
+                                       rows["precursor_mz"], rows["adduct"]):
+            tree = annotate(mz, it, float(pmz), adduct, formula)
+            if tree is not None:
+                items.append(featurize(tree))
+        if items:
+            with torch.no_grad():
+                probs, _aux = model(collate(items))
+            out[formula] = probs.mean(dim=0).cpu().numpy().astype(np.float64)
+    return out
+
+
+def candidate_scores(pred_by_formula: dict, cand_formulas: np.ndarray, cand_packed: np.ndarray) -> np.ndarray:
+    """cosine(prediction for the candidate's own formula, its Morgan-4096 bits); NaN when that formula
+    has no prediction or the fingerprint is empty."""
+    out = np.full(len(cand_formulas), np.nan)
+    bits = np.unpackbits(np.asarray(cand_packed, dtype=np.uint8), axis=1)[:, :4096].astype(np.float64)
+    norms = np.linalg.norm(bits, axis=1)
+    for formula, pred in pred_by_formula.items():
+        rows = np.flatnonzero(cand_formulas == formula)
+        ok = rows[norms[rows] > 0]
+        if len(ok):
+            out[ok] = bits[ok] @ pred / (norms[ok] * np.linalg.norm(pred) + 1e-12)
+    return out
+
+
+@dataclass
+class MistScorer:
+    """Per-molecule MIST scores for Channel 2 candidates (pool row indices)."""
+
+    model: object
+    formulas: np.ndarray
+    morgan: np.ndarray
+
+    @classmethod
+    def load(cls, checkpoint, pool_dir, n_pool: int, device: str = "cpu") -> "MistScorer":
+        formulas = np.load(Path(pool_dir) / FORMULA_FILE)
+        morgan = np.load(Path(pool_dir) / MORGAN_FILE, mmap_mode="r")
+        if len(formulas) != n_pool or len(morgan) != n_pool:
+            raise ValueError(f"MIST assets have {len(formulas)}/{len(morgan)} rows, pool has {n_pool}")
+        return cls(load_encoder(checkpoint, device), formulas, morgan)
+
+    def scores(self, rows: pd.DataFrame, cand: np.ndarray) -> np.ndarray | None:
+        usable = rows[rows["adduct"].isin(set(MIST_ION))]
+        if usable.empty or len(cand) == 0:
+            return None
+        cand_formulas = self.formulas[cand]
+        preds = molecule_predictions(self.model, usable, cand_formulas)
+        if not preds:
+            return None
+        out = candidate_scores(preds, cand_formulas, np.asarray(self.morgan[cand]))
+        return None if np.isnan(out).all() else out
