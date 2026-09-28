@@ -98,3 +98,21 @@ def test_molecule_logits_single_and_merged_views():
         assert out["m1"].shape == (20,) and np.isfinite(out["m1"]).all()
     with pytest.raises(ValueError):
         fpnet.molecule_logits(model, frame, "other")
+
+
+def test_molecule_logits_batch_size_does_not_change_results():
+    # CPU memory: batch 512 retained +1.4 GB of attention buffers, batch 64 +0.3 GB, same logits
+    frame = pd.DataFrame({
+        "molecule_id": ["m1", "m1", "m2", "m3", "m3"],
+        "precursor_mz": [201.0, 203.0, 300.0, 150.0, 150.0],
+        "adduct": ["[M+H]+"] * 5,
+        "ms2_mzs": [[50.0, 80.0], [60.0], [100.0, 120.0], [70.0], [90.0, 95.0]],
+        "ms2_normalized_intensities": [[1.0, 0.5], [1.0], [0.3, 1.0], [1.0], [1.0, 0.2]],
+    })
+    model = _small_model()
+    for view in ("single", "merged"):
+        one = fpnet.molecule_logits(model, frame, view, batch_size=1)
+        big = fpnet.molecule_logits(model, frame, view, batch_size=512)
+        assert set(one) == set(big)
+        for key in one:
+            assert np.allclose(one[key], big[key], atol=1e-5)

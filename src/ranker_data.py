@@ -44,3 +44,17 @@ def molecule_frame(arrays, truth: str, target_mass: float, n_spectra: int, param
     out["gated"] = arrays.lib >= params.gate_tau
     out["mass_error_da"] = arrays.mass_error
     return out
+
+
+def combine_parts(parts: list) -> tuple:
+    """Concatenate per-chunk (frame, groups) pairs written with chunk-local group ids (0..n-1),
+    shifting each chunk's ids by the groups before it, so ids are global and each group's rows
+    stay contiguous. (None, None) for no parts."""
+    if not parts:
+        return None, None
+    frames, groups, offset = [], [], 0
+    for frame, part_groups in parts:
+        frames.append(frame.assign(group=frame["group"].to_numpy() + offset))
+        groups.append(part_groups.assign(group=part_groups["group"].to_numpy() + offset))
+        offset += len(part_groups)
+    return pd.concat(frames, ignore_index=True), pd.concat(groups, ignore_index=True)

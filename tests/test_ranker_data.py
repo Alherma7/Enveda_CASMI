@@ -41,3 +41,16 @@ def test_molecule_frame():
     assert out["label"].tolist() == [0, 1] and out["gated"].tolist() == [True, False]
     assert out["mass_error_da"].tolist() == [0.001, 0.0]
     assert list(out.columns[:16]) == list(ranker_features.FEATURES)
+
+
+def test_combine_parts_renumbers_groups_globally_and_keeps_rows_contiguous():
+    def part(n_groups, with_truth):
+        groups = pd.DataFrame({"group": range(n_groups), "molecule": [f"x{i}" for i in range(n_groups)],
+                               "truth_in_candidates": with_truth})
+        rows = [g for g, ok in zip(range(n_groups), with_truth) if ok for _ in range(2)]
+        return pd.DataFrame({"group": rows, "label": [1, 0] * (len(rows) // 2)}), groups
+
+    frame, groups = ranker_data.combine_parts([part(2, [True, True]), part(3, [True, False, True])])
+    assert groups["group"].tolist() == [0, 1, 2, 3, 4]
+    assert frame["group"].tolist() == [0, 0, 1, 1, 2, 2, 4, 4]
+    assert ranker_data.combine_parts([]) == (None, None)

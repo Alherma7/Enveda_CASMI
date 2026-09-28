@@ -85,3 +85,29 @@ def test_molecule_analogs_empty_inputs(tmp_path):
     assert len(rows) == 0 and len(sims) == 0
     rows, sims = analogs.molecule_analogs(index, [(np.array([50.0]), np.array([1.0]))], target_mass=900.0)
     assert len(rows) == 0
+
+
+def test_batched_index_from_parquet_equals_the_in_memory_build(tmp_path):
+    # ranker dataset build: the full representative set (266k raw spectra) peaked at 6.4 GB in memory
+    rng = np.random.default_rng(0)
+    keys = [f"K{i}" for i in range(40)]
+    pool = _pool(tmp_path, keys[:35], rng.uniform(100, 400, 35))  # 5 keys missing from the pool
+    n = 60
+    frame = pd.DataFrame({
+        "inchikey14": rng.choice(keys, n),
+        "precursor_mz": np.round(rng.uniform(100, 400, n), 1) + PROTON,  # rounded: mass ties across batches
+        "adduct": rng.choice(["[M+H]+", "[M+2H]2+"], n),  # the second is not a valid adduct
+        "ms2_mzs": [np.sort(rng.uniform(50, 300, rng.integers(1, 40))) for _ in range(n)],
+        "ms2_normalized_intensities": [rng.uniform(0, 1, 40) for _ in range(n)],
+    })
+    frame["ms2_normalized_intensities"] = [i[: len(m)] for m, i in zip(frame["ms2_mzs"], frame["ms2_normalized_intensities"])]
+    path = tmp_path / "train.parquet"
+    frame.to_parquet(path, row_group_size=7)
+    positions = pd.Index([0, 3, 4, 10, 11, 12, 20, 33, 41, 42, 50, 58, 59])
+    expected = analogs.build_analog_index(frame.loc[positions], pool)
+    got = analogs.build_analog_index_from_parquet(path, positions, pool, batch_rows=4)
+    assert got.inchikey14.tolist() == expected.inchikey14.tolist()
+    assert np.array_equal(got.neutral_mass, expected.neutral_mass)
+    assert np.array_equal(got.fingerprints, expected.fingerprints)
+    for field in ("offsets", "mz", "probs"):
+        assert np.array_equal(getattr(got.store, field), getattr(expected.store, field))

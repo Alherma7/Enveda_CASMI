@@ -1,4 +1,5 @@
-"""Builds the ranker training/evaluation table (sub-project C spec, Section 4.3). Run by the user:
+"""Builds the ranker training/evaluation table (sub-project C spec, Section 4.3). Resumable: each
+chunk is written to <out>/parts and skipped on a rerun (delete <out>/parts to rebuild). Run by the user:
 
     python scripts/build_ranker_dataset.py                      # real run
     python scripts/build_ranker_dataset.py --train <reduced.parquet> --limit 30 --out <scratch dir>   # smoke
@@ -20,13 +21,15 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 from src import (analogs, candidates, channel1, channel2, class2eval, config, data, features, fpnet,  # noqa: E402
-                 fpnet_data, ranker_data)
+                 fpnet_data, ranker_data, ranker_features)
 from src import pool as pool_mod  # noqa: E402
 
 SPEC_COLS = ["inchikey14", "precursor_mz", "adduct", "instrument_type", "ionization_mode", "collision_energy_ev",
              "ms2_mzs", "ms2_normalized_intensities"]
 VIEWS = [(ROOT / "models/fpnet/s_ctr_aug/best.pt", "single"), (ROOT / "models/fpnet/m_ctr_aug/best.pt", "merged")]
 COHORT_ORDER = ("tuning", "report_b", "report_a", "internal_val_np")
+PART_COLUMNS = [*ranker_features.FEATURES, "label", "gated", "mass_error_da", "group", "molecule", "draw"]
+GROUP_COLUMNS = ["group", "cohort", "molecule", "draw", "truth_in_candidates", "formula_rr", "n_candidates", "n_spectra"]
 
 
 def molecule_z(models, q):
@@ -70,9 +73,8 @@ def main(argv=None):
     log({name: len(keys) for name, keys in sets.items()})
 
     ref_meta = meta.loc[~meta["inchikey14"].isin(held)]
-    rep_df = data.load_rows_by_position(args.train, analogs.representative_rows(ref_meta), columns=SPEC_COLS)
-    index = analogs.build_analog_index(rep_df, pool)
-    del rep_df
+    # batched: the 266k raw representative spectra in one piece peaked at 6.4 GB
+    index = analogs.build_analog_index_from_parquet(args.train, analogs.representative_rows(ref_meta), pool)
     assert not any(key in held for key in index.inchikey14), "held-out structure in the analog index"
     ref_mass = features.neutral_mass(ref_meta["precursor_mz"].to_numpy(), ref_meta["adduct"].to_numpy())
     ok = ~np.isnan(ref_mass)
@@ -82,7 +84,9 @@ def main(argv=None):
     counts = pd.read_parquet(config.TEST_PARQUET, columns=["molecule_id"]).groupby("molecule_id").size().to_numpy()
     log(f"analog index {len(index.inchikey14):,}; reference rows {len(ref_labels):,}")
 
-    group_rows, next_group, realized = [], 0, {}
+    parts_dir = args.out / "parts"
+    parts_dir.mkdir(exist_ok=True)
+    realized = {}
     for cohort in COHORT_ORDER:
         keys = set(sets[cohort])
         query_pool = meta.index[meta["inchikey14"].isin(keys) & meta["ingest_lib"].isin(ranker_data.QUERY_LIBS[cohort])]
@@ -90,48 +94,69 @@ def main(argv=None):
         qm = meta.loc[query_pool]
         masses = pd.Series(features.neutral_mass(qm["precursor_mz"].to_numpy(), qm["adduct"].to_numpy()),
                            index=qm["inchikey14"].to_numpy()).groupby(level=0).median().to_dict()
-        frames, spectra = [], []
-        for chunk in ranker_data.mass_chunks(masses, args.chunk):
+        chunks = ranker_data.mass_chunks(masses, args.chunk)
+        for c, chunk in enumerate(chunks):
+            frame_path = parts_dir / f"{cohort}_{c:03d}.parquet"
+            groups_path = parts_dir / f"{cohort}_{c:03d}_groups.parquet"
+            if frame_path.exists() and groups_path.exists():  # resumable: finished chunks are skipped
+                log(f"{cohort}: chunk {c + 1}/{len(chunks)} already on disk, skipped")
+                continue
             chunk_set = set(chunk)
             rows_d = [r[meta.loc[r, "inchikey14"].isin(chunk_set).to_numpy()] for r in draw_rows]
             all_rows = pd.Index(np.unique(np.concatenate([r.to_numpy() for r in rows_d])))
-            if len(all_rows) == 0:
-                continue
-            qdf = data.load_rows_by_position(args.train, all_rows, columns=SPEC_COLS)
-            qdf["molecule_id"] = qdf["inchikey14"]
-            qmass = features.neutral_mass(qdf["precursor_mz"].to_numpy(), qdf["adduct"].to_numpy())
-            lib_rows = ref_labels[candidates.reachable_row_mask(ref_sorted, qmass, 8.5)]
-            library = candidates.build_reference_library(
-                data.load_rows_by_position(args.train, lib_rows, columns=SPEC_COLS), entropy_weight=True)
-            for d, rows in enumerate(rows_d):
-                q = qdf.loc[rows]
-                lib_pred = channel1.predict_channel1(q, library, ppm_window=8.5, entropy_weight=True)
-                leaks = class2eval.check_no_leaks(lib_pred, index, held)
-                assert not leaks["lib_leaks"] and not leaks["analog_leaks"], leaks
-                z = molecule_z(models, q)
-                for mid, g in q.groupby("molecule_id", sort=True):
-                    spectra.append(len(g))
-                    ev = channel2.gather_evidence(g, pool, index, params)
-                    arrays = channel2.candidate_arrays(ev, pool, index, dict(lib_pred.get(mid, [])), params,
-                                                       exclude, z.get(mid), fp_packed)
-                    prep = class2eval.prepare_molecules({mid: ev}, lib_pred, pool, index, exclude, z, fp_packed)
-                    formula_rr = float(class2eval.channel2_rr(prep, params)[0])
-                    frame = ranker_data.molecule_frame(arrays, mid, ev.target_mass, len(g), params)
-                    if frame is not None:
-                        assert not frame.loc[frame["label"] == 1, "gated"].any(), f"gated truth {mid}"
-                        frame["group"], frame["molecule"], frame["draw"] = next_group, mid, d
-                        frames.append(frame)
-                    group_rows.append({"group": next_group, "cohort": cohort, "molecule": mid, "draw": d,
-                                       "truth_in_candidates": frame is not None, "formula_rr": formula_rr,
-                                       "n_candidates": len(arrays.keys)})
-                    next_group += 1
-            del library, qdf
-            log(f"{cohort}: {len(chunk)} molecules done, {next_group:,} groups so far")
-        table = pd.concat(frames, ignore_index=True) if frames else pd.DataFrame()
+            frames, group_rows = [], []
+            if len(all_rows):
+                qdf = data.load_rows_by_position(args.train, all_rows, columns=SPEC_COLS)
+                qdf["molecule_id"] = qdf["inchikey14"]
+                qmass = features.neutral_mass(qdf["precursor_mz"].to_numpy(), qdf["adduct"].to_numpy())
+                lib_rows = ref_labels[candidates.reachable_row_mask(ref_sorted, qmass, 8.5)]
+                library = candidates.build_reference_library(
+                    data.load_rows_by_position(args.train, lib_rows, columns=SPEC_COLS), entropy_weight=True)
+                for d, rows in enumerate(rows_d):
+                    q = qdf.loc[rows]
+                    lib_pred = channel1.predict_channel1(q, library, ppm_window=8.5, entropy_weight=True)
+                    leaks = class2eval.check_no_leaks(lib_pred, index, held)
+                    assert not leaks["lib_leaks"] and not leaks["analog_leaks"], leaks
+                    z = molecule_z(models, q)
+                    for mid, g in q.groupby("molecule_id", sort=True):
+                        ev = channel2.gather_evidence(g, pool, index, params)
+                        arrays = channel2.candidate_arrays(ev, pool, index, dict(lib_pred.get(mid, [])), params,
+                                                           exclude, z.get(mid), fp_packed)
+                        prep = class2eval.prepare_molecules({mid: ev}, lib_pred, pool, index, exclude, z, fp_packed)
+                        formula_rr = float(class2eval.channel2_rr(prep, params)[0])
+                        frame = ranker_data.molecule_frame(arrays, mid, ev.target_mass, len(g), params)
+                        local = len(group_rows)
+                        if frame is not None:
+                            assert not frame.loc[frame["label"] == 1, "gated"].any(), f"gated truth {mid}"
+                            frame["group"], frame["molecule"], frame["draw"] = local, mid, d
+                            frames.append(frame)
+                        group_rows.append({"group": local, "cohort": cohort, "molecule": mid, "draw": d,
+                                           "truth_in_candidates": frame is not None, "formula_rr": formula_rr,
+                                           "n_candidates": len(arrays.keys), "n_spectra": len(g)})
+                del library, qdf
+            frame_part = pd.concat(frames, ignore_index=True) if frames else pd.DataFrame(columns=PART_COLUMNS)
+            frame_part.to_parquet(frame_path, index=False)
+            pd.DataFrame(group_rows, columns=GROUP_COLUMNS).to_parquet(groups_path, index=False)
+            log(f"{cohort}: chunk {c + 1}/{len(chunks)} written ({len(chunk)} molecules, {len(group_rows):,} groups)")
+
+    # assemble: global group ids in COHORT_ORDER, one frame file per cohort, one groups file
+    all_groups, offset = [], 0
+    for cohort in COHORT_ORDER:
+        names = sorted(p.name for p in parts_dir.glob(f"{cohort}_[0-9][0-9][0-9].parquet"))
+        parts = [(pd.read_parquet(parts_dir / n), pd.read_parquet(parts_dir / n.replace(".parquet", "_groups.parquet")))
+                 for n in names]
+        table, cohort_groups = ranker_data.combine_parts(parts)
+        if table is None:
+            table, cohort_groups = pd.DataFrame(columns=PART_COLUMNS), pd.DataFrame(columns=GROUP_COLUMNS)
+        table["group"] = table["group"].astype(np.int64) + offset
+        cohort_groups["group"] = cohort_groups["group"].astype(np.int64) + offset
+        offset += len(cohort_groups)
         table.to_parquet(args.out / f"{cohort}.parquet", index=False)
-        realized[cohort] = float(np.mean(spectra)) if spectra else 0.0
+        all_groups.append(cohort_groups)
+        realized[cohort] = float(cohort_groups["n_spectra"].mean()) if len(cohort_groups) else 0.0
         log(f"{cohort}: {len(table):,} candidate rows; realized spectra/molecule {realized[cohort]:.2f}")
-    groups = pd.DataFrame(group_rows)
+        del table, parts
+    groups = pd.concat(all_groups, ignore_index=True)
     groups.to_parquet(args.out / "groups.parquet", index=False)
     build = {"params": str(params), "views": [str(p) for p, _ in VIEWS], "draws": args.draws, "limit": args.limit,
              "molecules": {k: len(v) for k, v in sets.items()}, "held_out": len(held),

@@ -130,18 +130,19 @@ def average_by_molecule(z: np.ndarray, molecule_ids) -> dict:
     return result
 
 
-def molecule_logits(model: FPNet, df: pd.DataFrame, view: str = "single") -> dict:
+def molecule_logits(model: FPNet, df: pd.DataFrame, view: str = "single", batch_size: int = 64) -> dict:
     """Logits per `molecule_id`: "single" = each spectrum encoded alone, logits averaged (the
     `fp_single_*` / our models); "merged" = one merged peak list per molecule (`fp_merged_*`,
-    trained with merge augmentation). None for a molecule without usable peaks."""
+    trained with merge augmentation). None for a molecule without usable peaks. `batch_size` 64:
+    on CPU, 512 kept +1.4 GB of attention buffers resident (64: +0.3 GB, same logits, faster)."""
     from src import spectra_store
 
     if view == "single":
-        return average_by_molecule(predict_logits(model, spectra_store.encode_rows(df)),
+        return average_by_molecule(predict_logits(model, spectra_store.encode_rows(df), batch_size=batch_size),
                                    df["molecule_id"].to_numpy(dtype=object))
     if view == "merged":
         enc, ids = spectra_store.encode_merged(df)
-        z = predict_logits(model, enc)
+        z = predict_logits(model, enc, batch_size=batch_size)
         return {key: (None if np.isnan(row[0]) else row) for key, row in zip(ids, z)}
     raise ValueError(f"unknown FPNet view {view!r}")
 
