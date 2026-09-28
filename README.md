@@ -273,6 +273,21 @@ test molecule from its LC-MS/MS spectra, scored by MRR@25. See
   ~0.001, below the ~0.006 resubmission noise, so a dedicated submission could not measure it;
   it is covered by `tests/test_submission.py` and ships with the next submission -- **re-version
   the `casmi2026-src` dataset first** (see `kaggle/README.md`).
+- **Sub-project C: trained ranker, pre-registered (2026-09-28, plan `2026-09-28-subproject-c-ranker.md`,
+  notebook 06).** One change vs the shipped R1+R2 v=4 (0.317): the ungated candidates (library score < 0.8)
+  are ordered by LightGBM lambdarank (`ranker_r1r2.txt`, 16 features, 100 trees, trained on tuning + report B
+  + FPNet's internal-val NP molecules under the Class-2 condition) instead of the formula; same FPNet views,
+  pool and gate. Local: plumbing control exact (2/10,150 groups differ, all exact float32 truth ties);
+  5-fold CV on 1,948 clean molecules ranker − formula **+0.035 CI [+0.030, +0.041]** (formula 0.232); adding
+  internal-val molecules +0.0046 CI [+0.0014, +0.0079] (kept); learning curve flat (100% − 50% +0.0019 CI
+  [−0.0011, +0.0050] -> no phase 2); report A single look **0.514 -> 0.627, +0.114 CI [+0.089, +0.139]**.
+  **Known risk, found after the report-A look:** trained only on Class-2 groups, where every candidate with a
+  library hit is wrong, the model punishes library evidence below the gate: giving report A's truths a
+  library score of 0.3-0.79 drops ranker RR 0.65 -> 0.10 (formula 0.53 -> 0.56-0.60). Class-1 test
+  molecules whose truth scores 0-0.8 (about half of Class 1 by np-examples) are exposed. Submitted anyway as
+  an LB measurement (user's call, 2026-09-28), followed by the same model without `lib`/`max_lib` so the
+  pair isolates that cost. Prediction (wide, the harness does not size LB effects): LB between 0.29 and
+  0.37, central ~0.33; adopt only if > 0.319.
 
 ## Validation policy (2026-09-26, plan `2026-09-26-harness-diagnosis-and-fpnet-retrain.md` Task 2.1)
 

@@ -1,4 +1,4 @@
-"""Kaggle submission notebook: Channel 1 + Channel 2 + FPNet (sub-project B).
+"""Kaggle submission notebook: Channel 1 + Channel 2 + FPNet (sub-project B) + trained ranker (sub-project C).
 
 Runs offline. The project's `src/` package comes from the private
 `alherma7/casmi2026-src` dataset (FPNet weights: private `alherma7/casmi2026-fpnet`) (see kaggle/README.md); all the logic lives in
@@ -41,11 +41,27 @@ RUNS = {  # name -> ([(checkpoint file, view), ...], pool fingerprint file); vie
     "r1r2": ([("fpnet_s_ctr_aug_best.pt", "single"), ("fpnet_m_ctr_aug_best.pt", "merged")], "fp_fpnet.npy"),  # R1 + R2
 }
 RUN, V_PROBE, FP_MAX_LIB = "r1r2", None, None
+# Trained ranker for the ungated candidates (sub-project C, dataset alherma7/casmi2026-ranker); None = the formula.
+RANKER = "ranker_r1r2.txt"
 VIEWS, FP_NAME = RUNS[RUN]
 params = channel2.SHIPPED_PARAMS if V_PROBE is None else dataclasses.replace(channel2.SHIPPED_PARAMS, v=V_PROBE)
 if FP_MAX_LIB is not None:
     params = dataclasses.replace(params, fp_max_lib=FP_MAX_LIB)
 print(f"FPNet run {RUN}: {VIEWS} + {FP_NAME}, {params}", flush=True)
+
+ranker_path = None
+if RANKER is not None:
+    import lightgbm
+    import numpy as np
+    import pandas as pd
+
+    from src import ranker
+
+    ranker_path = find_one(RANKER)
+    check = pd.read_parquet(find_one("ranker_check.parquet"))
+    got = ranker.predict(ranker.load(ranker_path), check)
+    assert np.allclose(got, check["expected"].to_numpy(), atol=1e-6), "ranker self-check failed"
+    print(f"lightgbm {lightgbm.__version__}; ranker self-check ok on {len(check)} rows", flush=True)
 
 start = time.time()
 frame = submission.build_channel2_submission(
@@ -56,6 +72,7 @@ frame = submission.build_channel2_submission(
     params=params,
     fpnet_fp_name=FP_NAME,
     fpnet_views=[(find_one(name), view) for name, view in VIEWS],
+    ranker_path=ranker_path,
 )
 frame.to_csv("/kaggle/working/submission.csv", index=False)
 
