@@ -304,6 +304,16 @@ test molecule from its LC-MS/MS spectra, scored by MRR@25. See
   library score far less than the formula (RR +0.020 vs +0.067 from lib 0 to 0.79), consistent with learning
   "library hit = wrong" from Class-2-only training, reconstructed from `formula_score` minus the other
   features. Drift: LB delta / local report-A delta = −0.070 / +0.114 (with-lib), −0.020 / +0.072 (no-lib).
+  **Follow-ups, none submitted (notebook 06 sections 8-11; rule: send only if report A in the Class-1
+  condition "A1" has a CI not entirely < 0 AND report A in the Class-2 condition "A2" has mean > 0):**
+  Class-1 + Class-2 mixed training A1 −0.103; monotone constraints on `lib`/`formula_score` A1 −0.053
+  (`mono_c2`, same A2 as no-lib, whose LB was −0.020 -> A1 anticipates the LB direction) and −0.029
+  (`mono_mixed`); formula order with library-hit candidates pinned in place A1 +0.001 but A2 gain gone
+  (−0.003..−0.007) -> **all of the ranker's Class-2 gain comes from demoting wrong candidates with a library
+  hit**; second threshold (ranker only when the molecule's max library score < tau2; tuning-only OOF,
+  `scripts/ranker_second_threshold.py`): Class 1 already loses at tau2 = 0.1 (−0.006 with 3% of its groups
+  routed, C2 +0.004) -> no useful tau2. **Sub-project C CLOSED as a negative result (2026-09-28);** kernel
+  stays `RANKER = None` (0.317); `src/ranker*.py` kept, tested, for a future stronger Class-2 signal.
 
 ## Validation policy (2026-09-26, plan `2026-09-26-harness-diagnosis-and-fpnet-retrain.md` Task 2.1)
 
