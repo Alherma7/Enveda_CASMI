@@ -76,11 +76,23 @@ def test_save_load_round_trip(tmp_path):
     assert np.allclose(ranker.predict(model, frame), ranker.predict(loaded, frame))
 
 
-def test_load_rejects_missing_file_and_other_features(tmp_path):
+def test_load_rejects_missing_file_and_unknown_features(tmp_path):
     with pytest.raises(FileNotFoundError):
         ranker.load(tmp_path / "missing.txt")
-    frame = synthetic(n_groups=60)
-    model = ranker.train(frame, feature_names=FEATURES[:-1], num_boost_round=5)
+    frame = synthetic(n_groups=60).rename(columns={"n_spectra": "renamed_feature"})
+    names = [n if n != "n_spectra" else "renamed_feature" for n in FEATURES]
+    model = ranker.train(frame, feature_names=names, num_boost_round=5)
     ranker.save(model, tmp_path / "old.txt")
     with pytest.raises(ValueError):
         ranker.load(tmp_path / "old.txt")
+
+
+def test_load_accepts_a_model_on_a_subset_of_the_features(tmp_path):
+    # the no-lib variant: trained without `lib` / `max_lib`, still loadable and predictable
+    frame = synthetic(n_groups=60)
+    subset = [n for n in FEATURES if n not in ("lib", "max_lib")]
+    model = ranker.train(frame, feature_names=subset, num_boost_round=5)
+    ranker.save(model, tmp_path / "nolib.txt")
+    loaded = ranker.load(tmp_path / "nolib.txt")
+    assert loaded.feature_name() == subset
+    assert np.allclose(ranker.predict(loaded, frame), ranker.predict(model, frame))

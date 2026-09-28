@@ -82,6 +82,7 @@ def load(path, feature_names=FEATURES) -> lgb.Booster:
     if not path.exists():
         raise FileNotFoundError(path)
     model = lgb.Booster(model_file=str(path))
-    if model.feature_name() != list(feature_names):
-        raise ValueError(f"{path} was trained on {model.feature_name()}, the code expects {list(feature_names)}")
+    unknown = [name for name in model.feature_name() if name not in set(feature_names)]
+    if unknown:  # a subset is fine (e.g. the no-lib variant); a feature the code cannot compute is not
+        raise ValueError(f"{path} uses features the code does not compute: {unknown}")
     return model
