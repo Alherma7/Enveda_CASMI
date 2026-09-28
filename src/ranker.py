@@ -1,0 +1,87 @@
+"""Trained candidate ranker (sub-project C spec, Section 4.2): LightGBM lambdarank, one group
+per (molecule, draw), saved as a text model file (portable across LightGBM versions, unlike a
+pickled sklearn model). Ordering keeps the Channel 2 library gate: candidates with
+lib >= gate_tau first by lib, then the rest by model score, ties by smaller mass error."""
+from pathlib import Path
+
+import lightgbm as lgb
+import numpy as np
+import pandas as pd
+
+from src import config
+from src.ranker_features import FEATURES
+
+PARAMS = {
+    "objective": "lambdarank",
+    "metric": "ndcg",
+    "eval_at": [25],
+    "num_leaves": 15,
+    "min_data_in_leaf": 50,
+    "learning_rate": 0.05,
+    "feature_fraction": 0.8,
+    "lambdarank_truncation_level": 25,
+    "seed": config.RANDOM_STATE,
+    "deterministic": True,
+    "force_row_wise": True,
+    "verbose": -1,
+}
+
+
+def group_sizes(group_ids) -> np.ndarray:
+    ids = np.asarray(group_ids)
+    if len(ids) == 0:
+        return np.zeros(0, dtype=np.int64)
+    starts = np.flatnonzero(np.r_[True, ids[1:] != ids[:-1]])
+    if len(np.unique(ids)) != len(starts):
+        raise ValueError("the rows of each group must be contiguous")
+    return np.diff(np.r_[starts, len(ids)])
+
+
+def _dataset(frame: pd.DataFrame, feature_names, reference=None) -> lgb.Dataset:
+    return lgb.Dataset(
+        frame[list(feature_names)].to_numpy(dtype=np.float32),
+        label=frame["label"].to_numpy(),
+        group=group_sizes(frame["group"].to_numpy()),
+        feature_name=list(feature_names),
+        reference=reference,
+        free_raw_data=False,
+    )
+
+
+def train(frame: pd.DataFrame, feature_names=FEATURES, num_boost_round: int = 2000,
+          valid: pd.DataFrame | None = None, early_stopping_rounds: int = 100) -> lgb.Booster:
+    train_set = _dataset(frame, feature_names)
+    kwargs = {}
+    if valid is not None:
+        kwargs["valid_sets"] = [_dataset(valid, feature_names, reference=train_set)]
+        kwargs["callbacks"] = [lgb.early_stopping(early_stopping_rounds, verbose=False)]
+    return lgb.train(PARAMS, train_set, num_boost_round=num_boost_round, **kwargs)
+
+
+def predict(model: lgb.Booster, features: pd.DataFrame) -> np.ndarray:
+    x = features[model.feature_name()].to_numpy(dtype=np.float32)
+    best = model.best_iteration
+    return np.asarray(model.predict(x, num_iteration=best if best and best > 0 else None), dtype=np.float64)
+
+
+def order_candidates(scores, lib, gate_tau: float, mass_error) -> np.ndarray:
+    lib = np.asarray(lib, dtype=np.float64)
+    gated = lib >= gate_tau
+    key = np.where(gated, lib, np.asarray(scores, dtype=np.float64))
+    return np.lexsort((np.asarray(mass_error), -key, ~gated))
+
+
+def save(model: lgb.Booster, path) -> None:
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    model.save_model(str(path))
+
+
+def load(path, feature_names=FEATURES) -> lgb.Booster:
+    path = Path(path)
+    if not path.exists():
+        raise FileNotFoundError(path)
+    model = lgb.Booster(model_file=str(path))
+    if model.feature_name() != list(feature_names):
+        raise ValueError(f"{path} was trained on {model.feature_name()}, the code expects {list(feature_names)}")
+    return model

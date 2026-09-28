@@ -1,0 +1,86 @@
+import numpy as np
+import pandas as pd
+import pytest
+
+from src import channel2, ranker, ranker_features
+
+FEATURES = list(ranker_features.FEATURES)
+
+
+def synthetic(n_groups=200, size=10, seed=0):
+    """Groups where the truth has a clearly higher fp_raw; formula_score is pure noise; every other
+    feature is constant 0, so a model trained here only ever splits on fp_raw / formula_score and
+    behaves predictably on out-of-range inputs (the channel2 fixture)."""
+    rng = np.random.default_rng(seed)
+    frames = []
+    for g in range(n_groups):
+        frame = pd.DataFrame(np.zeros((size, len(FEATURES)), dtype=np.float32), columns=FEATURES)
+        label = np.zeros(size, dtype=np.int8)
+        label[rng.integers(size)] = 1
+        frame["fp_raw"] = (rng.normal(0, 1, size) + 10 * label).astype(np.float32)
+        frame["formula_score"] = rng.normal(size=size).astype(np.float32)
+        frame["label"] = label
+        frame["group"] = g
+        frame["molecule"] = f"m{g // 2}"
+        frame["draw"] = g % 2
+        frame["gated"] = False
+        frame["mass_error_da"] = rng.uniform(0, 0.003, size)
+        frames.append(frame)
+    return pd.concat(frames, ignore_index=True)
+
+
+def test_group_sizes():
+    assert ranker.group_sizes(np.array([3, 3, 5, 5, 5, 1])).tolist() == [2, 3, 1]
+    with pytest.raises(ValueError):
+        ranker.group_sizes(np.array([1, 2, 1]))
+
+
+def test_trained_ranker_puts_the_truth_first():
+    train, test = synthetic(seed=0), synthetic(n_groups=50, seed=1)
+    model = ranker.train(train, num_boost_round=50)
+    scores = ranker.predict(model, test)
+    top1 = [g.loc[g.index[np.argmax(scores[g.index])], "label"] for _, g in test.groupby("group")]
+    assert np.mean(top1) > 0.9
+
+
+def test_early_stopping_sets_best_iteration():
+    model = ranker.train(synthetic(seed=0), valid=synthetic(n_groups=40, seed=2), num_boost_round=500,
+                         early_stopping_rounds=10)
+    assert 0 < model.best_iteration < 500
+
+
+def test_order_candidates_equals_the_shipped_formula_order():
+    rng = np.random.default_rng(3)
+    for _ in range(50):
+        n = int(rng.integers(1, 30))
+        lib = np.where(rng.random(n) < 0.3, rng.uniform(0.5, 1.0, n), 0.0)
+        formula = rng.normal(size=n)
+        mass_error = rng.choice([0.0, 0.001, 0.002], n)
+        shipped = np.where(lib >= 0.8, channel2.GATE_BONUS + lib, formula)
+        expected = np.lexsort((mass_error, -shipped))
+        assert ranker.order_candidates(formula, lib, 0.8, mass_error).tolist() == expected.tolist()
+
+
+def test_order_candidates_all_gated_and_single():
+    lib = np.array([0.85, 0.95, 0.9])
+    assert ranker.order_candidates(np.array([9.0, 0.0, 5.0]), lib, 0.8, np.zeros(3)).tolist() == [1, 2, 0]
+    assert ranker.order_candidates(np.array([1.0]), np.array([0.0]), 0.8, np.zeros(1)).tolist() == [0]
+
+
+def test_save_load_round_trip(tmp_path):
+    frame = synthetic(n_groups=60)
+    model = ranker.train(frame, num_boost_round=20)
+    path = tmp_path / "m" / "ranker.txt"
+    ranker.save(model, path)
+    loaded = ranker.load(path)
+    assert np.allclose(ranker.predict(model, frame), ranker.predict(loaded, frame))
+
+
+def test_load_rejects_missing_file_and_other_features(tmp_path):
+    with pytest.raises(FileNotFoundError):
+        ranker.load(tmp_path / "missing.txt")
+    frame = synthetic(n_groups=60)
+    model = ranker.train(frame, feature_names=FEATURES[:-1], num_boost_round=5)
+    ranker.save(model, tmp_path / "old.txt")
+    with pytest.raises(ValueError):
+        ranker.load(tmp_path / "old.txt")
