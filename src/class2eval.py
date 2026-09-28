@@ -147,9 +147,12 @@ class PreparedMolecule:
     analog_distance: np.ndarray
     analog_sims: np.ndarray
     fp: np.ndarray | None = None
+    mist: np.ndarray | None = None
+    """MIST view scores per candidate (NaN = no score), or None."""
 
 
-def prepare_molecules(evidence, lib_predictions, pool, index, exclude, fp_logits=None, fp_packed=None) -> list:
+def prepare_molecules(evidence, lib_predictions, pool, index, exclude, fp_logits=None, fp_packed=None,
+                      mist_fns=None) -> list:
     """One `PreparedMolecule` per entry of `evidence` (keyed by truth
     `inchikey14`), or `None` when the truth is not among the non-excluded
     candidates (RR is then 0 under every parameter setting). Valid only when
@@ -173,6 +176,7 @@ def prepare_molecules(evidence, lib_predictions, pool, index, exclude, fp_logits
                 analog_distance=np.abs(index.neutral_mass[ev.analog_rows] - ev.target_mass),
                 analog_sims=np.clip(ev.analog_sims, 0.0, None),
                 fp=channel2.fp_candidate_scores(cand, (fp_logits or {}).get(truth), fp_packed),
+                mist=None if not mist_fns or truth not in mist_fns else mist_fns[truth](cand),
             )
         )
     return prepared
@@ -191,7 +195,7 @@ def channel2_rr(prepared: list, params) -> np.ndarray:
             analog = (mol.tanimoto[:, inside] * weights[None, :]).max(axis=1)
         else:
             analog = np.zeros(len(mol.lib))
-        fp_z = None if mol.fp is None else channel2.standardize(mol.fp)
+        fp_z = channel2.fp_term_z(mol.fp, mol.mist)
         score = channel2.combined_score(mol.lib, analog, params, fp_z)
         order = np.lexsort((mol.mass_error, -score))
         rank = int(np.flatnonzero(order == mol.truth_position)[0]) + 1

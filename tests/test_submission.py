@@ -1,4 +1,5 @@
 import dataclasses
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -289,3 +290,23 @@ def test_channel2_submission_runs_with_fpnet_and_a_ranker(tmp_path):
                                                   fpnet_checkpoint=tmp_path / "w.pt", ranker_path=tmp_path / "ranker.txt")
     assert result["molecule_id"].tolist() == ["m1", "m2", "m3"]
     assert result.loc[0, "smiles"].split(";")[0] == "CCO"  # confident library match stays first
+
+
+def test_channel2_submission_rejects_a_missing_mist_checkpoint(tmp_path):
+    with pytest.raises(FileNotFoundError):
+        submission.build_channel2_submission(tmp_path / "train.parquet", tmp_path / "test.parquet", tmp_path,
+                                             mist_checkpoint=tmp_path / "missing_mist.pt")
+
+
+@pytest.mark.skipif(not Path("models/mist/mist_msg.pt").exists(), reason="MIST checkpoint not extracted")
+def test_channel2_submission_runs_with_the_mist_view(tmp_path):
+    from src import mist_view
+
+    train, test, pool_dir = _channel2_fixture(tmp_path)
+    assets = [mist_view.formula_and_morgan(s) for s in pool_mod.load_pool(pool_dir).smiles]
+    np.save(pool_dir / mist_view.FORMULA_FILE, np.array([f for f, _ in assets], dtype=str))
+    np.save(pool_dir / mist_view.MORGAN_FILE, np.stack([m for _, m in assets]))
+    result = submission.build_channel2_submission(train, test, pool_dir, params=CHANNEL2_ONLY, topn=3, log=lambda _m: None,
+                                                  mist_checkpoint=Path("models/mist/mist_msg.pt"))
+    assert result.loc[0, "smiles"].split(";")[0] == "CCO"
+    assert result.loc[1, "smiles"].split(";")[0] == "CCCCO"

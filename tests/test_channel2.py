@@ -2,6 +2,7 @@ import dataclasses
 
 import numpy as np
 import pandas as pd
+import pytest
 
 from src import analogs, channel2, config
 from src import pool as pool_mod
@@ -203,3 +204,48 @@ def test_model_path_without_fpnet_logits_and_empty_molecule(tmp_path):
     assert set(ranked["m1"]) == {"X", "Y"}
     query.loc[0, "adduct"] = "[M+2H]2+"
     assert channel2.predict_channel2(query, pool, index, {}, channel2.Channel2Params(), model=model)["m1"] == []
+
+
+def test_fp_term_z_without_mist_is_todays_fpnet_term():
+    fp = np.array([3.0, 1.0, 2.0, 5.0])
+    assert np.array_equal(channel2.fp_term_z(fp, None), channel2.standardize(fp))
+    assert np.array_equal(channel2.fp_term_z(fp, np.full(4, np.nan)), channel2.standardize(fp))
+    assert channel2.fp_term_z(None, None) is None
+
+
+def test_fp_term_z_averages_views_only_where_mist_scored():
+    fp = np.array([3.0, 1.0, 2.0, 5.0])
+    mist = np.array([0.9, np.nan, 0.1, 0.5])
+    out = channel2.fp_term_z(fp, mist)
+    fp_z = channel2.standardize(fp)
+    mist_z = channel2.standardize(mist[[0, 2, 3]])
+    assert np.allclose(out[[0, 2, 3]], (fp_z[[0, 2, 3]] + mist_z) / 2)
+    assert out[1] == fp_z[1]
+
+
+def test_fp_term_z_mist_alone_when_fpnet_missing():
+    mist = np.array([0.9, np.nan, 0.1])
+    out = channel2.fp_term_z(None, mist)
+    assert np.allclose(out[[0, 2]], channel2.standardize(mist[[0, 2]])) and out[1] == 0.0
+
+
+def test_rank_evidence_mist_view(tmp_path):
+    # _setup: candidates X, Y (mass 200) and analog R; FPNet z favours Y (see test_fpnet_term_reorders...)
+    pool, index, query = _setup(tmp_path)
+    fp_packed = np.packbits(np.array([[0, 0, 0, 0], [1, 0, 0, 0], [0, 1, 1, 1]], np.uint8), axis=1)  # R, X, Y
+    z = np.array([-5.0, 5.0, 5.0, 5.0], np.float32)
+    params = channel2.Channel2Params(w=1.0, v=10.0)
+    evidence = channel2.gather_evidence(query, pool, index, params)
+    base = channel2.rank_evidence(evidence, pool, index, {}, params, z=z, fp_packed=fp_packed)
+    assert base[0] == "Y"
+    # MIST returning None, or all NaN, leaves the shipped order untouched
+    assert channel2.rank_evidence(evidence, pool, index, {}, params, z=z, fp_packed=fp_packed,
+                                  mist_fn=lambda cand: None) == base
+    assert channel2.rank_evidence(evidence, pool, index, {}, params, z=z, fp_packed=fp_packed,
+                                  mist_fn=lambda cand: np.full(len(cand), np.nan)) == base
+    # MIST favouring X cancels FPNet (mean z = 0 for both) -> the analog evidence (X-like) decides
+    likes_x = lambda cand: np.where(pool.inchikey14[cand] == "X", 1.0, 0.0)  # noqa: E731
+    assert channel2.rank_evidence(evidence, pool, index, {}, params, z=z, fp_packed=fp_packed,
+                                  mist_fn=likes_x)[0] == "X"
+    with pytest.raises(ValueError):
+        channel2.rank_evidence(evidence, pool, index, {}, params, model=object(), mist_fn=likes_x)

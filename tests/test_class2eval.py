@@ -1,3 +1,4 @@
+import dataclasses
 import time
 
 import numpy as np
@@ -294,3 +295,27 @@ def test_choose_v_prefers_the_smallest_v_not_significantly_worse():
     assert class2eval.choose_v(flat, {0.0: 0.0, 1.0: 0.0}) == 0.0
     # a clear, consistent gain is kept
     assert class2eval.choose_v({0.0: base, 1.0: base + 0.05}, {0.0: 0.0, 1.0: 0.0}) == 1.0
+
+
+def test_prepare_molecules_mist_fns_feed_channel2_rr(tmp_path):
+    frame = pd.DataFrame({"inchikey14": ["A1", "T", "D1"], "smiles": ["a1", "t", "d1"],
+                          "neutral_mass": [150.0, 200.0, 200.0001], "source": ["train", "coconut", "coconut"]})
+    fps = np.stack([_fp_bits({1, 2, 3}), _fp_bits({1, 2, 3, 4}), _fp_bits({7, 8, 9})])
+    pool_mod.save_pool(frame, fps, tmp_path)
+    pool = pool_mod.load_pool(tmp_path)
+    index = analogs.AnalogIndex(np.array(["A1"], dtype=object), np.array([150.0]),
+                                fastsim.pack_spectra([np.array([1.0])], [np.array([1.0])]),
+                                pool.fingerprints[[pool.row_of["A1"]]])
+    ev = channel2.MoleculeEvidence(200.0, pool_mod.window(pool, 200.0, 8.5), np.array([0], dtype=np.int64), np.array([0.9]))
+    fp_packed = np.packbits(np.array([[0, 0], [0, 1], [1, 0]], np.uint8), axis=1)  # A1, T, D1
+    fp_logits = {"T": np.array([5.0, -5.0], np.float32)}  # favours D1
+    params = dataclasses.replace(channel2.SHIPPED_PARAMS, w=0.0)
+    plain = class2eval.prepare_molecules({"T": ev}, {}, pool, index, frozenset(), fp_logits, fp_packed)
+    none = class2eval.prepare_molecules({"T": ev}, {}, pool, index, frozenset(), fp_logits, fp_packed,
+                                        mist_fns={"T": lambda cand: None})
+    assert none[0].mist is None
+    assert np.array_equal(class2eval.channel2_rr(none, params), class2eval.channel2_rr(plain, params))
+    assert class2eval.channel2_rr(plain, params).tolist() == [0.5]  # D1 first
+    likes_t = {"T": lambda cand: np.where(pool.inchikey14[cand] == "T", 1.0, 0.0)}
+    mixed = class2eval.prepare_molecules({"T": ev}, {}, pool, index, frozenset(), fp_logits, fp_packed, mist_fns=likes_t)
+    assert class2eval.channel2_rr(mixed, params).tolist() == [1.0]  # tie on the mean z, T wins on mass error

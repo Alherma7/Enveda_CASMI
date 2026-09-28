@@ -54,6 +54,24 @@ def standardize(x: np.ndarray) -> np.ndarray:
     return (x - x.mean()) / sd if sd > 1e-9 else np.zeros(len(x))
 
 
+def fp_term_z(fp: np.ndarray | None, mist: np.ndarray | None) -> np.ndarray | None:
+    """The FPNet term's z (MIST spec, Section 4.3): today's standardize(fp) when MIST has no score;
+    otherwise the mean of z_FPNet and z_MIST on candidates MIST scored (z_MIST standardized over
+    those candidates only), z_FPNet elsewhere; MIST alone (0 elsewhere) when FPNet is missing."""
+    fp_z = None if fp is None else standardize(fp)
+    if mist is None:
+        return fp_z
+    mist = np.asarray(mist, dtype=np.float64)
+    scored = ~np.isnan(mist)
+    if not scored.any():
+        return fp_z
+    mist_z = np.zeros(len(mist))
+    mist_z[scored] = standardize(mist[scored])
+    if fp_z is None:
+        return mist_z
+    return np.where(scored, (fp_z + mist_z) / 2.0, fp_z)
+
+
 def combined_score(lib: np.ndarray, analog: np.ndarray, params: Channel2Params, fp_z: np.ndarray | None = None) -> np.ndarray:
     """lib + w * analog (+ v * fp_z unless the best lib reaches fp_max_lib), except candidates
     with lib >= gate_tau, which score GATE_BONUS + lib (above every ungated candidate, ordered by lib)."""
@@ -197,9 +215,13 @@ def rank_evidence(
     fp_packed=None,
     model=None,
     n_spectra: int = 1,
+    mist_fn=None,
 ) -> list[str]:
     """Without `model`: the shipped formula (unchanged). With a trained ranker (sub-project C):
-    gated candidates first by library score, the rest by the model, ties by mass error."""
+    gated candidates first by library score, the rest by the model, ties by mass error.
+    `mist_fn(cand) -> scores | None`: the MIST view, averaged with FPNet (`fp_term_z`; formula only)."""
+    if model is not None and mist_fn is not None:
+        raise ValueError("the MIST view is only wired into the formula, not the trained ranker")
     if model is not None:
         from src import ranker, ranker_features  # lightgbm only on the model path
 
@@ -217,7 +239,8 @@ def rank_evidence(
     analog = analog_scores(pool.fingerprints[cand], index.fingerprints[rows], sims, params.sim_power)
     lib = np.array([lib_hits.get(key, 0.0) for key in keys])
     fp = fp_candidate_scores(cand, z, fp_packed)
-    score = combined_score(lib, analog, params, None if fp is None else standardize(fp))
+    mist = None if mist_fn is None else mist_fn(cand)
+    score = combined_score(lib, analog, params, fp_term_z(fp, mist))
     mass_error = np.abs(pool.neutral_mass[cand] - evidence.target_mass)
     return keys[np.lexsort((mass_error, -score))].tolist()
 
@@ -238,6 +261,7 @@ def predict_channel2(
     fp_logits: dict | None = None,
     fp_packed=None,
     model=None,
+    mist_scorer=None,
 ) -> dict[str, list[str]]:
     ranked = {}
     for molecule_id, molecule_rows in query_df.groupby("molecule_id", sort=False):
@@ -246,5 +270,6 @@ def predict_channel2(
         ranked[molecule_id] = rank_evidence(
             evidence, pool, index, lib_hits, params, exclude, z=(fp_logits or {}).get(molecule_id),
             fp_packed=fp_packed, model=model, n_spectra=len(molecule_rows),
+            mist_fn=None if mist_scorer is None else (lambda cand, rows=molecule_rows: mist_scorer.scores(rows, cand)),
         )
     return ranked
