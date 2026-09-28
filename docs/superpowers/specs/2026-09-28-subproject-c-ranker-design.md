@@ -84,8 +84,8 @@ Fixed hyperparameters (no grid search): `num_leaves=15`, `min_data_in_leaf=50`,
 
 1. Held-out set H = `tuning` ∪ `report_b` ∪ `report_a` ∪ `internal_val_np`, where
    `internal_val_np` = `internal_val` structures that are in COCONUT and have at least one
-   spectrum in a natural-product library (`class2eval.TUNING_LIBS` plus
-   `enveda-np-examples`). One reference library and one analog index are built without any
+   spectrum in a natural-product library (`class2eval.TUNING_LIBS`; every
+   `enveda-np-examples` structure is already in `report_a`). One reference library and one analog index are built without any
    spectrum of H (Class-2 condition for all of them at once). Leak check: zero exact
    inchikey14 self-matches (`class2eval.check_no_leaks`).
    *Cost of the global exclusion:* the reference set loses ~5% of structures relative to the
@@ -115,7 +115,11 @@ Tested first on a reduced scratchpad sample that includes the worst hub molecule
 - `channel2.predict_channel2` and `submission.build_channel2_submission` pass a
   `ranker_path`; a given path that does not exist raises `FileNotFoundError` (never a silent
   fall-back to the formula, same rule as the FPNet weights).
-- `class2eval`: an RR function that scores a prepared molecule with a model, for the notebook.
+- `channel2.candidate_arrays(...)`: the per-candidate arrays (`lib`, Tanimoto to the restricted
+  analogs, their sims and distances, raw `f.z`, mass error) computed once, shared by the model
+  path of `rank_evidence` and by the dataset builder, so both see identical inputs.
+- Evaluation helpers (folds, per-group RR, OOF cross-validation, paired deltas) live in a new
+  `src/ranker_eval.py` rather than in `class2eval`.
 
 ## 5. Validation (notebook `notebooks/06_ranker.ipynb`, Spanish, 4-part format; user runs cells)
 
@@ -123,9 +127,12 @@ Tested first on a reduced scratchpad sample that includes the worst hub molecule
 by inchikey14 (all draws of a molecule in one fold; groups factorized to integers before
 GroupKFold, per the `np.isin` object-dtype lesson). Out-of-fold RR@25 per molecule, averaged
 over draws, vs the shipped formula on the same candidates; paired bootstrap CI.
-- **Control (must pass before anything else is read):** a model with `formula_score` as its
-  only feature reproduces the formula's RR (mean delta within ±0.002). Otherwise stop: the
-  plumbing is wrong.
+- **Control (must pass before anything else is read):** the `formula_score` column, scored
+  through the ranker's own evaluation path (`ranker.order_candidates` + `ranker_eval.group_rr`),
+  reproduces **exactly** the RR that the independent `class2eval.channel2_rr` computed for the
+  same group at build time (stored as `formula_rr`). Otherwise stop: the plumbing is wrong.
+  (A LightGBM model on `formula_score` alone is not used as the control: histogram binning
+  and small trees create ties, so it cannot reproduce the formula by construction.)
 - **Filter:** the ranker is not submitted if its CI is entirely below 0.
 
 **Step 1b — does `internal_val_np` help?** Same folds; in each fold, train with and without
