@@ -112,3 +112,10 @@ def test_molecule_predictions_one_entry_per_usable_formula():
 def test_max_peaks_matches_massspecgym_preprocessing():
     # MassSpecGym's default_subformulae JSONs (mist_msg.pt's training input) cap at 60 peaks, not MIST's 50
     assert mist_view.MAX_PEAKS == 60
+
+
+@pytest.mark.skipif(not (mist_view.Path("models/mist/mist_check.npz").exists()
+                         and mist_view.Path("models/mist/mist_msg.pt").exists()), reason="checkpoint not local")
+def test_self_check_reproduces_the_stored_predictions():
+    model = mist_view.load_encoder("models/mist/mist_msg.pt")
+    assert mist_view.self_check_max_diff(model, "models/mist/mist_check.npz") < 1e-5

@@ -318,6 +318,17 @@ test molecule from its LC-MS/MS spectra, scored by MRR@25. See
   (C2 drops to +0.023); every C1 CI entirely < 0 -> not the fix. Untested: a Class-1 table whose FPNet
   logits are in-sample (as for real Class-1 test molecules); the LB losses already included that effect. **Sub-project C CLOSED as a negative result (2026-09-28);** kernel
   stays `RANKER = None` (0.317); `src/ranker*.py` kept, tested, for a future stronger Class-2 signal.
+- **MIST view (2026-09-29, plan `2026-09-28-mist-view.md`, notebook 07) — pre-registered before upload.**
+  One change vs the shipped R1+R2 v=4 (0.317): the FPNet term becomes `v * mean(z_FPNet, z_MIST)`, MIST =
+  FRIGID's pretrained MassSpecGym encoder (`mist_msg.pt`; host: MIST encoders released with FRIGID are
+  eligible, thread 2026-09-27). Equivalence check (Task 3) PASS after `MAX_PEAKS` 50 -> 60. Notebook 07 on
+  report A: MIST alone vs mass alone +0.415 CI [+0.361, +0.469]; send rule met: A2 +0.118 CI [+0.089, +0.148],
+  A1 +0.040 CI [+0.022, +0.059]. **Contaminated:** 214/250 report-A molecules are in MassSpecGym's training
+  fold, and 99.2% of MassSpecGym molecules are in our train, so the test's Class-2 molecules are almost never
+  seen by MIST. On the 36 unseen molecules MIST alone = FPNet alone (0.429 vs 0.428) and the combination gives
+  A2 +0.027 CI [−0.012, +0.069], A1 +0.011 CI [−0.015, +0.038]. Coverage 84% of report A (molecule, draw),
+  93% of visible test molecules; MIST adds ~2.5 min to the kernel. **Prediction (wide): LB in [0.305, 0.335],
+  central 0.320; adopt only if > 0.319.**
 
 ## Validation policy (2026-09-26, plan `2026-09-26-harness-diagnosis-and-fpnet-retrain.md` Task 2.1)
 

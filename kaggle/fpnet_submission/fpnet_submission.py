@@ -1,4 +1,5 @@
-"""Kaggle submission notebook: Channel 1 + Channel 2 + FPNet (sub-project B) + trained ranker (sub-project C).
+"""Kaggle submission notebook: Channel 1 + Channel 2 + FPNet (sub-project B) + trained ranker (sub-project C)
++ MIST view (spec 2026-09-28-mist-view-design.md).
 
 Runs offline. The project's `src/` package comes from the private
 `alherma7/casmi2026-src` dataset (FPNet weights: private `alherma7/casmi2026-fpnet`) (see kaggle/README.md); all the logic lives in
@@ -46,6 +47,8 @@ RANKER = None  # LB: with-lib 0.247, no-lib 0.297 < formula 0.317 (README, 2026-
 RANKER_CHECKS = {"ranker_r1r2.txt": "ranker_check.parquet",  # self-check sample saved with each model
                  "ranker_r1r2_nolib.txt": "ranker_r1r2_nolib_check.parquet",
                  "ranker_r1r2_mixed.txt": "ranker_r1r2_mixed_check.parquet"}
+# MIST view averaged with FPNet, spec 2026-09-28 (dataset alherma7/casmi2026-mist); False = shipped 0.317
+MIST = True
 VIEWS, FP_NAME = RUNS[RUN]
 params = channel2.SHIPPED_PARAMS if V_PROBE is None else dataclasses.replace(channel2.SHIPPED_PARAMS, v=V_PROBE)
 if FP_MAX_LIB is not None:
@@ -66,6 +69,23 @@ if RANKER is not None:
     assert np.allclose(got, check["expected"].to_numpy(), atol=1e-6), "ranker self-check failed"
     print(f"lightgbm {lightgbm.__version__}; ranker self-check ok on {len(check)} rows", flush=True)
 
+mist_ckpt = mist_dir = None
+if MIST:
+    import importlib.util
+    import subprocess
+
+    if importlib.util.find_spec("rdkit") is None:  # the Kaggle image has no RDKit; the wheel ships in casmi2026-mist
+        wheel = find_one("rdkit-*.whl")
+        subprocess.run([sys.executable, "-m", "pip", "install", "--no-index", "--no-deps", str(wheel)], check=True)
+    from src import mist_view
+
+    mist_ckpt = find_one("mist_msg.pt")
+    worst = mist_view.self_check_max_diff(mist_view.load_encoder(mist_ckpt), find_one("mist_check.npz"))
+    if not worst < 1e-5:
+        raise RuntimeError(f"MIST self-check failed: max diff {worst}")
+    mist_dir = find_one(mist_view.MORGAN_FILE).parent
+    print(f"MIST self-check ok (max diff {worst:.1e}); assets in {mist_dir}", flush=True)
+
 start = time.time()
 frame = submission.build_channel2_submission(
     find_one("train.parquet"),
@@ -76,6 +96,8 @@ frame = submission.build_channel2_submission(
     fpnet_fp_name=FP_NAME,
     fpnet_views=[(find_one(name), view) for name, view in VIEWS],
     ranker_path=ranker_path,
+    mist_checkpoint=mist_ckpt,
+    mist_dir=mist_dir,
 )
 frame.to_csv("/kaggle/working/submission.csv", index=False)
 

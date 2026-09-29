@@ -85,3 +85,21 @@ kaggle kernels push -p kaggle/fpnet_train_all
 kaggle kernels push -p kaggle/fpnet_train_no_enveda180
 kaggle kernels output alherma7/casmi2026-fpnet-train-all -p models/fpnet/all   # when complete
 ```
+
+
+## MIST view (`fpnet_submission/`, `MIST = True`)
+
+Private dataset `alherma7/casmi2026-mist` (license "other": the checkpoint is CC BY-NC 4.0 and the pool
+assets are train-derived). Staged flat, from the repo root with a relative staging dir:
+
+```bash
+python scripts/build_mist_check.py            # models/mist/mist_check.npz (self-check, run locally)
+mkdir -p mist_stage && cp models/mist/mist_msg.pt models/mist/mist_check.npz   models/mist/wheels/rdkit-2026.3.3-cp312-cp312-manylinux_2_28_x86_64.whl   data/processed/pool/fp_morgan4096.npy data/processed/pool/mist_formula.npy   kaggle/mist_dataset/dataset-metadata.json mist_stage
+kaggle datasets create -p mist_stage
+mkdir -p src_stage && cp src/*.py kaggle/src_dataset/dataset-metadata.json src_stage   # now with mist_model.py, mist_view.py
+kaggle datasets version -p src_stage -m "src with MIST view"
+kaggle kernels push -p kaggle/fpnet_submission
+```
+
+The Kaggle image has no RDKit: the kernel installs the wheel from the dataset offline (`--no-index`), then
+recomputes the stored predictions of `mist_check.npz` and stops if they differ by more than 1e-5.

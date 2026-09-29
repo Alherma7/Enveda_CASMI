@@ -182,3 +182,18 @@ class MistScorer:
             return None
         out = candidate_scores(preds, cand_formulas, np.asarray(self.morgan[cand]))
         return None if np.isnan(out).all() else out
+
+
+def self_check_max_diff(model, check_path) -> float:
+    """Max |prediction - stored| over the synthetic spectra of models/mist/mist_check.npz
+    (scripts/build_mist_check.py): proves a deployed copy loads and runs MIST identically."""
+    check = np.load(check_path)
+    worst = 0.0
+    for formula, mz, precursor, expected in zip(check["formulas"], check["mz"], check["precursor"], check["expected"]):
+        rows = pd.DataFrame({"ms2_mzs": [mz], "ms2_normalized_intensities": [check["intensity"]],
+                             "precursor_mz": [precursor], "adduct": ["[M+H]+"]})
+        got = molecule_predictions(model, rows, {str(formula)}).get(str(formula))
+        if got is None:
+            return float("inf")
+        worst = max(worst, float(np.abs(got - expected).max()))
+    return worst
