@@ -329,6 +329,11 @@ test molecule from its LC-MS/MS spectra, scored by MRR@25. See
   A2 +0.027 CI [−0.012, +0.069], A1 +0.011 CI [−0.015, +0.038]. Coverage 84% of report A (molecule, draw),
   93% of visible test molecules; MIST adds ~2.5 min to the kernel. **Prediction (wide): LB in [0.305, 0.335],
   central 0.320; adopt only if > 0.319.**
+  **Result (2026-09-29): LB = 0.279** (ref 56665867, kernel v17): −0.038 vs 0.317, below the pre-registered
+  range -> **not adopted**, kernel back to `MIST = False` (shipped stays R1+R2 v=4, 0.317). Drift: LB delta /
+  local report-A delta = −0.038 / +0.118 (all 250; A1 +0.040), −0.038 / +0.027 on the 36 molecules MIST never
+  saw. Both A1 and A2 pointed the wrong way, the first time A1 misses the LB direction: the MIST contamination
+  is not the whole story (even the "unseen" subset said +). Not diagnosed further (no extra LB probe spent).
 
 ## Validation policy (2026-09-26, plan `2026-09-26-harness-diagnosis-and-fpnet-retrain.md` Task 2.1)
 

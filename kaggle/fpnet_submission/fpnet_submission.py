@@ -48,7 +48,7 @@ RANKER_CHECKS = {"ranker_r1r2.txt": "ranker_check.parquet",  # self-check sample
                  "ranker_r1r2_nolib.txt": "ranker_r1r2_nolib_check.parquet",
                  "ranker_r1r2_mixed.txt": "ranker_r1r2_mixed_check.parquet"}
 # MIST view averaged with FPNet, spec 2026-09-28 (dataset alherma7/casmi2026-mist); False = shipped 0.317
-MIST = True
+MIST = False  # LB with MIST 0.279 < formula 0.317 (README, 2026-09-29)
 VIEWS, FP_NAME = RUNS[RUN]
 params = channel2.SHIPPED_PARAMS if V_PROBE is None else dataclasses.replace(channel2.SHIPPED_PARAMS, v=V_PROBE)
 if FP_MAX_LIB is not None:
