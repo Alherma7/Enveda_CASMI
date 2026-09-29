@@ -1,0 +1,12 @@
+CFM-ID 4 pretrained models (trained on METLIN) — eligible for prize-winning solutions?
+
+Question: CFM-ID 4 stock ESI models were trained on METLIN (Wang et al. 2021); the public ISDB
+in-silico libraries (CC BY 4.0) were generated with them. Given the NIST/METLIN exclusion in
+earlier threads, are they eligible?
+
+David Healey
+Competition Host
+
+Posted a day ago (reply recorded 2026-09-29)
+
+Thanks for this question. CFM ID 4 is fine. It's published by a major lab in a major journal, so we'll proceed with the assumption that the authors had permission to distribute the weights.

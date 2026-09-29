@@ -1,0 +1,15 @@
+Clarifications: eligibility of public model weights, live grader version, accepted GPUs
+
+(Q1, public model weights, answered earlier by David Healey: "any open source models trained on
+train.parquet are fair game".)
+
+Marie Killian
+Competition Host
+
+Posted 15 hours ago (reply recorded 2026-09-29)
+
+We've clarified 2 and 3:
+
+2: The live scorer is identical to the published casmi-mean-reciprocal-rank v13. It has not changed. We are investigating the concerns raised in the thread you referenced.
+
+3: The P100s have been sunsetted. Here's a post with the announcement and suggestions of alternative options. (https://www.kaggle.com/discussions/product-announcements/735239)
