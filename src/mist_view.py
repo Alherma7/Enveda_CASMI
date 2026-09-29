@@ -62,7 +62,7 @@ def load_encoder(path, device: str = "cpu") -> torch.nn.Module:
 MIST_ION = {"[M+H]+": "[M+H]+", "[M+NH4]+": "[M+H3N+H]+", "[M-H2O+H]+": "[M-H2O+H]+",
             "[M-2H2O+H]+": "[M-H4O2+H]+", "[M+Na]+": "[M+Na]+", "[M+K]+": "[M+K]+"}
 # MIST's assign_subformulae defaults (samgoldman97/mist main_v2); plan Task 3 checks them on MSG's own JSON
-MASS_DIFF_PPM, INTEN_THRESH, MAX_PEAKS = 20.0, 0.001, 50
+MASS_DIFF_PPM, INTEN_THRESH, MAX_PEAKS = 20.0, 0.001, 60  # 60 = MassSpecGym preprocessing (Task 3)
 PEAK_TYPE_FRAG, PEAK_TYPE_CLS = 0, 3  # PeakFormula.cat_types
 
 

@@ -107,3 +107,8 @@ def test_molecule_predictions_one_entry_per_usable_formula():
                          "precursor_mz": [PRECURSOR, PRECURSOR], "adduct": ["[M+H]+", "[M-H]-"]})
     preds = mist_view.molecule_predictions(model, rows, {"C6H12O6", "C6H12O6Hg"})
     assert set(preds) == {"C6H12O6"} and preds["C6H12O6"].shape == (4096,)
+
+
+def test_max_peaks_matches_massspecgym_preprocessing():
+    # MassSpecGym's default_subformulae JSONs (mist_msg.pt's training input) cap at 60 peaks, not MIST's 50
+    assert mist_view.MAX_PEAKS == 60

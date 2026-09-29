@@ -38,9 +38,11 @@ for row in sample.itertuples():
     spec = mist_model.process_spec_file(meta, tuples, max_inten=mist_view.INTEN_THRESH, max_peaks=mist_view.MAX_PEAKS)
     ours = mist_model.get_output_dict(row.spec, spec, row.formula, "ppm", mist_view.MASS_DIFF_PPM, row.ionization)
     a, b = ours["output_tbl"], ref["output_tbl"]
+    # compared as a set: peaks tied in intensity come out in a different order, and the encoder pools the
+    # peaks as a set (order-invariant, measured: identical outputs on those spectra)
     ok = (a is None and b is None) or (
-        a is not None and b is not None and list(a["formula"]) == list(b["formula"])
-        and np.allclose(a["ms2_inten"], b["ms2_inten"], atol=1e-6))
+        a is not None and b is not None
+        and sorted(zip(a["formula"], np.round(a["ms2_inten"], 6))) == sorted(zip(b["formula"], np.round(b["ms2_inten"], 6))))
     same += ok
     differ += not ok
     if not ok and len(examples) < 5:
