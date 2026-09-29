@@ -334,6 +334,21 @@ test molecule from its LC-MS/MS spectra, scored by MRR@25. See
   local report-A delta = −0.038 / +0.118 (all 250; A1 +0.040), −0.038 / +0.027 on the 36 molecules MIST never
   saw. Both A1 and A2 pointed the wrong way, the first time A1 misses the LB direction: the MIST contamination
   is not the whole story (even the "unseen" subset said +). Not diagnosed further (no extra LB probe spent).
+- **Ranker with test-like Class-1 weights `c1w` (2026-09-29, branch `ranker-c1-reweight`) — pre-registered.**
+  Trigger: public notebooks built on Ahmed Berat Özer's pipeline reach 0.353-0.366 (his engine + 90-feature
+  LightGBM ranker alone, `casmi26-v2-baseline`, 0.354); his ranker orders all candidates and trains on
+  simulated Class 1/2/3 groups. Diagnosis of ours: the Class-1 training truths (one library queried, the
+  others kept) are near-duplicate uploads, 67% with lib >= 0.95; timsTOF queries against other instruments
+  (the test's case; `scripts/class1_timstof_target.py`, 2,288 enveda-180 structures, 5 draws, no FPNet, report
+  A unused) give **0% >= 0.95, median 0.79, 50.5% in 0.3-0.8, only 46% above the 0.8 gate** (report A1:
+  1.8%, 0.84). A mixed ranker therefore learns "mid library score = wrong". `scripts/train_ranker_c1w.py`:
+  notebook 06 section 8 recipe (121 rounds) with Class-1 groups reweighted per truth-lib bin to that target
+  (Kish-effective 782 of 6,665 groups). Control reproduces section 8 (A1 −0.1025); c1w vs formula: **A1 +0.022
+  CI [+0.003, +0.042], A2 +0.065 CI [+0.046, +0.085]** -> send rule met; adopt if LB > 0.322.
+  **Result: LB = 0.313** (kernel v18): inside the noise band of 0.317 -> **not adopted**, kernel back to
+  `RANKER = None`. Reading: the reweighting removed the Class-1 damage (rankers with lib 0.247 -> 0.313) but
+  the ranker's Class-2 gain on report A (+0.065) does not reach the LB, as with the no-lib ranker (A2 gain,
+  LB 0.297). Class-2 ordering on report A over-predicts the LB for our 16-feature ranker.
 
 ## Validation policy (2026-09-26, plan `2026-09-26-harness-diagnosis-and-fpnet-retrain.md` Task 2.1)
 
