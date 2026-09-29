@@ -43,10 +43,13 @@ RUNS = {  # name -> ([(checkpoint file, view), ...], pool fingerprint file); vie
 }
 RUN, V_PROBE, FP_MAX_LIB = "r1r2", None, None
 # Trained ranker for the ungated candidates (sub-project C, dataset alherma7/casmi2026-ranker); None = the formula.
-RANKER = None  # LB: with-lib 0.247, no-lib 0.297 < formula 0.317 (README, 2026-09-28)
+# LB: with-lib 0.247, no-lib 0.297 < formula 0.317 (README, 2026-09-28). c1w = mixed Class 1 + 2 with
+# test-like Class-1 weights (scripts/train_ranker_c1w.py; A1 +0.022, A2 +0.065; adopt if LB > 0.322)
+RANKER = "ranker_r1r2_c1w.txt"
 RANKER_CHECKS = {"ranker_r1r2.txt": "ranker_check.parquet",  # self-check sample saved with each model
                  "ranker_r1r2_nolib.txt": "ranker_r1r2_nolib_check.parquet",
-                 "ranker_r1r2_mixed.txt": "ranker_r1r2_mixed_check.parquet"}
+                 "ranker_r1r2_mixed.txt": "ranker_r1r2_mixed_check.parquet",
+                 "ranker_r1r2_c1w.txt": "ranker_r1r2_c1w_check.parquet"}
 # MIST view averaged with FPNet, spec 2026-09-28 (dataset alherma7/casmi2026-mist); False = shipped 0.317
 MIST = False  # LB with MIST 0.279 < formula 0.317 (README, 2026-09-29)
 VIEWS, FP_NAME = RUNS[RUN]
