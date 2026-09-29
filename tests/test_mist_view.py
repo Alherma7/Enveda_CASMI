@@ -69,6 +69,13 @@ def test_formula_and_morgan_match_rdkit():
     assert np.array_equal(np.unpackbits(packed), bits.astype(np.uint8))
 
 
+def test_formula_and_morgan_is_silent(capfd):
+    # the old RDKit call printed a deprecation warning per molecule: 727k lines on the pool build
+    capfd.readouterr()
+    mist_view.formula_and_morgan("OCC1OC(O)C(O)C(O)C1O")
+    assert "DEPRECATION" not in capfd.readouterr().err
+
+
 def test_formula_and_morgan_unparseable_smiles():
     formula, packed = mist_view.formula_and_morgan("not a smiles")
     assert formula == "" and not packed.any()

@@ -7,8 +7,8 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 import torch
-from rdkit import Chem, DataStructs
-from rdkit.Chem import AllChem
+from rdkit import Chem
+from rdkit.Chem import rdFingerprintGenerator
 from rdkit.Chem.rdMolDescriptors import CalcMolFormula
 
 from src import mist_model
@@ -114,6 +114,7 @@ def collate(items: list[dict]) -> dict:
 
 
 MORGAN_FILE, FORMULA_FILE = "fp_morgan4096.npy", "mist_formula.npy"
+_MORGAN = rdFingerprintGenerator.GetMorganGenerator(radius=2, fpSize=4096)
 
 
 def formula_and_morgan(smiles: str) -> tuple[str, np.ndarray]:
@@ -121,9 +122,7 @@ def formula_and_morgan(smiles: str) -> tuple[str, np.ndarray]:
     mol = Chem.MolFromSmiles(smiles) if isinstance(smiles, str) else None
     if mol is None:
         return "", np.zeros(512, dtype=np.uint8)
-    bits = np.zeros((0,), dtype=np.int8)
-    DataStructs.ConvertToNumpyArray(AllChem.GetMorganFingerprintAsBitVect(mol, 2, nBits=4096), bits)
-    return CalcMolFormula(mol), np.packbits(bits.astype(np.uint8))
+    return CalcMolFormula(mol), np.packbits(_MORGAN.GetFingerprintAsNumPy(mol).astype(np.uint8))
 
 
 def molecule_predictions(model, rows: pd.DataFrame, formulas) -> dict:

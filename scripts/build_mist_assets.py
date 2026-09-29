@@ -9,10 +9,15 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+from rdkit import RDLogger
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 from src import config, mist_view  # noqa: E402
+
+def _quiet_rdkit():
+    RDLogger.DisableLog("rdApp.*")  # one parse warning per odd pool SMILES floods the terminal
+
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
@@ -21,7 +26,7 @@ if __name__ == "__main__":
     pool_dir = config.DATA_PROCESSED_DIR / "pool"
     smiles = pd.read_parquet(pool_dir / "pool.parquet", columns=["smiles"])["smiles"].tolist()[: args.limit]
     t0 = time.time()
-    with Pool(8) as workers:
+    with Pool(8, initializer=_quiet_rdkit) as workers:
         results = workers.map(mist_view.formula_and_morgan, smiles, chunksize=2000)
     formulas = np.array([f for f, _ in results], dtype=str)
     morgan = np.stack([m for _, m in results])
