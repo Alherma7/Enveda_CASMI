@@ -395,6 +395,9 @@ test molecule from its LC-MS/MS spectra, scored by MRR@25. See
   in our Class-2 simulation: **LB >= 0.317** supports H1 (then the gate is too strict and a regime-mixed ranker
   should learn when a mid-range hit is right); **LB <= 0.310** means mid-range hits are mostly wrong on the test
   and weakens H1. Not adopted as shipped config unless > 0.322.
+  **Result: G1 = 0.316** (kernel v19): between the two pre-registered bounds, equal to 0.317 within noise ->
+  gate 0.7 changes nothing measurable; H1 neither supported nor weakened by this probe; not adopted, kernel back
+  to `GATE_PROBE = None` (gate 0.8).
 - **Evidence ranker, step 1 — signal test (2026-09-30, branch `ranker-evidence`, spec/plan
   `2026-09-30-evidence-ranker`).** Own MetFrag-lite with parsimony (`src/fragments.py`, numba, 0.48 ms/structure),
   FPNet single/merged views and cosine, analog ranks (`src/evidence.py`); library-hit candidates pinned at their
