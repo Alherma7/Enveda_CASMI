@@ -407,6 +407,8 @@ def main(argv=None) -> list:
     parser.add_argument("--lr-floor", type=float, default=0.0)
     parser.add_argument("--beta2", type=float, default=0.999)
     parser.add_argument("--val-exclude-only-lib", action="append", default=[])
+    parser.add_argument("--seed", type=int, default=config.RANDOM_STATE,
+                        help="training randomness only (init, batches, negatives, augmentation); the validation set stays fixed")
     args = parser.parse_args(argv)
 
     cohorts = fpnet_data.load_cohorts(args.cohorts)
@@ -426,8 +428,10 @@ def main(argv=None) -> list:
                       d=args.d, layers=args.layers, log_every=args.log_every,
                       max_seconds=None if args.max_hours is None else args.max_hours * 3600,
                       contrastive_k=args.contrastive_k, contrastive_lam=args.contrastive_lam, augment=args.augment,
-                      merge_p=args.merge_p, val_every=args.val_every, lr_floor=args.lr_floor, beta2=args.beta2)
+                      merge_p=args.merge_p, val_every=args.val_every, lr_floor=args.lr_floor, beta2=args.beta2,
+                      seed=args.seed)
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    torch.manual_seed(cfg.seed)  # the initial weights too, not only training (they were unseeded before --seed)
     model = fpnet.FPNet(len(bits), d=cfg.d, layers=cfg.layers).to(device)
     fpnet.check_compatible(model, fp_packed)
     metric = "hardneg_top1" if cfg.val_every else "window_mrr"

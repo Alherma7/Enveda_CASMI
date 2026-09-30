@@ -304,3 +304,34 @@ def test_main_trains_with_the_public_recipe_flags(tmp_path):
     assert [h["step"] for h in history] == [1, 2, 3, 4] and "hardneg_top1" in history[0]
     ck = torch.load(tmp_path / "run" / "best.pt", weights_only=False)
     assert ck["step"] in {1, 2, 3, 4} and ck["extra"]["config"]["merge_p"] == 0.6
+
+
+def test_main_seed_changes_training_but_not_validation(tmp_path):
+    rows = []
+    for key, peaks in {"A": [50.0, 70.0], "B": [60.0, 90.0], "C": [55.0, 95.0]}.items():
+        for _ in range(4):
+            rows.append({"inchikey14": key, "ingest_lib": "riken", "precursor_mz": 101.0, "adduct": "[M+H]+",
+                         "ms2_mzs": peaks, "ms2_normalized_intensities": [1.0, 0.5]})
+    pd.DataFrame(rows).to_parquet(tmp_path / "train.parquet")
+    ss.build_store(tmp_path / "train.parquet", tmp_path / "store", log=lambda _m: None)
+    pool_frame = pd.DataFrame({"inchikey14": ["A", "B", "C"], "smiles": ["a", "b", "c"],
+                               "neutral_mass": [100.0, 100.0002, 100.0004], "source": ["train"] * 3})
+    pool_mod.save_pool(pool_frame, np.zeros((3, 256), np.uint8), tmp_path / "pool")
+    np.save(tmp_path / "fp.npy", np.packbits(np.eye(3, 16, dtype=np.uint8), axis=1))
+    np.save(tmp_path / "bits.npy", np.arange(16))
+    from src import fpnet_data
+    fpnet_data.save_cohorts(tmp_path / "cohorts.json", {"tuning": ["X"], "report_a": ["Y"], "report_b": ["Z"],
+                                                        "train": ["A", "B"], "internal_val": ["C"]})
+
+    def run(seed, out):
+        fpnet_train.main([
+            "--out", str(tmp_path / out), "--epochs", "1", "--batch-size", "4", "--d", "32", "--layers", "1",
+            "--cohorts", str(tmp_path / "cohorts.json"), "--bits", str(tmp_path / "bits.npy"),
+            "--pool-dir", str(tmp_path / "pool"), "--fp-path", str(tmp_path / "fp.npy"),
+            "--store-dir", str(tmp_path / "store"), "--max-hours", "1", "--seed", str(seed),
+        ])
+        model, _bits = fpnet.load_checkpoint(tmp_path / out / "last.pt")
+        return next(model.parameters()).detach().numpy().copy()
+
+    a, a_again, b = run(1, "a"), run(1, "a2"), run(2, "b")
+    assert np.allclose(a, a_again) and not np.allclose(a, b)

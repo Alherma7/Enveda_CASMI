@@ -14,7 +14,8 @@ import sys
 import time
 from pathlib import Path
 
-RUN = "s_ctr_aug"
+SEED = 1  # 2026-09-30 seed bag; R1/R2 of 2026-09-26 were the default seed (config.RANDOM_STATE)
+RUN = f"s_ctr_aug_seed{SEED}"
 EXTRA_ARGS = ["--contrastive-k", "63", "--augment", "--val-every", "2000", "--lr-floor", "0.02", "--beta2", "0.98",
               "--val-exclude-only-lib", "enveda-180"]
 SESSION_HOURS = 11.3  # Kaggle GPU sessions stop at 12 h
@@ -49,5 +50,5 @@ fpnet_train.main([
     "--out", f"/kaggle/working/{RUN}", "--epochs", str(EPOCHS), "--max-hours", f"{hours_left:.2f}",
     "--cohorts", str(inputs / "cohorts.json"), "--bits", str(inputs / "bits.npy"),
     "--fp-path", str(inputs / "fp_fpnet.npy"), "--pool-dir", str(find_one("pool.parquet").parent),
-    "--store-dir", str(store_dir), "--log-every", "500", *EXTRA_ARGS,
+    "--store-dir", str(store_dir), "--log-every", "500", "--seed", str(SEED), *EXTRA_ARGS,
 ])
