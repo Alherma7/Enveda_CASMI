@@ -150,20 +150,25 @@ def main(argv=None):
     pd.DataFrame([delta_row("all, no frag_*", rr_abl, rr_base), delta_row("all, with frag_* (same seeds as above)",
                                                                            rr_model, rr_base)]).to_csv(out / "ablation.csv", index=False)
 
-    c1_all = load(args.data_c1, ("tuning", "internal_val_np"))
-    in_folds = c1_all["molecule"].isin(set(folds)).to_numpy()  # c1 molecules outside the Class-2 folds: no OOF model
-    c1 = c1_all[in_folds].reset_index(drop=True)
-    c1_scores, scored = score_by_fold(c1, folds, models)
-    c1_model = keyed(c1, ranker_eval.group_rr(c1, c1_scores, TAU, pinned=True))
-    c1_base = keyed(c1, ranker_eval.group_rr(c1, c1["formula_score"].to_numpy(np.float64), TAU))
-    pd.DataFrame([delta_row("class1 tuning + internal_val_np (OOF)", c1_model, c1_base)]
-                 ).assign(molecules_without_oof_model=int(c1_all.loc[~in_folds, "molecule"].nunique())).to_csv(out / "class1.csv", index=False)
+    have_c1 = (args.data_c1 / "tuning.parquet").exists()
+    if not have_c1:
+        log(f"no Class-1 tables in {args.data_c1}: Class-1 filter and report A class 1 skipped (signal test)")
+    c1_all = load(args.data_c1, ("tuning", "internal_val_np")) if have_c1 else None
+    if have_c1:
+        in_folds = c1_all["molecule"].isin(set(folds)).to_numpy()  # c1 molecules outside the Class-2 folds: no OOF model
+        c1 = c1_all[in_folds].reset_index(drop=True)
+        c1_scores, scored = score_by_fold(c1, folds, models)
+        c1_model = keyed(c1, ranker_eval.group_rr(c1, c1_scores, TAU, pinned=True))
+        c1_base = keyed(c1, ranker_eval.group_rr(c1, c1["formula_score"].to_numpy(np.float64), TAU))
+        pd.DataFrame([delta_row("class1 tuning + internal_val_np (OOF)", c1_model, c1_base)]
+                     ).assign(molecules_without_oof_model=int(c1_all.loc[~in_folds, "molecule"].nunique())).to_csv(out / "class1.csv", index=False)
 
     rounds = max(1, int(np.median(iters)))
     final = [ranker.train(frame[trainable(frame)], features, num_boost_round=rounds, params=seed_params(s)) for s in seeds]
     log(f"final bag: {len(final)} models x {rounds} rounds")
     ra_rows = []
-    for label, directory in (("report A class 2", args.data), ("report A class 1", args.data_c1)):
+    for label, directory in ((("report A class 2", args.data), ("report A class 1", args.data_c1)) if have_c1
+                             else (("report A class 2", args.data),)):
         ra = load(directory, ("report_a",))
         s = np.mean([ranker.predict(m, ra) for m in final], axis=0)
         ra_rows.append(delta_row(label, keyed(ra, ranker_eval.group_rr(ra, s, TAU, pinned=True)),
