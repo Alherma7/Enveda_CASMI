@@ -7,7 +7,7 @@ import numpy as np
 from numba import njit
 from rdkit import Chem, RDLogger
 
-from src import config
+from src import config, similarity
 
 RDLogger.DisableLog("rdApp.*")
 H_MASS = 1.00782503207
@@ -102,3 +102,44 @@ def fragment_masses(smiles: str) -> tuple[np.ndarray, np.ndarray]:
 @lru_cache(maxsize=50_000)
 def cached_fragment_masses(smiles: str) -> tuple[np.ndarray, np.ndarray]:
     return fragment_masses(smiles)
+
+
+def query_spectra(rows) -> list:
+    """Per query spectrum: the top-30 cleaned peaks (precursor+2 Da strip, linear intensities summing to 1) and
+    whether it is positive mode; spectra with no peak left are dropped."""
+    out = []
+    for mz, it, prec, mode in zip(rows["ms2_mzs"], rows["ms2_normalized_intensities"], rows["precursor_mz"],
+                                  rows["ionization_mode"]):
+        clean_mz, clean_it = similarity.clean_spectrum(np.asarray(mz, float), np.asarray(it, float), precursor_mz=prec,
+                                                       max_peaks=TOP_PEAKS, intensity_power=1.0, entropy_weight=False)
+        if len(clean_mz):
+            out.append((clean_mz, clean_it / clean_it.sum(), mode == "positive"))
+    return out
+
+
+def _ions(masses, cuts, positive):
+    shifts = POS_SHIFTS if positive else NEG_SHIFTS
+    carrier = -config.ELECTRON_MASS if positive else config.ELECTRON_MASS
+    ions = (masses[:, None] + shifts[None, :] * H_MASS + carrier).ravel()
+    weight = np.repeat(np.where(cuts == 1, 1.0, TWO_CUT_WEIGHT), len(shifts))
+    order = np.argsort(ions, kind="stable")
+    return ions[order], weight[order]
+
+
+def explained(masses, cuts, spectra) -> tuple[float, float]:
+    """Mean over spectra of the explained intensity (best ion within TOL_DA per peak, weight 1 for one-cut and
+    TWO_CUT_WEIGHT for two-cut fragments) and of the number of explained peaks; (0, 0) without masses or spectra."""
+    if len(masses) == 0 or not spectra:
+        return 0.0, 0.0
+    tables = {}
+    scores, counts = [], []
+    for mz, inten, positive in spectra:
+        if positive not in tables:
+            tables[positive] = _ions(np.asarray(masses, float), np.asarray(cuts), positive)
+        ions, weight = tables[positive]
+        lo = np.searchsorted(ions, mz - TOL_DA, "left")
+        hi = np.searchsorted(ions, mz + TOL_DA, "right")
+        best = np.array([weight[a:b].max() if b > a else 0.0 for a, b in zip(lo, hi)])
+        scores.append(float((best * inten).sum()))
+        counts.append(float((best > 0).sum()))
+    return float(np.mean(scores)), float(np.mean(counts))
