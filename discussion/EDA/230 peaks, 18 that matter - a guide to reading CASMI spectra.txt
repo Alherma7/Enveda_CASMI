@@ -1,0 +1,20 @@
+starkhushi · 545th · Posted 14 days ago (exported 2026-09-30, pasted by the user)
+230 peaks, 18 that matter: a guide to reading CASMI spectra
+
+Summary of the post (full text was pasted in chat on 2026-09-30):
+1. Instrument: ionise -> select precursor -> fragment -> record m/z + intensity.
+2. Neutral mass = precursor minus adduct ([M+H]+ -1.00728, [M+Na]+ -22.98922, [M-H]- +1.00728,
+   [M+CH2O2-H]- -44.99820). Multi-adduct molecules in visible test agree to a median 1.3 ppm.
+3. Median 230 peaks; 93% below 1% of base peak; median 18 peaks after a 1% floor.
+4. Neutral losses (H2O 18.0106, NH3 17.0265, CO2 43.9898, HCOOH 46.0055, hexose 162.0528) name the
+   group that fell off; a neutral-loss channel finds structural relatives better.
+5. Collision energy: intensity-weighted mean fragment m/z / precursor (positive, median) =
+   0.64 / 0.44 / 0.36 at 20 / 40 / 60 eV -> energies complementary.
+6. Several spectra per molecule_id; 97 of 400 visible-test molecules have both polarities.
+7. Gotchas: use collision_energy_ev (collision_energy_orig is negative in negative mode); only 56% of
+   test spectra contain a peak at the precursor m/z; stereo is free (InChIKey14 after tautomer
+   canonicalisation).
+
+Reply, nafspf (1 h before export): asks how to handle adduct [Cat]2+; row 57 labelled [M+Na]+ with
+precursor 303.2319 but SMILES exact mass 302.2246 (fits [M+H]+); some precursors ~2x the SMILES mass
+while the adduct says M, not 2M; asks whether precursor_mz/adduct are reliable for neutral mass.
