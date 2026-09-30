@@ -36,6 +36,10 @@ no acierta el signo de los envíos con diferencia clara en el LB, no lo usamos p
 
 **Nota de transparencia:** Claude ejecutó `scripts/backtest_bench.py` para comprobar que funciona, así que ya vio la
 tabla de resultados antes de que ejecutes esto; la regla de la sección 4 es la del plan (commit anterior), sin cambios.
+Tras una revisión independiente (Opus) el error típico del LB se calcula con **un solo sorteo** (el test es un sorteo;
+la media de 5 sorteos lo subestimaba ~20 %) y se añadieron los pasos acumulados de `v` (0→1, 0→2, 0→4), que ya estaban
+en las tablas del diagnóstico. La sección 5 recoge las tres pruebas posteriores, cada una con su criterio escrito antes
+de ejecutarla (registro `.superpowers/sdd/2026-09-30-isomer-bench/progress.md`).
 """)
 
 md(r"""
@@ -151,6 +155,46 @@ print(decision.to_string(index=False))
 clear = decision[decision["claro"]]
 print(f"\npares claros: {len(clear)}; aciertos: {int(clear['acierta'].sum())}")
 print("BANCO ACEPTADO" if len(clear) and clear["acierta"].all() else "BANCO NO ACEPTADO: paramos antes del ranker")
+""")
+findings()
+
+md(r"""
+## 5. ¿Por qué report A sobrevalora los rankers? Tres pruebas
+
+**Qué analizamos:** tres explicaciones de por qué los rankers entrenados ganan en report A (+0.05 a +0.07 en la mezcla
+83 % clase 2 + 17 % clase 1) y pierden en el LB, cada una con su criterio escrito antes:
+1. **Moléculas "demasiado conocidas":** report A partido por la similitud (Tanimoto) de la molécula correcta con su
+   mejor análogo de train (`familiarity_split.csv`); se acepta si la mitad poco parecida acierta el signo de todos los
+   pares claros.
+2. **Pocos espectros por molécula:** nuestras tablas usan ~2.4 espectros por molécula; np-examples tiene 4.7 (hasta
+   17). Tablas reconstruidas con todos los espectros (`spectra_count_check.csv`); se acepta si la ganancia de los
+   rankers cae a la mitad o desaparece.
+3. **El kernel calcula algo distinto:** el propio código del envío (`build_channel2_submission`) sobre report A como
+   test falso, puntuado con la métrica (`data/processed/diag/skew_check.csv`); hay bug si la ganancia de los rankers
+   cae a menos de la mitad de la local.
+
+**Qué hallazgo buscamos:** alguna que explique la diferencia; si ninguna lo hace, el problema está en las moléculas
+del test oculto, no en el banco ni en el código.
+""")
+
+code(r"""
+fam = pd.read_csv(BENCH / "familiarity_split.csv")
+print("1. familiaridad (predicción mezclada por mitad):")
+print(fam[["pair", "LB", "se", "clear", "all", "low", "high"]].round(4).to_string(index=False))
+print("\n2. número de espectros:")
+print(pd.read_csv(BENCH / "spectra_count_check.csv")[["queries", "model", "LB", "class2", "class1", "mixed", "ci_low", "ci_high", "spectra_c2"]].round(4).to_string(index=False))
+print("\n3. código del envío frente a tablas locales:")
+print(pd.read_csv(ROOT / "data/processed/diag/skew_check.csv").round(4).to_string(index=False))
+""")
+findings()
+
+md(r"""
+## 6. Conclusión
+
+**Qué analizamos:** lo que dicen las secciones 2-5 juntas.
+
+**Qué hallazgo buscamos:** qué cambios puede juzgar report A (y cuáles no), y qué significa para el siguiente paso
+(el ranker sin compuerta al estilo de Özer).
 """)
 findings()
 

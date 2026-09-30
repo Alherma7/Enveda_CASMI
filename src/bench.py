@@ -85,3 +85,11 @@ def weighted_mean(values: pd.Series, weights: pd.Series | None) -> float:
 def lb_paired_se(diff_per_molecule, n_public: int = N_PUBLIC) -> float:
     """Standard error of the public-LB difference between two submissions, from per-molecule RR differences."""
     return float(np.std(np.asarray(diff_per_molecule, dtype=np.float64), ddof=1) / np.sqrt(n_public))
+
+
+def lb_paired_se_single_draw(diff: pd.Series, n_public: int = N_PUBLIC) -> float:
+    """LB paired SE from per-(molecule, draw) differences (MultiIndex, draw last): the test scores one
+    draw per molecule, so use the within-draw variance averaged over draws, not the variance of
+    molecule means (which averages the draw noise away and is ~20% too small; Opus review 2026-09-30)."""
+    per_draw = diff.groupby(level=-1).var(ddof=1)
+    return float(np.sqrt(per_draw.mean()) / np.sqrt(n_public))

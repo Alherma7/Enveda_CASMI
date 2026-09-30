@@ -79,3 +79,11 @@ def test_weighted_mean_and_lb_se():
     assert bench.weighted_mean(pd.Series([1.0, 0.0], index=[1, 2]), pd.Series([3.0, 1.0], index=[1, 2])) == 0.75
     diff = np.array([0.1, -0.1] * 50)
     assert bench.lb_paired_se(diff, n_public=100) == pytest.approx(np.std(diff, ddof=1) / 10)
+
+
+def test_lb_paired_se_single_draw_uses_within_draw_variance():
+    # two draws; molecule means cancel the draw-to-draw swing, the single-draw SE must not
+    diff = pd.Series([0.2, -0.2, -0.2, 0.2], index=pd.MultiIndex.from_tuples([("A", 0), ("B", 0), ("A", 1), ("B", 1)]))
+    expected = np.sqrt(np.mean([np.var([0.2, -0.2], ddof=1), np.var([-0.2, 0.2], ddof=1)])) / np.sqrt(100)
+    assert bench.lb_paired_se_single_draw(diff, n_public=100) == pytest.approx(expected)
+    assert bench.lb_paired_se(diff.groupby(level=0).mean().to_numpy(), n_public=100) == 0.0

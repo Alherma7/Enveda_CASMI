@@ -362,6 +362,26 @@ test molecule from its LC-MS/MS spectra, scored by MRR@25. See
   **Dropped, none sent (user decision, same day):** all three tune the fixed formula and its gate, which the
   chosen next step (a trained ranker over all candidates, no gate, after Özer's public pipeline) replaces;
   expected effects are near the noise band. G1 stays a reasonable probe if we fall back to the formula.
+- **Isomer bench and why report A over-predicts learned models (2026-09-30, plan
+  `2026-09-30-isomer-bench.md`, notebook 08, branch `isomer-bench`).** Trigger: forum (5th place) — public LB
+  ~133 molecules, gains < ~0.03 invisible; validate on same-formula isomer panels from several sources.
+  Built `src/bench.py` (panels cut from the ranker tables, per-source panels, test-like Class-1 weights, LB
+  paired SE) and `scripts/backtest_bench.py` (13 LB-known pairs). **LB noise:** single-draw paired SE 0.011-0.029
+  (median ~0.014); only **5 clear pairs** (|LB delta| > 2 SE): public s2 v0 -> 0.5 / 1 / 2 / 4 (+0.031..+0.058)
+  and ranker with-lib (-0.070). Decisions made on ~0.014 LB deltas (R1+R2 vs R1, v=4 vs 2) were never
+  significant. **Panels add nothing** (report A: 68 of 86.5 candidates share the truth's formula, a panel is
+  almost the full list). **Pre-registered rule fails** (A1 vetoes every FPNet-weight step the LB rewarded); the
+  09-28 A1-CI filter would also miss v0->2, v0->4 and MIST. Report A mixed 83/17 gets the direction of all
+  4 FPNet-weight steps right but **over-predicts every learned model**: rankers +0.055..+0.066 vs LB
+  -0.004..-0.070, MIST +0.105 vs -0.038. Three pre-registered explanations refuted: (1) familiarity (low vs
+  high truth-analog Tanimoto halves over-predict alike); (2) spectra per molecule (all np-examples spectra,
+  4.74/molecule: gains unchanged, `--all-spectra`); (3) train/serve skew (`scripts/diag_submission_path.py`
+  runs the submission code on report A with the new `held_out` diagnostic condition: ranker gains reproduce,
+  +0.089/+0.057/+0.057 vs local +0.098/+0.068/+0.063; the formula's +0.026 comes from the metric's tautomer
+  matching, which the local tables' plain-inchikey14 labels miss). **Conclusion:** report A can judge FPNet-weight
+  changes, not learned rankers; what differs is the hidden test molecules themselves. Rankers are not dropped
+  (public rankers reach 0.339-0.354): the next step studies what Özer's ranker does differently, with the LB as
+  judge and a threshold the noise cannot fake (>= ~0.34).
 
 ## Validation policy (2026-09-26, plan `2026-09-26-harness-diagnosis-and-fpnet-retrain.md` Task 2.1)
 
