@@ -56,9 +56,10 @@ def report_b_cohort(meta: pd.DataFrame, pool, exclude, n: int = 500, seed: int =
     return sorted(rng.choice(np.array(eligible, dtype=object), size=n, replace=False).tolist())
 
 
-def sample_query_rows(meta: pd.DataFrame, candidate_rows: pd.Index, counts: np.ndarray, seed: int) -> pd.Index:
+def sample_query_rows(meta: pd.DataFrame, candidate_rows: pd.Index, counts: np.ndarray | None, seed: int) -> pd.Index:
     """Per molecule among `candidate_rows` (valid adducts only): draw k from
-    the test's spectra-per-molecule `counts`, keep min(k, available) rows."""
+    the test's spectra-per-molecule `counts`, keep min(k, available) rows;
+    `counts=None` keeps every valid row (all spectra of the molecule)."""
     subset = meta.loc[candidate_rows]
     mass = features.neutral_mass(subset["precursor_mz"].to_numpy(), subset["adduct"].to_numpy())
     subset = subset.loc[~np.isnan(mass)]
@@ -66,7 +67,7 @@ def sample_query_rows(meta: pd.DataFrame, candidate_rows: pd.Index, counts: np.n
     kept = []
     for _key, labels in sorted(subset.groupby("inchikey14", sort=False).groups.items()):
         labels = np.asarray(labels)
-        k = min(int(rng.choice(counts)), len(labels))
+        k = len(labels) if counts is None else min(int(rng.choice(counts)), len(labels))
         kept.append(rng.choice(labels, size=k, replace=False))
     return pd.Index(np.sort(np.concatenate(kept))) if kept else pd.Index([], dtype=np.int64)
 

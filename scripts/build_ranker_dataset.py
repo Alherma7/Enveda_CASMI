@@ -51,6 +51,10 @@ def main(argv=None):
     parser.add_argument("--draws", type=int, default=5)
     parser.add_argument("--chunk", type=int, default=400)
     parser.add_argument("--limit", type=int, default=None, help="molecules per cohort (smoke test only)")
+    parser.add_argument("--cohorts", nargs="+", default=None, choices=COHORT_ORDER,
+                        help="build only these cohorts (the held-out set, hence the references, stays the same)")
+    parser.add_argument("--all-spectra", action="store_true",
+                        help="query every valid spectrum of each molecule (one draw) instead of test-like counts")
     args = parser.parse_args(argv)
     class1 = args.condition == "class1"
     if args.out is None:
@@ -104,14 +108,15 @@ def main(argv=None):
     parts_dir = args.out / "parts"
     parts_dir.mkdir(exist_ok=True)
     realized = {}
-    run_cohorts = [c for c in COHORT_ORDER if c in sets]
+    run_cohorts = [c for c in COHORT_ORDER if c in sets and (args.cohorts is None or c in args.cohorts)]
     for cohort in run_cohorts:
         keys = set(sets[cohort])
         if class1:
             query_pool = meta.index[query_rows & meta["inchikey14"].isin(keys).to_numpy()]
         else:
             query_pool = meta.index[meta["inchikey14"].isin(keys) & meta["ingest_lib"].isin(ranker_data.QUERY_LIBS[cohort])]
-        draw_rows = [class2eval.sample_query_rows(meta, query_pool, counts, seed=d) for d in range(args.draws)]
+        draw_rows = ([class2eval.sample_query_rows(meta, query_pool, None, seed=0)] if args.all_spectra else
+                     [class2eval.sample_query_rows(meta, query_pool, counts, seed=d) for d in range(args.draws)])
         qm = meta.loc[query_pool]
         masses = pd.Series(features.neutral_mass(qm["precursor_mz"].to_numpy(), qm["adduct"].to_numpy()),
                            index=qm["inchikey14"].to_numpy()).groupby(level=0).median().to_dict()
@@ -183,7 +188,8 @@ def main(argv=None):
         del table, parts
     groups = pd.concat(all_groups, ignore_index=True)
     groups.to_parquet(args.out / "groups.parquet", index=False)
-    build = {"params": str(params), "views": [str(p) for p, _ in VIEWS], "draws": args.draws, "limit": args.limit,
+    build = {"params": str(params), "views": [str(p) for p, _ in VIEWS], "draws": 1 if args.all_spectra else args.draws, "limit": args.limit,
+             "all_spectra": args.all_spectra, "cohorts": run_cohorts,
              "molecules": {k: len(v) for k, v in sets.items()}, "held_out": len(held),
              "reference_rows": int(len(ref_labels)), "realized_spectra_per_molecule": realized,
              "test_spectra_per_molecule": float(counts.mean()),

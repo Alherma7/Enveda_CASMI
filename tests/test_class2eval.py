@@ -42,6 +42,13 @@ def test_sample_query_rows_respects_counts_and_availability():
     assert len(rows) == 5
 
 
+def test_sample_query_rows_without_counts_keeps_every_valid_spectrum():
+    meta = pd.DataFrame({"inchikey14": ["A"] * 5 + ["B"] * 2, "adduct": ["[M+H]+"] * 6 + ["[M+2H]2+"],
+                         "precursor_mz": [101.0] * 7})
+    rows = class2eval.sample_query_rows(meta, meta.index, None, seed=0)
+    assert rows.tolist() == [0, 1, 2, 3, 4, 5]  # all valid rows, B's invalid adduct dropped
+
+
 def test_reciprocal_rank_by_key():
     assert class2eval.reciprocal_rank_by_key(["X", "T"], "T") == 0.5
     assert class2eval.reciprocal_rank_by_key(["X"] * 25 + ["T"], "T") == 0.0
