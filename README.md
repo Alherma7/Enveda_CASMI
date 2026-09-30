@@ -359,6 +359,9 @@ test molecule from its LC-MS/MS spectra, scored by MRR@25. See
   central guess 0.315-0.320. **P4** `fp_max_lib = 0.5` (pre-registered 2026-09-26, never sent): FPNet term
   off when the molecule's best library score >= 0.5; > 0.317 if FPNet hurts library-backed molecules,
   within the band otherwise.
+  **Dropped, none sent (user decision, same day):** all three tune the fixed formula and its gate, which the
+  chosen next step (a trained ranker over all candidates, no gate, after Özer's public pipeline) replaces;
+  expected effects are near the noise band. G1 stays a reasonable probe if we fall back to the formula.
 
 ## Validation policy (2026-09-26, plan `2026-09-26-harness-diagnosis-and-fpnet-retrain.md` Task 2.1)
 
