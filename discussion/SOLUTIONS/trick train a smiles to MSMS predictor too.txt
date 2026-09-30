@@ -1,0 +1,16 @@
+hengck23 · Posted 17 hours ago (exported 2026-09-30, pasted by the user)
+trick: train a smiles to MS/MS predictor too!
+
+Old experienced kaggler will know what this is for! Maybe ChatGPT and Claude know too.
+
+required for competition:
+backward : generator(MS/MS, adduct) = smiles (de novo)
+
+useful:
+forward: predictor(smiles, adduct)= MS/MS
+(especially open-source predictor)
+
+---------------------------------------------------------------------------------------------
+Barno Barno · 471st · Posted 11 hours ago
+
+i remember a comment from a past competition that their winners generated 1TB or more training data
