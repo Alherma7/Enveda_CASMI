@@ -13,6 +13,7 @@ import argparse
 import json
 import sys
 import time
+from functools import lru_cache
 from pathlib import Path
 
 import numpy as np
@@ -21,8 +22,16 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 from src import (analogs, candidates, channel1, channel2, class2eval, config, data, features, fpnet,  # noqa: E402
-                 fpnet_data, ranker_data, ranker_features)
+                 fpnet_data, fragments, ranker_data, ranker_features)
 from src import pool as pool_mod  # noqa: E402
+
+
+@lru_cache(maxsize=200_000)
+def _n_bonds(smiles: str) -> int:
+    from rdkit import Chem
+
+    mol = Chem.MolFromSmiles(smiles)
+    return 0 if mol is None else mol.GetNumBonds()
 
 SPEC_COLS = ["inchikey14", "precursor_mz", "adduct", "instrument_type", "ionization_mode", "collision_energy_ev",
              "ms2_mzs", "ms2_normalized_intensities"]
@@ -34,12 +43,13 @@ GROUP_COLUMNS = ["group", "cohort", "molecule", "draw", "truth_in_candidates", "
 
 
 def molecule_z(models, q):
+    """(mean logits per molecule, {view: logits per molecule}) -- the mean is the formula's z."""
     per_view = [fpnet.molecule_logits(model, q, view) for model, view in models]
     out = {}
     for key in per_view[0]:
         found = [v[key] for v in per_view if v.get(key) is not None]
         out[key] = np.mean(found, axis=0) if found else None
-    return out
+    return out, {view: logits for (_model, view), logits in zip(models, per_view)}
 
 
 def main(argv=None):
@@ -53,6 +63,8 @@ def main(argv=None):
     parser.add_argument("--limit", type=int, default=None, help="molecules per cohort (smoke test only)")
     parser.add_argument("--cohorts", nargs="+", default=None, choices=COHORT_ORDER,
                         help="build only these cohorts (the held-out set, hence the references, stays the same)")
+    parser.add_argument("--evidence", action="store_true",
+                        help="add the evidence-ranker columns (fragmentation, FPNet views; spec 2026-09-30)")
     parser.add_argument("--all-spectra", action="store_true",
                         help="query every valid spectrum of each molecule (one draw) instead of test-like counts")
     args = parser.parse_args(argv)
@@ -105,6 +117,8 @@ def main(argv=None):
     counts = pd.read_parquet(config.TEST_PARQUET, columns=["molecule_id"]).groupby("molecule_id").size().to_numpy()
     log(f"analog index {len(index.inchikey14):,}; reference rows {len(ref_labels):,}")
 
+    columns = PART_COLUMNS + (list(ranker_features.EVIDENCE_FEATURES) if args.evidence else [])
+    n_big = 0  # groups with a candidate too large for two-cut fragments (one-cut only; Review Focus)
     parts_dir = args.out / "parts"
     parts_dir.mkdir(exist_ok=True)
     realized = {}
@@ -144,11 +158,16 @@ def main(argv=None):
                     if not class1:
                         leaks = class2eval.check_no_leaks(lib_pred, index, held)
                         assert not leaks["lib_leaks"] and not leaks["analog_leaks"], leaks
-                    z = molecule_z(models, q)
+                    z, z_views = molecule_z(models, q)
                     for mid, g in q.groupby("molecule_id", sort=True):
                         ev = channel2.gather_evidence(g, pool, index, params)
                         arrays = channel2.candidate_arrays(ev, pool, index, dict(lib_pred.get(mid, [])), params,
-                                                           exclude, z.get(mid), fp_packed)
+                                                           exclude, z.get(mid), fp_packed,
+                                                           z_views={v: lg.get(mid) for v, lg in z_views.items()},
+                                                           query_rows=g, with_evidence=args.evidence)
+                        if args.evidence:
+                            n_big += int(any(_n_bonds(pool.smiles[pool.row_of[k]]) > fragments.MAX_BONDS_FOR_PAIRS
+                                             for k in arrays.keys))
                         prep = class2eval.prepare_molecules({mid: ev}, lib_pred, pool, index, exclude, z, fp_packed)
                         formula_rr = float(class2eval.channel2_rr(prep, params)[0])
                         frame = ranker_data.molecule_frame(arrays, mid, ev.target_mass, len(g), params)
@@ -164,10 +183,11 @@ def main(argv=None):
                                            "n_candidates": len(arrays.keys), "n_spectra": len(g),
                                            "truth_lib": truth_lib})
                 del library, qdf
-            frame_part = pd.concat(frames, ignore_index=True) if frames else pd.DataFrame(columns=PART_COLUMNS)
+            frame_part = pd.concat(frames, ignore_index=True) if frames else pd.DataFrame(columns=columns)
             frame_part.to_parquet(frame_path, index=False)
             pd.DataFrame(group_rows, columns=GROUP_COLUMNS).to_parquet(groups_path, index=False)
-            log(f"{cohort}: chunk {c + 1}/{len(chunks)} written ({len(chunk)} molecules, {len(group_rows):,} groups)")
+            log(f"{cohort}: chunk {c + 1}/{len(chunks)} written ({len(chunk)} molecules, {len(group_rows):,} groups)"
+                + (f"; groups with a > {fragments.MAX_BONDS_FOR_PAIRS}-bond candidate so far: {n_big}" if args.evidence else ""))
 
     # assemble: global group ids in COHORT_ORDER, one frame file per cohort, one groups file
     all_groups, offset = [], 0
@@ -177,7 +197,7 @@ def main(argv=None):
                  for n in names]
         table, cohort_groups = ranker_data.combine_parts(parts)
         if table is None:
-            table, cohort_groups = pd.DataFrame(columns=PART_COLUMNS), pd.DataFrame(columns=GROUP_COLUMNS)
+            table, cohort_groups = pd.DataFrame(columns=columns), pd.DataFrame(columns=GROUP_COLUMNS)
         table["group"] = table["group"].astype(np.int64) + offset
         cohort_groups["group"] = cohort_groups["group"].astype(np.int64) + offset
         offset += len(cohort_groups)
@@ -189,7 +209,8 @@ def main(argv=None):
     groups = pd.concat(all_groups, ignore_index=True)
     groups.to_parquet(args.out / "groups.parquet", index=False)
     build = {"params": str(params), "views": [str(p) for p, _ in VIEWS], "draws": 1 if args.all_spectra else args.draws, "limit": args.limit,
-             "all_spectra": args.all_spectra, "cohorts": run_cohorts,
+             "all_spectra": args.all_spectra, "cohorts": run_cohorts, "evidence": args.evidence,
+             "groups_one_cut_only": n_big,
              "molecules": {k: len(v) for k, v in sets.items()}, "held_out": len(held),
              "reference_rows": int(len(ref_labels)), "realized_spectra_per_molecule": realized,
              "test_spectra_per_molecule": float(counts.mean()),
