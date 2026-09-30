@@ -395,6 +395,18 @@ test molecule from its LC-MS/MS spectra, scored by MRR@25. See
   in our Class-2 simulation: **LB >= 0.317** supports H1 (then the gate is too strict and a regime-mixed ranker
   should learn when a mid-range hit is right); **LB <= 0.310** means mid-range hits are mostly wrong on the test
   and weakens H1. Not adopted as shipped config unless > 0.322.
+- **Evidence ranker, step 1 — signal test (2026-09-30, branch `ranker-evidence`, spec/plan
+  `2026-09-30-evidence-ranker`).** Own MetFrag-lite with parsimony (`src/fragments.py`, numba, 0.48 ms/structure),
+  FPNet single/merged views and cosine, analog ranks (`src/evidence.py`); library-hit candidates pinned at their
+  formula slots so the model cannot learn the library rule (`ranker.order_candidates_pinned`); seed bag; all wired
+  through the submission path. Baseline (old 16 features, pinned): OOF −0.006. **Pre-registered cheap test** (Class-2
+  tables with 2 draws, 1,860 molecules, 5-fold OOF, 5 seeds): overall **+0.012 [+0.006, +0.018]**; fragmentation
+  carries it (without `frag_*` +0.001); but only **2 of 5 sources** have CI > 0 (gnps, pluskal_ms2; massbank, riken,
+  mona+msdial positive but CI crosses 0); report A class 2 +0.006 [−0.005, +0.017]; the model loses −0.010 on
+  groups the formula already ranked first. **Rule (≥ 3 of 5 sources) fails → evidence ranker stopped**, no full
+  build, no submission. Even if it had passed, +0.012 locally is far below what the LB can resolve (~0.03) or the
+  0.340 threshold. Kept in `src/` (tested) as a building block. Next: FPNet improvement (the lever that produced every
+  LB gain so far and whose changes report A predicts correctly).
 
 ## Validation policy (2026-09-26, plan `2026-09-26-harness-diagnosis-and-fpnet-retrain.md` Task 2.1)
 
