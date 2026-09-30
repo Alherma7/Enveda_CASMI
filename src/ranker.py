@@ -50,10 +50,11 @@ def _dataset(frame: pd.DataFrame, feature_names, reference=None) -> lgb.Dataset:
 
 def train(frame: pd.DataFrame, feature_names=FEATURES, num_boost_round: int = 2000,
           valid: pd.DataFrame | None = None, early_stopping_rounds: int = 100,
-          monotone: dict | None = None) -> lgb.Booster:
+          monotone: dict | None = None, params: dict | None = None) -> lgb.Booster:
     """`monotone`: {feature: +1 / -1} LightGBM monotone constraints, e.g. {"lib": 1} so a library
-    match can never lower a candidate's score (Class-2-only data teaches the opposite; LB 2026-09-28)."""
-    params = dict(PARAMS)
+    match can never lower a candidate's score (Class-2-only data teaches the opposite; LB 2026-09-28).
+    `params` overrides entries of PARAMS (e.g. the evidence ranker's leaves / learning rate / seed)."""
+    params = {**PARAMS, **(params or {})}
     if monotone:
         unknown = set(monotone) - set(feature_names)
         if unknown:

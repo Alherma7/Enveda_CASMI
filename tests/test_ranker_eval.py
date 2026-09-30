@@ -90,3 +90,18 @@ def test_cross_validate_by_group_returns_the_oof_rr_of_every_scored_group():
     by_molecule, _ = ranker_eval.cross_validate(frame, groups, folds, gate_tau=0.8)
     assert set(by_group.index) == set(groups["group"])
     assert np.allclose(ranker_eval.molecule_rr(groups, by_group).sort_index(), by_molecule.sort_index())
+
+
+def test_group_rr_pinned_keeps_library_hit_slots():
+    frame = pd.DataFrame({"group": [0, 0, 0], "label": [0, 0, 1], "lib": [0.0, 0.5, 0.0],
+                          "mass_error_da": [0.0, 0.0, 0.0], "formula_score": [3.0, 2.0, 1.0]})
+    # the model puts the truth (idx 2) first among lib = 0 candidates; idx 1 keeps formula slot 2
+    rr = ranker_eval.group_rr(frame, np.array([0.0, 9.0, 5.0]), 0.8, pinned=True)
+    assert rr[0] == 1.0
+    assert ranker_eval.group_rr(frame, frame["formula_score"].to_numpy(), 0.8, pinned=True)[0] == pytest.approx(1 / 3)
+
+
+def test_train_accepts_param_overrides():
+    from src import ranker
+    model = ranker.train(synthetic(seed=1), num_boost_round=5, params={"num_leaves": 7, "seed": 3})
+    assert model.params["num_leaves"] == 7 and model.params["seed"] == 3
