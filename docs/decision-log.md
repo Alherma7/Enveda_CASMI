@@ -20,7 +20,11 @@ se decidió**; las cifras de LB son del leaderboard público.
 - **Ruido de semilla en report A** (`scripts/compare_fpnet_report_a.py`, v=4, 250 moléculas × 5 sorteos; control:
   "enviado" = notebook 07 exacto): R1+R2 semilla 1 − enviado = A2 +0.009 [−0.003, +0.021], A1 +0.000
   [−0.008, +0.009], mezcla 83/17 +0.007 [−0.003, +0.018]. Solo cambiar la semilla mueve report A hasta ~0.01:
-  un efecto de ISDB de ese tamaño no se distingue de la semilla. Después: tarea 5 del plan `2026-09-30-fpnet-isdb` (comparar en report A, pre-registrar, enviar).
+  un efecto de ISDB de ese tamaño no se distingue de la semilla.
+- **Bolsa de semillas `bag4`** (R1+R2 semilla original + R1+R2 semilla 1, 4 vistas promediadas) − enviado, report A:
+  A2 +0.009 [+0.001, +0.019], A1 +0.002 [−0.005, +0.008], mezcla +0.008 [+0.001, +0.016] → pasa el filtro.
+  **Pre-registrado antes del LB:** esperado ~0.325 (dentro del ruido del LB, SE ~0.013); se adopta si LB ≥ 0.317,
+  si no el kernel vuelve a `RUN = "r1r2"`. Kernel `RUN = "bag4"`; dataset `casmi2026-fpnet` con los dos `*_seed1_best.pt`. Después: tarea 5 del plan `2026-09-30-fpnet-isdb` (comparar en report A, pre-registrar, enviar).
 
 ## 2. Cómo decidimos (reglas vigentes, aprendidas a golpes)
 

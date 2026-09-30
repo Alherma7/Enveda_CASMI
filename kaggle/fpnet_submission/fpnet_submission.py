@@ -40,8 +40,12 @@ RUNS = {  # name -> ([(checkpoint file, view), ...], pool fingerprint file); vie
     "public_s2m1": ([("fp_single_s2.pt", "single"), ("fp_merged_m1.pt", "merged")], "fp_public.npy"),
     "s_ctr_aug": ([("fpnet_s_ctr_aug_best.pt", "single")], "fp_fpnet.npy"),  # R1: public recipe, our data
     "r1r2": ([("fpnet_s_ctr_aug_best.pt", "single"), ("fpnet_m_ctr_aug_best.pt", "merged")], "fp_fpnet.npy"),  # R1 + R2
+    # seed bag: R1 + R2 (default seed) and R1 + R2 seed 1 (2026-09-30), 4 views averaged
+    "bag4": ([("fpnet_s_ctr_aug_best.pt", "single"), ("fpnet_m_ctr_aug_best.pt", "merged"),
+              ("fpnet_s_ctr_aug_seed1_best.pt", "single"), ("fpnet_m_ctr_aug_seed1_best.pt", "merged")], "fp_fpnet.npy"),
 }
-RUN, V_PROBE, FP_MAX_LIB, GATE_PROBE = "r1r2", None, None, None
+# bag4 LB probe (decision log 2026-09-30): report A mixed +0.008 [+0.001, +0.016]; adopt if LB >= 0.317, else back to r1r2
+RUN, V_PROBE, FP_MAX_LIB, GATE_PROBE = "bag4", None, None, None
 # Trained ranker for the ungated candidates (sub-project C, dataset alherma7/casmi2026-ranker); None = the formula.
 # LB: with-lib 0.247, no-lib 0.297 < formula 0.317 (README, 2026-09-28). c1w = mixed Class 1 + 2 with
 # test-like Class-1 weights (scripts/train_ranker_c1w.py; A1 +0.022, A2 +0.065) -> LB 0.313, not adopted
