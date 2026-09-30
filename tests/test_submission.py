@@ -128,6 +128,7 @@ def _channel2_fixture(tmp_path):
             "adduct": ["[M+H]+", "[M+H]+", "[M+2H]2+"],
             "ms2_mzs": [[50.0, 60.0], [74.0, 104.0], [40.0]],
             "ms2_normalized_intensities": [[1.0, 0.5], [1.0, 0.5], [1.0]],
+            "ionization_mode": ["positive"] * 3,
         }
     )
     train.to_parquet(tmp_path / "train.parquet")
@@ -320,3 +321,31 @@ def test_channel2_submission_runs_with_the_mist_view(tmp_path):
                                                   mist_checkpoint=Path("models/mist/mist_msg.pt"))
     assert result.loc[0, "smiles"].split(";")[0] == "CCO"
     assert result.loc[1, "smiles"].split(";")[0] == "CCCCO"
+
+
+def test_evidence_features_same_through_submission_path(tmp_path, monkeypatch):
+    from src import ranker_features
+    train, test, pool_dir = _channel2_fixture(tmp_path)
+    seen = []
+    real = ranker_features.candidate_features
+    monkeypatch.setattr(ranker_features, "candidate_features", lambda *a, **k: seen.append(real(*a, **k)) or seen[-1])
+
+    class Stub:  # a "model" that uses evidence and returns the formula score
+        best_iteration = 0
+
+        def feature_name(self):
+            return ["formula_score", "frag_score"]
+
+        def num_trees(self):
+            return 1
+
+        def predict(self, x, num_iteration=None):
+            return x[:, 0]
+
+    monkeypatch.setattr("src.ranker.load", lambda path, feature_names=None: Stub())
+    (tmp_path / "m.txt").write_text("stub")
+    result = submission.build_channel2_submission(train, test, pool_dir, params=CHANNEL2_ONLY, topn=3,
+                                                  log=lambda _m: None, ranker_path=tmp_path / "m.txt")
+    assert seen and all("frag_score" in f.columns for f in seen)
+    formula = submission.build_channel2_submission(train, test, pool_dir, params=CHANNEL2_ONLY, topn=3, log=lambda _m: None)
+    assert result["smiles"].tolist() == formula["smiles"].tolist()  # model = formula score + pinned order = formula

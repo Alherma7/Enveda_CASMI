@@ -118,3 +118,36 @@ def test_load_accepts_a_model_on_a_subset_of_the_features(tmp_path):
     loaded = ranker.load(tmp_path / "nolib.txt")
     assert loaded.feature_name() == subset
     assert np.allclose(ranker.predict(loaded, frame), ranker.predict(model, frame))
+
+
+def test_pinned_ordering_keeps_library_hit_slots():
+    formula = np.array([5.0, 4.0, 3.0, 2.0, 1.0])
+    lib = np.array([0.0, 0.5, 0.0, 0.0, 0.9])        # idx 4 gated, idx 1 pinned
+    scores = np.array([0.0, 9.0, 1.0, 2.0, 0.0])     # model prefers 3 > 2 > 0 among lib = 0
+    order = ranker.order_candidates_pinned(scores, lib, 0.8, np.zeros(5), formula)
+    assert order.tolist() == [4, 3, 1, 2, 0]         # gated first; idx 1 keeps its formula slot
+
+
+def test_pinned_ordering_with_formula_scores_is_the_formula():
+    rng = np.random.default_rng(0)
+    formula, lib = rng.normal(size=30), np.where(rng.random(30) < 0.3, rng.random(30), 0.0)
+    me = rng.random(30)
+    got = ranker.order_candidates_pinned(formula, lib, 0.8, me, formula)
+    assert got.tolist() == ranker.order_candidates(formula, lib, 0.8, me).tolist()
+
+
+def test_pinned_ordering_degenerates_to_formula_without_movers_or_pins():
+    formula, me = np.array([3.0, 2.0, 1.0]), np.zeros(3)
+    for lib in (np.array([0.3, 0.2, 0.1]), np.zeros(3)):
+        scores = np.array([0.0, 0.0, 9.0]) if lib.any() else formula
+        assert ranker.order_candidates_pinned(scores, lib, 0.8, me, formula).tolist() == [0, 1, 2]
+
+
+def test_uses_evidence():
+    class M:
+        def __init__(self, names):
+            self.names = names
+
+        def feature_name(self):
+            return self.names
+    assert ranker.uses_evidence(M(["lib", "frag_score"])) and not ranker.uses_evidence(M(["lib", "fp_raw"]))

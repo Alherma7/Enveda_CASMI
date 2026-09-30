@@ -18,6 +18,11 @@ FEATURES = (
     "formula_score",
     "n_candidates", "n_spectra", "target_mass", "max_analog_sim", "max_lib",
 )
+EVIDENCE_FEATURES = ("frag_score", "frag_rank", "frag_gap_to_max", "frag_z", "frag_n_peaks",
+                     "fp_single", "fp_single_rank", "fp_merged", "fp_merged_rank", "fp_cos",
+                     "analog_rank", "analog_z")
+"""Evidence ranker (spec 2026-09-30): appended after FEATURES when `arrays.evidence` is set. Defined here, not in
+`src.evidence`, so loading a ranker never needs RDKit."""
 
 
 def candidate_features(arrays: channel2.CandidateArrays, target_mass: float, n_spectra: int,
@@ -67,4 +72,8 @@ def candidate_features(arrays: channel2.CandidateArrays, target_mass: float, n_s
         "max_analog_sim": np.full(n, max_sim),
         "max_lib": np.full(n, float(arrays.lib.max())),
     }
-    return pd.DataFrame({name: np.asarray(columns[name], dtype=np.float32) for name in FEATURES})
+    names = FEATURES
+    if arrays.evidence is not None:
+        columns.update(arrays.evidence)
+        names = FEATURES + EVIDENCE_FEATURES
+    return pd.DataFrame({name: np.asarray(columns[name], dtype=np.float32) for name in names})

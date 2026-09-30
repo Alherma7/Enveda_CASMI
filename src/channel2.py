@@ -175,6 +175,8 @@ class CandidateArrays:
     """Raw FPNet `f . z` per candidate, or None without logits."""
     mass_error: np.ndarray
     """|candidate neutral mass - target mass| in Da."""
+    evidence: dict | None = None
+    """Evidence-ranker columns (`src.evidence.evidence_columns`), only when asked for."""
 
 
 def candidate_arrays(
@@ -186,7 +188,12 @@ def candidate_arrays(
     exclude: frozenset = frozenset(),
     z=None,
     fp_packed=None,
+    z_views: dict | None = None,
+    query_rows=None,
+    with_evidence: bool = False,
 ) -> CandidateArrays:
+    """`with_evidence`: also the evidence-ranker columns, from the molecule's `query_rows` and the per-view
+    FPNet logits `z_views` ({"single": z, "merged": z}); RDKit is imported only then."""
     cand = _candidates(evidence, pool, exclude, lib_hits)
     keys = pool.inchikey14[cand]
     rows, sims = _restrict_analogs(evidence, index, params)
@@ -194,13 +201,27 @@ def candidate_arrays(
         tanimoto = pool_mod.tanimoto(pool.fingerprints[cand], index.fingerprints[rows])
     else:
         tanimoto = np.zeros((len(cand), len(rows)))
+    analog_sims = np.clip(np.asarray(sims, dtype=np.float64), 0.0, None)
+    columns = None
+    if with_evidence:
+        from src import evidence as evidence_mod  # RDKit only on the evidence path
+        from src import fragments
+
+        if tanimoto.shape[1]:
+            analog = (tanimoto * (analog_sims ** params.sim_power)[None, :]).max(axis=1)
+        else:
+            analog = np.zeros(len(cand))
+        spectra = [] if query_rows is None else fragments.query_spectra(query_rows)
+        columns = evidence_mod.evidence_columns(pool.smiles[cand], spectra,
+                                                None if fp_packed is None else fp_packed[cand], z, z_views, analog)
     return CandidateArrays(
         keys=keys,
         lib=np.array([lib_hits.get(key, 0.0) for key in keys], dtype=np.float64),
         tanimoto=tanimoto,
-        analog_sims=np.clip(np.asarray(sims, dtype=np.float64), 0.0, None),
+        analog_sims=analog_sims,
         fp=fp_candidate_scores(cand, z, fp_packed),
         mass_error=np.abs(pool.neutral_mass[cand] - evidence.target_mass),
+        evidence=columns,
     )
 
 
@@ -216,6 +237,8 @@ def rank_evidence(
     model=None,
     n_spectra: int = 1,
     mist_fn=None,
+    z_views: dict | None = None,
+    query_rows=None,
 ) -> list[str]:
     """Without `model`: the shipped formula (unchanged). With a trained ranker (sub-project C):
     gated candidates first by library score, the rest by the model, ties by mass error.
@@ -225,11 +248,18 @@ def rank_evidence(
     if model is not None:
         from src import ranker, ranker_features  # lightgbm only on the model path
 
-        arrays = candidate_arrays(evidence, pool, index, lib_hits, params, exclude, z, fp_packed)
+        with_evidence = ranker.uses_evidence(model)
+        arrays = candidate_arrays(evidence, pool, index, lib_hits, params, exclude, z, fp_packed,
+                                  z_views=z_views, query_rows=query_rows, with_evidence=with_evidence)
         if len(arrays.keys) == 0:
             return []
         feats = ranker_features.candidate_features(arrays, evidence.target_mass, n_spectra, params)
-        order = ranker.order_candidates(ranker.predict(model, feats), arrays.lib, params.gate_tau, arrays.mass_error)
+        scores = ranker.predict(model, feats)
+        if with_evidence:
+            order = ranker.order_candidates_pinned(scores, arrays.lib, params.gate_tau, arrays.mass_error,
+                                                   feats["formula_score"].to_numpy(np.float64))
+        else:
+            order = ranker.order_candidates(scores, arrays.lib, params.gate_tau, arrays.mass_error)
         return arrays.keys[order].tolist()
     cand = _candidates(evidence, pool, exclude, lib_hits)
     if len(cand) == 0:
@@ -262,7 +292,9 @@ def predict_channel2(
     fp_packed=None,
     model=None,
     mist_scorer=None,
+    fp_view_logits: dict | None = None,
 ) -> dict[str, list[str]]:
+    """`fp_view_logits`: {view: {molecule_id: z}} per FPNet view, for the evidence ranker."""
     ranked = {}
     for molecule_id, molecule_rows in query_df.groupby("molecule_id", sort=False):
         evidence = gather_evidence(molecule_rows, pool, index, params)
@@ -271,5 +303,7 @@ def predict_channel2(
             evidence, pool, index, lib_hits, params, exclude, z=(fp_logits or {}).get(molecule_id),
             fp_packed=fp_packed, model=model, n_spectra=len(molecule_rows),
             mist_fn=None if mist_scorer is None else (lambda cand, rows=molecule_rows: mist_scorer.scores(rows, cand)),
+            z_views=None if fp_view_logits is None else {v: lg.get(molecule_id) for v, lg in fp_view_logits.items()},
+            query_rows=molecule_rows,
         )
     return ranked

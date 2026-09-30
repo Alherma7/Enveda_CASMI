@@ -5,9 +5,7 @@ import numpy as np
 from src import channel2, fragments
 from src import pool as pool_mod
 
-EVIDENCE_FEATURES = ("frag_score", "frag_rank", "frag_gap_to_max", "frag_z", "frag_n_peaks",
-                     "fp_single", "fp_single_rank", "fp_merged", "fp_merged_rank", "fp_cos",
-                     "analog_rank", "analog_z")
+from src.ranker_features import EVIDENCE_FEATURES  # noqa: F401
 
 
 def _rank(x: np.ndarray) -> np.ndarray:

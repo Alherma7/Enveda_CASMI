@@ -223,6 +223,7 @@ def build_channel2_submission(
         log(f"mist: {Path(mist_checkpoint).name}")
 
     fp_logits = fp_packed = None
+    view_logits = {}
     if params.v:
         views = list(fpnet_views or ([] if fpnet_checkpoint is None else [(fpnet_checkpoint, "single")]))
         if not views or any(not Path(path).exists() for path, _view in views):
@@ -243,6 +244,7 @@ def build_channel2_submission(
             elif (bits is None) != (first_bits is None) or (bits is not None and not np.array_equal(bits, first_bits)):
                 raise ValueError(f"FPNet views predict different bit selections: {path}")
             per_view.append(fpnet.molecule_logits(model, test_df, view))
+            view_logits[view] = per_view[-1]
             log(f"fpnet view {view}: {Path(path).name}")
         fp_logits = {}
         for molecule_id in per_view[0]:
@@ -255,7 +257,8 @@ def build_channel2_submission(
 
         exclude = class2eval.pool_exclusions(set(held_out), pool)
     ranked = channel2.predict_channel2(test_df, pool, index, lib_predictions, params, exclude=exclude, fp_logits=fp_logits,
-                                       fp_packed=fp_packed, model=ranker_model, mist_scorer=mist_scorer)
+                                       fp_packed=fp_packed, model=ranker_model, mist_scorer=mist_scorer,
+                                       fp_view_logits=view_logits or None)
     log(f"channel 2 done with {params}")
 
     structure_table = structure_mass_table(meta)

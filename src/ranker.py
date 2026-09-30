@@ -9,7 +9,7 @@ import numpy as np
 import pandas as pd
 
 from src import config
-from src.ranker_features import FEATURES
+from src.ranker_features import EVIDENCE_FEATURES, FEATURES
 
 PARAMS = {
     "objective": "lambdarank",
@@ -80,13 +80,35 @@ def order_candidates(scores, lib, gate_tau: float, mass_error) -> np.ndarray:
     return np.lexsort((np.asarray(mass_error), -key, ~gated))
 
 
+def order_candidates_pinned(scores, lib, gate_tau: float, mass_error, formula_score) -> np.ndarray:
+    """Evidence ranker (spec 2026-09-30, 3.1): gated first by lib; below the gate, library-hit candidates keep the
+    formula's slots and lib = 0 candidates fill the other slots in model order (ties by mass error). With
+    `scores = formula_score` it is exactly `order_candidates` on the formula."""
+    lib = np.asarray(lib, dtype=np.float64)
+    mass_error = np.asarray(mass_error, dtype=np.float64)
+    formula_order = order_candidates(formula_score, lib, gate_tau, mass_error)
+    gated = lib[formula_order] >= gate_tau
+    rest = formula_order[~gated]
+    free = lib[rest] == 0
+    movers = rest[free]
+    movers = movers[np.lexsort((mass_error[movers], -np.asarray(scores, dtype=np.float64)[movers]))]
+    merged = rest.copy()
+    merged[free] = movers
+    return np.concatenate([formula_order[gated], merged])
+
+
+def uses_evidence(model) -> bool:
+    """A model trained with any evidence feature needs the evidence block and the pinned ordering."""
+    return any(name in EVIDENCE_FEATURES for name in model.feature_name())
+
+
 def save(model: lgb.Booster, path) -> None:
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     model.save_model(str(path))
 
 
-def load(path, feature_names=FEATURES) -> lgb.Booster:
+def load(path, feature_names=FEATURES + EVIDENCE_FEATURES) -> lgb.Booster:
     path = Path(path)
     if not path.exists():
         raise FileNotFoundError(path)
