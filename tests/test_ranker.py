@@ -151,3 +151,12 @@ def test_uses_evidence():
         def feature_name(self):
             return self.names
     assert ranker.uses_evidence(M(["lib", "frag_score"])) and not ranker.uses_evidence(M(["lib", "fp_raw"]))
+
+
+def test_bag_averages_members_and_reports_evidence():
+    frame = synthetic(seed=2)
+    a, b = ranker.train(frame, num_boost_round=5), ranker.train(frame, num_boost_round=9)
+    bag = ranker.Bag([a, b])
+    assert np.allclose(ranker.predict(bag, frame), (ranker.predict(a, frame) + ranker.predict(b, frame)) / 2)
+    assert bag.feature_name() == a.feature_name() and bag.num_trees() == a.num_trees() + b.num_trees()
+    assert not ranker.uses_evidence(bag)

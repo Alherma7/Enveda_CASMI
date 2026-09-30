@@ -44,7 +44,9 @@ RUNS = {  # name -> ([(checkpoint file, view), ...], pool fingerprint file); vie
 RUN, V_PROBE, FP_MAX_LIB, GATE_PROBE = "r1r2", None, None, 0.7  # G1 probe, test of hypothesis H1 (README 2026-09-30)
 # Trained ranker for the ungated candidates (sub-project C, dataset alherma7/casmi2026-ranker); None = the formula.
 # LB: with-lib 0.247, no-lib 0.297 < formula 0.317 (README, 2026-09-28). c1w = mixed Class 1 + 2 with
-# test-like Class-1 weights (scripts/train_ranker_c1w.py; A1 +0.022, A2 +0.065) -> LB 0.313, not adopted
+# test-like Class-1 weights (scripts/train_ranker_c1w.py; A1 +0.022, A2 +0.065) -> LB 0.313, not adopted.
+# Evidence ranker (spec 2026-09-30): a list = seed bag, e.g. [f"ranker_evidence_s{i}.txt" for i in range(5)];
+# its self-check files are "<name>_check.parquet" and it needs RDKit (wheel from casmi2026-mist).
 RANKER = None
 RANKER_CHECKS = {"ranker_r1r2.txt": "ranker_check.parquet",  # self-check sample saved with each model
                  "ranker_r1r2_nolib.txt": "ranker_r1r2_nolib_check.parquet",
@@ -60,6 +62,15 @@ if GATE_PROBE is not None:
     params = dataclasses.replace(params, gate_tau=GATE_PROBE)
 print(f"FPNet run {RUN}: {VIEWS} + {FP_NAME}, {params}", flush=True)
 
+def ensure_rdkit():
+    import importlib.util
+    import subprocess
+
+    if importlib.util.find_spec("rdkit") is None:  # the Kaggle image has no RDKit; the wheel ships in casmi2026-mist
+        wheel = find_one("rdkit-*.whl")
+        subprocess.run([sys.executable, "-m", "pip", "install", "--no-index", "--no-deps", str(wheel)], check=True)
+
+
 ranker_path = None
 if RANKER is not None:
     import lightgbm
@@ -68,20 +79,20 @@ if RANKER is not None:
 
     from src import ranker
 
-    ranker_path = find_one(RANKER)
-    check = pd.read_parquet(find_one(RANKER_CHECKS[RANKER]))
-    got = ranker.predict(ranker.load(ranker_path), check)
-    assert np.allclose(got, check["expected"].to_numpy(), atol=1e-6), "ranker self-check failed"
-    print(f"lightgbm {lightgbm.__version__}; ranker self-check ok on {len(check)} rows", flush=True)
+    names = RANKER if isinstance(RANKER, list) else [RANKER]
+    paths = [find_one(name) for name in names]
+    for name, path in zip(names, paths):
+        check = pd.read_parquet(find_one(RANKER_CHECKS.get(name, name.replace(".txt", "_check.parquet"))))
+        got = ranker.predict(ranker.load(path), check)
+        assert np.allclose(got, check["expected"].to_numpy(), atol=1e-6), f"ranker self-check failed: {name}"
+    ranker_path = paths if isinstance(RANKER, list) else paths[0]
+    if any(ranker.uses_evidence(ranker.load(path)) for path in paths):
+        ensure_rdkit()  # fragmentation features parse candidate SMILES
+    print(f"lightgbm {lightgbm.__version__}; ranker self-check ok for {len(paths)} model(s)", flush=True)
 
 mist_ckpt = mist_dir = None
 if MIST:
-    import importlib.util
-    import subprocess
-
-    if importlib.util.find_spec("rdkit") is None:  # the Kaggle image has no RDKit; the wheel ships in casmi2026-mist
-        wheel = find_one("rdkit-*.whl")
-        subprocess.run([sys.executable, "-m", "pip", "install", "--no-index", "--no-deps", str(wheel)], check=True)
+    ensure_rdkit()
     from src import mist_view
 
     mist_ckpt = find_one("mist_msg.pt")

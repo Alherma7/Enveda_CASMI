@@ -349,3 +349,21 @@ def test_evidence_features_same_through_submission_path(tmp_path, monkeypatch):
     assert seen and all("frag_score" in f.columns for f in seen)
     formula = submission.build_channel2_submission(train, test, pool_dir, params=CHANNEL2_ONLY, topn=3, log=lambda _m: None)
     assert result["smiles"].tolist() == formula["smiles"].tolist()  # model = formula score + pinned order = formula
+
+
+def test_channel2_submission_accepts_a_seed_bag(tmp_path):
+    from src import ranker
+    from tests.test_ranker import synthetic
+
+    train, test, pool_dir = _channel2_fixture(tmp_path)
+    paths = []
+    for seed in (0, 1):
+        path = tmp_path / f"r{seed}.txt"
+        ranker.save(ranker.train(synthetic(n_groups=60, seed=seed), num_boost_round=5), path)
+        paths.append(path)
+    result = submission.build_channel2_submission(train, test, pool_dir, params=CHANNEL2_ONLY, topn=3,
+                                                  log=lambda _m: None, ranker_path=paths)
+    assert result.loc[0, "smiles"].split(";")[0] == "CCO"
+    with pytest.raises(FileNotFoundError):
+        submission.build_channel2_submission(train, test, pool_dir, params=CHANNEL2_ONLY, topn=3, log=lambda _m: None,
+                                             ranker_path=[paths[0], tmp_path / "missing.txt"])

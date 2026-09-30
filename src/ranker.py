@@ -98,6 +98,33 @@ def order_candidates_pinned(scores, lib, gate_tau: float, mass_error, formula_sc
     return np.concatenate([formula_order[gated], merged])
 
 
+class Bag:
+    """Seed bag (evidence ranker): members share one feature list; `predict` averages their scores, each at its own
+    best iteration. Duck-types the parts of `lgb.Booster` that `predict` / `uses_evidence` / the submission use."""
+
+    best_iteration = 0
+
+    def __init__(self, models):
+        names = [tuple(m.feature_name()) for m in models]
+        if not models or len(set(names)) != 1:
+            raise ValueError("a bag needs at least one model and one shared feature list")
+        self.models = list(models)
+
+    def feature_name(self):
+        return self.models[0].feature_name()
+
+    def num_trees(self):
+        return sum(m.num_trees() for m in self.models)
+
+    def predict(self, x, num_iteration=None):
+        return np.mean([m.predict(x, num_iteration=m.best_iteration if m.best_iteration > 0 else None)
+                        for m in self.models], axis=0)
+
+
+def load_bag(paths, feature_names=FEATURES + EVIDENCE_FEATURES) -> Bag:
+    return Bag([load(p, feature_names) for p in paths])
+
+
 def uses_evidence(model) -> bool:
     """A model trained with any evidence feature needs the evidence block and the pinned ordering."""
     return any(name in EVIDENCE_FEATURES for name in model.feature_name())

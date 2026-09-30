@@ -176,7 +176,8 @@ def build_channel2_submission(
     bit selection (`fp_public.npy` for the public reference weights). `fpnet_views` lists
     `(checkpoint, "single" | "merged")` pairs whose molecule logits are averaged (all must share
     one bit set); `fpnet_checkpoint` alone means one "single" view. `ranker_path`: a trained
-    ranker (sub-project C) orders the ungated candidates instead of the formula; a given path that
+    ranker (sub-project C) orders the ungated candidates instead of the formula (a list of paths = a seed bag,
+    scores averaged; an evidence model also switches on the pinned ordering); a given path that
     does not exist is an error, never a silent fall-back to the formula. `mist_checkpoint`: FRIGID's
     MIST encoder, averaged with FPNet in the formula (MIST spec); its pool assets are read from
     `mist_dir` (default `pool_dir`); a given path that does not exist is an error. `held_out`
@@ -190,8 +191,13 @@ def build_channel2_submission(
     if ranker_path is not None:
         from src import ranker  # lightgbm only when a ranker is shipped
 
-        ranker_model = ranker.load(ranker_path)
-        log(f"ranker: {Path(ranker_path).name}, {ranker_model.num_trees()} trees")
+        if isinstance(ranker_path, (list, tuple)):  # seed bag (evidence ranker): scores averaged
+            ranker_model = ranker.load_bag(ranker_path)
+            names = ", ".join(Path(p).name for p in ranker_path)
+        else:
+            ranker_model = ranker.load(ranker_path)
+            names = Path(ranker_path).name
+        log(f"ranker: {names}, {ranker_model.num_trees()} trees")
     test_df = pd.read_parquet(test_path)
     log(f"test: {len(test_df):,} spectra, {test_df['molecule_id'].nunique():,} molecules")
 
