@@ -185,28 +185,31 @@ def encode_merged(df: pd.DataFrame, molecule_col: str = "molecule_id") -> tuple[
     return out, ids
 
 
-def build_store(train_path: Path, out_dir: Path, log=print) -> int:
-    """Encode every train row once, one parquet row group at a time."""
-    parquet_file = pq.ParquetFile(train_path)
-    n = parquet_file.metadata.num_rows
+def build_store(train_path, out_dir: Path, log=print) -> int:
+    """Encode every row once, one parquet row group at a time. `train_path` may be a list of parquet files
+    (e.g. train then ISDB): they are appended in order, so the first file keeps its row indices."""
+    paths = [Path(p) for p in (train_path if isinstance(train_path, (list, tuple)) else [train_path])]
+    files = [pq.ParquetFile(p) for p in paths]
+    n = sum(f.metadata.num_rows for f in files)
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     arrays = {name: np.lib.format.open_memmap(out_dir / f"{name}.npy", mode="w+", dtype=dt, shape=(n,) + shape)
               for name, (dt, shape) in FIELD_TYPES.items()}
-    available = set(parquet_file.schema_arrow.names)
     keys, libs, start = [], [], 0
-    for group in range(parquet_file.metadata.num_row_groups):
-        frame = parquet_file.read_row_group(group, columns=[c for c in STORE_COLUMNS if c in available]).to_pandas()
-        encoded = encode_rows(frame)
-        stop = start + len(frame)
-        for name in FIELD_TYPES:
-            arrays[name][start:stop] = getattr(encoded, name)
-        keys.append(frame["inchikey14"].to_numpy(dtype=object))
-        libs.append(frame["ingest_lib"].to_numpy(dtype=object))
-        start = stop
-        del frame, encoded
-        pa.default_memory_pool().release_unused()
-        log(f"row group {group + 1}/{parquet_file.metadata.num_row_groups}: {stop:,}/{n:,} rows")
+    for path, parquet_file in zip(paths, files):
+        available = set(parquet_file.schema_arrow.names)
+        for group in range(parquet_file.metadata.num_row_groups):
+            frame = parquet_file.read_row_group(group, columns=[c for c in STORE_COLUMNS if c in available]).to_pandas()
+            encoded = encode_rows(frame)
+            stop = start + len(frame)
+            for name in FIELD_TYPES:
+                arrays[name][start:stop] = getattr(encoded, name)
+            keys.append(frame["inchikey14"].to_numpy(dtype=object))
+            libs.append(frame["ingest_lib"].to_numpy(dtype=object))
+            start = stop
+            del frame, encoded
+            pa.default_memory_pool().release_unused()
+            log(f"{path.name} row group {group + 1}/{parquet_file.metadata.num_row_groups}: {stop:,}/{n:,} rows")
     for array in arrays.values():
         array.flush()
     del arrays

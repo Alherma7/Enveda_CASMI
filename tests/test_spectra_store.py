@@ -115,3 +115,17 @@ def test_encode_merged_of_one_spectrum_equals_prep_peaks():
     enc, _ids = ss.encode_merged(frame)
     mz, it = ss.prep_peaks([40.0, 70.0], [1.0, 0.3], 150.0)
     assert np.allclose(enc.mz[0, :2], mz) and np.allclose(enc.intensity[0, :2].astype(np.float32), it, atol=1e-3)
+
+
+def test_build_store_appends_several_files_in_order(tmp_path):
+    def frame(keys, lib):
+        return pd.DataFrame({"inchikey14": keys, "ingest_lib": [lib] * len(keys), "precursor_mz": [101.0] * len(keys),
+                             "adduct": ["[M+H]+"] * len(keys), "instrument_type": ["timsTOF"] * len(keys),
+                             "ionization_mode": ["positive"] * len(keys), "collision_energy_ev": [None] * len(keys),
+                             "ms2_mzs": [[50.0, 60.0]] * len(keys), "ms2_normalized_intensities": [[1.0, 0.5]] * len(keys)})
+    frame(["A", "B", "C"], "riken").to_parquet(tmp_path / "a.parquet", row_group_size=2)
+    frame(["X", "Y"], "isdb").to_parquet(tmp_path / "b.parquet")
+    n = ss.build_store([tmp_path / "a.parquet", tmp_path / "b.parquet"], tmp_path / "store", log=lambda _m: None)
+    enc, rows = ss.open_store(tmp_path / "store")
+    assert n == 5 and rows["inchikey14"].tolist() == ["A", "B", "C", "X", "Y"]
+    assert rows["ingest_lib"].tolist() == ["riken"] * 3 + ["isdb"] * 2 and enc.n_peaks.tolist() == [2] * 5
