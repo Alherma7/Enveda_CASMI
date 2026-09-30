@@ -159,6 +159,16 @@ def test_build_channel2_submission_end_to_end(tmp_path):
     assert (result["smiles"].str.len() > 0).all()
 
 
+def test_channel2_submission_held_out_structure_is_unreachable(tmp_path):
+    """Diagnostic Class-2 condition: a held-out molecule's train spectra, analog, padding entry and
+    train-only pool row all disappear, so its structure can never be suggested."""
+    train, test, pool_dir = _channel2_fixture(tmp_path)
+    result = submission.build_channel2_submission(train, test, pool_dir, params=CHANNEL2_ONLY, topn=3,
+                                                  log=lambda _m: None, held_out=frozenset({"AAAA"}))
+    assert all("CCO" not in s.split(";") for s in result["smiles"][:2])  # m3 gets FALLBACK_SMILES
+    assert result.loc[0, "smiles"].split(";")[0] == "CCCO"  # nearest-mass padding from what is left
+
+
 def test_channel2_submission_prefers_train_smiles_over_pool_smiles(tmp_path):
     # a structure in both train and COCONUT: the pool row carries COCONUT's SMILES, but the
     # metric's tautomer canonicalization can map the two forms to different keys (0.7% of

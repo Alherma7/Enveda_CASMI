@@ -163,6 +163,7 @@ def build_channel2_submission(
     ranker_path: Path | None = None,
     mist_checkpoint: Path | None = None,
     mist_dir: Path | None = None,
+    held_out: frozenset = frozenset(),
 ) -> pd.DataFrame:
     """Channel 1 + Channel 2 (Channel 2 spec, Section 3.2): the same Channel 1
     steps as `build_channel1_submission`, then pool candidates (plus every
@@ -178,7 +179,10 @@ def build_channel2_submission(
     ranker (sub-project C) orders the ungated candidates instead of the formula; a given path that
     does not exist is an error, never a silent fall-back to the formula. `mist_checkpoint`: FRIGID's
     MIST encoder, averaged with FPNet in the formula (MIST spec); its pool assets are read from
-    `mist_dir` (default `pool_dir`); a given path that does not exist is an error."""
+    `mist_dir` (default `pool_dir`); a given path that does not exist is an error. `held_out`
+    (diagnostics only, never in a submission): inchikey14s treated as unseen -- their train rows leave
+    the library, analog index and padding table, and their train-only pool rows are excluded (the
+    Class-2 condition of `scripts/build_ranker_dataset.py`)."""
     params = params or channel2.SHIPPED_PARAMS
     if mist_checkpoint is not None and not Path(mist_checkpoint).exists():
         raise FileNotFoundError(mist_checkpoint)
@@ -192,11 +196,13 @@ def build_channel2_submission(
     log(f"test: {len(test_df):,} spectra, {test_df['molecule_id'].nunique():,} molecules")
 
     meta = data.load_metadata(train_path)
+    if held_out:
+        meta = meta.loc[~meta["inchikey14"].isin(set(held_out))]
     train_mass = features.neutral_mass(meta["precursor_mz"].to_numpy(), meta["adduct"].to_numpy())
     test_mass = features.neutral_mass(test_df["precursor_mz"].to_numpy(), test_df["adduct"].to_numpy())
     valid_positions = np.flatnonzero(~np.isnan(train_mass))
     order = valid_positions[np.argsort(train_mass[valid_positions], kind="stable")]
-    positions = order[candidates.reachable_row_mask(train_mass[order], test_mass, ppm_window)]
+    positions = meta.index.to_numpy()[order[candidates.reachable_row_mask(train_mass[order], test_mass, ppm_window)]]
     library_df = data.load_rows_by_position(train_path, positions)
     library = candidates.build_reference_library(library_df, entropy_weight=True)
     del library_df
@@ -243,7 +249,12 @@ def build_channel2_submission(
             found = [out[molecule_id] for out in per_view if out.get(molecule_id) is not None]
             fp_logits[molecule_id] = np.mean(found, axis=0) if found else None
         log(f"fpnet: logits for {sum(v is not None for v in fp_logits.values()):,} molecules")
-    ranked = channel2.predict_channel2(test_df, pool, index, lib_predictions, params, fp_logits=fp_logits,
+    exclude = frozenset()
+    if held_out:
+        from src import class2eval  # class2eval imports this module: import here, not at the top
+
+        exclude = class2eval.pool_exclusions(set(held_out), pool)
+    ranked = channel2.predict_channel2(test_df, pool, index, lib_predictions, params, exclude=exclude, fp_logits=fp_logits,
                                        fp_packed=fp_packed, model=ranker_model, mist_scorer=mist_scorer)
     log(f"channel 2 done with {params}")
 
