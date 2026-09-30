@@ -14,8 +14,13 @@ se decidió**; las cifras de LB son del leaderboard público.
   top del LB ~0.417 (puede incluir soluciones con NIST, prohibido y no verificable en equipos sin premio).
 - **Ramas sin integrar:** `ranker-evidence` (ranker de evidencia, parado; G1 registrado), `fpnet-seeds` (semillas +
   ISDB, en curso). `master` = hasta el banco de isómeros.
-- **En curso (Kaggle GPU, ~10 h de 30 h/semana):** R1 semilla 1 (corriendo) → R2 semilla 1 (control) → R2 semilla 1 +
-  ISDB (experimento). Después: tarea 5 del plan `2026-09-30-fpnet-isdb` (comparar en report A, pre-registrar, enviar).
+- **En curso (Kaggle GPU, ~10 h de 30 h/semana):** R1 semilla 1 (hecho, hardneg 0.657 vs 0.659 semilla original) →
+  R2 semilla 1 (control, hecho, 3.4 h, hardneg 0.669 vs 0.668) → R2 semilla 1 + ISDB (experimento, kernel v1 lanzado
+  2026-09-30, ~3.6 h estimadas). Pesos en `models/fpnet/{s,m}_ctr_aug_seed1/`.
+- **Ruido de semilla en report A** (`scripts/compare_fpnet_report_a.py`, v=4, 250 moléculas × 5 sorteos; control:
+  "enviado" = notebook 07 exacto): R1+R2 semilla 1 − enviado = A2 +0.009 [−0.003, +0.021], A1 +0.000
+  [−0.008, +0.009], mezcla 83/17 +0.007 [−0.003, +0.018]. Solo cambiar la semilla mueve report A hasta ~0.01:
+  un efecto de ISDB de ese tamaño no se distingue de la semilla. Después: tarea 5 del plan `2026-09-30-fpnet-isdb` (comparar en report A, pre-registrar, enviar).
 
 ## 2. Cómo decidimos (reglas vigentes, aprendidas a golpes)
 
