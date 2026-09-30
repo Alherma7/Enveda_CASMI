@@ -41,7 +41,7 @@ RUNS = {  # name -> ([(checkpoint file, view), ...], pool fingerprint file); vie
     "s_ctr_aug": ([("fpnet_s_ctr_aug_best.pt", "single")], "fp_fpnet.npy"),  # R1: public recipe, our data
     "r1r2": ([("fpnet_s_ctr_aug_best.pt", "single"), ("fpnet_m_ctr_aug_best.pt", "merged")], "fp_fpnet.npy"),  # R1 + R2
 }
-RUN, V_PROBE, FP_MAX_LIB = "r1r2", None, None
+RUN, V_PROBE, FP_MAX_LIB, GATE_PROBE = "r1r2", None, None, 0.7  # G1 probe (README 2026-09-30)
 # Trained ranker for the ungated candidates (sub-project C, dataset alherma7/casmi2026-ranker); None = the formula.
 # LB: with-lib 0.247, no-lib 0.297 < formula 0.317 (README, 2026-09-28). c1w = mixed Class 1 + 2 with
 # test-like Class-1 weights (scripts/train_ranker_c1w.py; A1 +0.022, A2 +0.065) -> LB 0.313, not adopted
@@ -56,6 +56,8 @@ VIEWS, FP_NAME = RUNS[RUN]
 params = channel2.SHIPPED_PARAMS if V_PROBE is None else dataclasses.replace(channel2.SHIPPED_PARAMS, v=V_PROBE)
 if FP_MAX_LIB is not None:
     params = dataclasses.replace(params, fp_max_lib=FP_MAX_LIB)
+if GATE_PROBE is not None:
+    params = dataclasses.replace(params, gate_tau=GATE_PROBE)
 print(f"FPNet run {RUN}: {VIEWS} + {FP_NAME}, {params}", flush=True)
 
 ranker_path = None

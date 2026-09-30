@@ -349,6 +349,16 @@ test molecule from its LC-MS/MS spectra, scored by MRR@25. See
   `RANKER = None`. Reading: the reweighting removed the Class-1 damage (rankers with lib 0.247 -> 0.313) but
   the ranker's Class-2 gain on report A (+0.065) does not reach the LB, as with the no-lib ranker (A2 gain,
   LB 0.297). Class-2 ordering on report A over-predicts the LB for our 16-feature ranker.
+- **Parameter probes on the shipped R1+R2 v=4 (2026-09-30) — pre-registered before upload.** One change
+  each, same kernel and datasets (`kaggle/fpnet_submission`, knobs `GATE_PROBE`, `V_PROBE`, `FP_MAX_LIB`);
+  adopt only if LB > 0.322 (0.317 + the ~0.005 noise band), else the knob goes back to `None`.
+  **G1** `gate_tau` 0.8 -> 0.7: only 46% of test-like Class-1 truths reach 0.8 (timsTOF target above), so
+  lowering the gate lifts truths in [0.7, 0.8) above every ungated candidate; it also lifts wrong Class-2
+  library hits in that band. Central guess 0.317-0.325; below 0.312 => wrong Class-2 hits dominate the band.
+  **V8** v 4 -> 8: public s2 was flat 2-8 (0.298 / 0.303 / 0.299) but R1+R2 gained +0.014 from v=2 to 4;
+  central guess 0.315-0.320. **P4** `fp_max_lib = 0.5` (pre-registered 2026-09-26, never sent): FPNet term
+  off when the molecule's best library score >= 0.5; > 0.317 if FPNet hurts library-backed molecules,
+  within the band otherwise.
 
 ## Validation policy (2026-09-26, plan `2026-09-26-harness-diagnosis-and-fpnet-retrain.md` Task 2.1)
 
