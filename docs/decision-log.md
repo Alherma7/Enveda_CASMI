@@ -1,0 +1,100 @@
+# CASMI 2026 — estado, decisiones y opciones (a 2026-09-30)
+
+Documento vivo para no perder nada entre sesiones. Detalle numérico completo en `README.md` (sección "Next steps"),
+specs y planes en `docs/superpowers/`, estudios en `docs/research/`. Cada entrada dice **qué se probó, qué salió y qué
+se decidió**; las cifras de LB son del leaderboard público.
+
+## 1. Dónde estamos
+
+- **Configuración enviada (mejor LB): 0.317** — Canal 1 (búsqueda en librería, entropía) + Canal 2 (candidatos del pool
+  COCONUT + train, propagación por análogos) + FPNet R1+R2 (vistas simple y fusionada promediadas), fórmula
+  `lib + 16·análogos + 4·z_FPNet`, compuerta de librería 0.8. Kernel `alherma7/casmi2026-fpnet-submission`
+  (`RUN = "r1r2"`, `RANKER = None`, `MIST = False`, `GATE_PROBE = None`), en CPU (~20 min).
+- **Referencias externas:** pipeline público de Özer 0.354 (motor + ranker LightGBM) a 0.366 (+ PubChem + ICEBERG);
+  top del LB ~0.417 (puede incluir soluciones con NIST, prohibido y no verificable en equipos sin premio).
+- **Ramas sin integrar:** `ranker-evidence` (ranker de evidencia, parado; G1 registrado), `fpnet-seeds` (semillas +
+  ISDB, en curso). `master` = hasta el banco de isómeros.
+- **En curso (Kaggle GPU, ~10 h de 30 h/semana):** R1 semilla 1 (corriendo) → R2 semilla 1 (control) → R2 semilla 1 +
+  ISDB (experimento). Después: tarea 5 del plan `2026-09-30-fpnet-isdb` (comparar en report A, pre-registrar, enviar).
+
+## 2. Cómo decidimos (reglas vigentes, aprendidas a golpes)
+
+1. **El LB público tiene ~133 moléculas**: el error típico de la diferencia entre dos envíos es ~0.011-0.029
+   (mediana 0.014). Solo diferencias ≥ ~0.03 son claras. Decisiones pasadas tomadas con ±0.014 (R1+R2 vs R1, v=4 vs
+   v=2) nunca fueron significativas.
+2. **Report A (250 moléculas np-examples, timsTOF)** acierta la dirección de los cambios de FPNet (4 de 4 pares
+   claros) pero **sobrevalora sistemáticamente los modelos entrenados** (rankers, MIST). Se usa como juez solo para
+   FPNet; para modelos entrenados, solo como filtro de cosas rotas.
+3. **Pre-registrar antes de enviar**: predicción y regla de adopción escritas en el README antes de subir; no cambiar
+   la regla después de ver los datos.
+4. **Aprender de los notebooks públicos, nunca copiarlos** ni enviarlos como propios.
+5. **Elegibilidad**: nada entrenado con NIST (descalifica); CFM-ID 4 aprobado por el host; MassSpecGym y modelos
+   entrenados con él, sí; ISDB (CFM-ID 4, CC BY 4.0) por la misma lógica, no nombrado explícitamente.
+6. **Kaggle**: los envíos y subidas los lanza el usuario; cuota 5 envíos/día y 30 h GPU/semana; trabajos largos en la
+   terminal del usuario o en Kaggle, nunca en segundo plano de Claude.
+
+## 3. Cronología de lo probado
+
+| Fecha | Qué | Resultado | Decisión |
+|---|---|---|---|
+| 09-22 | Canal 1: búsqueda en librería, entropía vs coseno | entropía gana (+0.022 local) | adoptado |
+| 09-23 | Envío solo Canal 1 | **LB 0.151** | base |
+| 09-23 | Canal 2: análogos + pool COCONUT/train | **LB 0.245** | adoptado |
+| 09-24 | Ajuste de Clase 1 con referencias deduplicadas | proxy no fiable | descartado, compuerta 0.8 |
+| 09-25 | FPNet propio (`all`), v=1 | **LB 0.269** (falló el filtro local) | adoptado; el arnés local no sirve para FPNet |
+| 09-26 | Pesos públicos FPNet s2, curva de v 0/0.5/1/2/4/8 | 0.245/0.276/0.284/0.298/**0.303**/0.299 | v=4 |
+| 09-27 | Receta pública con nuestros datos: R1 / R1+R2 (v=4) | 0.303 / **0.317** | **R1+R2 v=4 enviado** |
+| 09-27 | R1+R2 v=2; s2+m1 públicos v=4 | 0.303; 0.307 | v se queda en 4 |
+| 09-28 | Ranker LightGBM (sub-proyecto C) con lib / sin lib | 0.247 / 0.297 | descartado |
+| 09-28 | Variantes locales: mezcla C1+C2, monotonía, 2.º umbral, estilo público | todas dañan la Clase 1 | cerrado (negativo) |
+| 09-29 | Vista MIST promediada con FPNet | **LB 0.279** | descartado |
+| 09-29 | Ranker c1w (Clase 1 reponderada a timsTOF) | LB 0.313 | descartado |
+| 09-30 | Sondas G1 (compuerta 0.7), V8, P4 (fp_max_lib) | G1 **0.316**; V8/P4 no enviadas | G1 no concluyente; sin cambios |
+| 09-30 | Banco de isómeros (paneles por fuente, backtest con el LB) | no pasa (1 de 5 pares claros con la regla) | report A solo juzga FPNet |
+| 09-30 | 3 explicaciones de por qué fallan los rankers: familiaridad, nº de espectros, bug kernel/local | las tres refutadas | problema = moléculas del test |
+| 09-30 | Estudio Opus del ranker de Özer | nuestro ranker solo aprende "acierto de librería bajo la compuerta = incorrecto" | orienta el paso siguiente |
+| 09-30 | Ranker de evidencia (fragmentación con parsimonia + vistas FPNet, librería fijada) | +0.012 local, solo 2 de 5 fuentes | parado por regla pre-registrada |
+| 09-30 | FPNet: semillas + ISDB (148k espectros sintéticos de productos naturales) | en curso | — |
+
+## 4. Descartado (y cuándo reabrirlo)
+
+| Idea | Por qué se descartó | Reabrir si… |
+|---|---|---|
+| Rankers entrenados sobre la fórmula (con/sin lib, c1w, mezcla, monotonía, 2.º umbral) | LB peor o igual; aprenden una regla que falla en el test | hay evidencia nueva de isómeros que el ranker pueda usar (ver ranker de evidencia) |
+| Ranker de evidencia, paso 1 | +0.012 local, 2 de 5 fuentes; invisible en el LB | FPNet mejora y hace falta más señal; o como parte del paso 2 |
+| MIST (FRIGID, MassSpecGym) | LB 0.279; memoriza report A | — |
+| Sondas de parámetros de la fórmula (v=8, fp_max_lib, compuerta 0.7) | dentro del ruido / curva plana | cambia FPNet (re-ajustar v tras un FPNet nuevo) |
+| Ampliar el pool (NPAtlas, LOTUS, bases curadas) | casi no añade estructuras (foro) | — |
+| PubChem completo en el pool | foro: 0.335 → 0.205 sin un ranker que separe isómeros | tengamos ese ranker; PubChemLite (CC0, +386k) sería la versión acotada |
+| "Prior" de pertenencia a bases curadas | ganaba en local y perdía en el LB (3.º del foro) | — |
+| Generar candidatos nuevos (Clase 3) | foro: sobreestima el alcance ×3, no paga en el LB | queda tiempo al final |
+| Pérdidas neutras, isótopo M+1 | inertes o +0.011 (foro) | — |
+| ICEBERG local (simulador de espectros) | necesita DGL + torch 2.4 + Python 3.10; no viable en Windows | ISDB funciona y queremos más energías/negativo |
+| Paneles de isómeros como métrica principal | en report A son casi la lista completa | — |
+
+## 5. Pendiente y opciones por delante (priorizado)
+
+1. **[En curso] FPNet + ISDB** (plan `2026-09-30-fpnet-isdb`, tarea 5 tras los entrenamientos): comparar R1+R2-ISDB
+   con R1+R2 semilla 1 en report A (83 % A2 + 17 % A1); enviar si mejora; adoptar si LB ≥ 0.317 y el IC local > 0.
+2. **[En curso] Semillas de FPNet**: con R1/R2 semilla 1 listos, probar el promedio de 4 vistas (semillas 0 y 1).
+3. **Si ISDB ayuda**: añadir ISDB negativo (`isdb_lotus_neg_energySum.mgf`), el fichero Wikidata por energías (~1 M
+   estructuras, 15.9 GB), y reentrenar R1 con ISDB; re-ajustar v con el nuevo FPNet.
+4. **ISDB como librería de espectros simulados** (sin entrenar): similitud consulta ↔ espectro CFM-ID del candidato
+   como señal extra (cubre ~20 % del pool). Foro: señal parecida (ICEBERG) aportó poco; prueba barata secundaria.
+5. **Ranker de evidencia, paso 2** (quitar la compuerta, grupos de Clase 1 realistas timsTOF, agregados de librería
+   entre espectros al estilo Özer): solo si reaparece señal suficiente (paso 1 dio +0.012).
+6. **Deduplicar por la clave tautomérica de la métrica** (y reetiquetar las tablas locales): +0.001 hoy; necesario
+   si entra PubChem. Las tablas locales son algo pesimistas por esto (15 de 250 moléculas).
+7. **Sin decidir / sin datos**: fecha límite de la competición (no registrada aquí — comprobar); proporción real de
+   Clases 1/2/3 del test (el 39 % de Clase 3 del estudio de Opus no está verificado).
+
+## 6. Mantenimiento pendiente
+
+- Integrar o archivar ramas: `ranker-evidence` (código probado, reutilizable), `fpnet-seeds` (tras la tarea 5).
+- Carpetas de trabajo `.superpowers/sdd/*` de planes cerrados (se pueden borrar; lo importante está en git).
+- Carpetas `src_stage/`, `isdb_stage/`, `data/processed/ranker_ev_smoke/` (temporales, no versionadas).
+- Mejoras menores aplazadas de FPNet (del ledger de 09-26): el top-1 con negativos duros cuenta empates como fallo;
+  el validador de la vista fusionada no usa exactamente la misma entrada que la inferencia; el presupuesto de tiempo
+  no descuenta la validación; `filter_fpnet_on_report_a.py` asume CUDA; los kernels de entrenamiento duplican código.
+- Mejoras menores aplazadas del Canal 2 (09-23): ver `project_casmi2026_progress` (análogos solo exactos en la
+  ventana de recogida, relleno por masa con argsort completo, etc.).
