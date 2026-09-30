@@ -1,4 +1,5 @@
 import numpy as np
+import pytest
 import pandas as pd
 import torch
 
@@ -335,3 +336,40 @@ def test_main_seed_changes_training_but_not_validation(tmp_path):
 
     a, a_again, b = run(1, "a"), run(1, "a2"), run(2, "b")
     assert np.allclose(a, a_again) and not np.allclose(a, b)
+
+
+def test_main_extra_keys_add_training_spectra_and_are_leak_checked(tmp_path, capsys):
+    import json
+    rows = []
+    for key, peaks in {"A": [50.0, 70.0], "B": [60.0, 90.0], "C": [55.0, 95.0], "D": [52.0, 80.0]}.items():
+        for _ in range(4):
+            rows.append({"inchikey14": key, "ingest_lib": "riken", "precursor_mz": 101.0, "adduct": "[M+H]+",
+                         "ms2_mzs": peaks, "ms2_normalized_intensities": [1.0, 0.5]})
+    pd.DataFrame(rows).to_parquet(tmp_path / "train.parquet")
+    ss.build_store(tmp_path / "train.parquet", tmp_path / "store", log=lambda _m: None)
+    pool_frame = pd.DataFrame({"inchikey14": ["A", "B", "C", "D"], "smiles": ["a", "b", "c", "d"],
+                               "neutral_mass": [100.0, 100.0002, 100.0004, 100.0006], "source": ["train"] * 4})
+    pool_mod.save_pool(pool_frame, np.zeros((4, 256), np.uint8), tmp_path / "pool")
+    np.save(tmp_path / "fp.npy", np.packbits(np.eye(4, 16, dtype=np.uint8), axis=1))
+    np.save(tmp_path / "bits.npy", np.arange(16))
+    from src import fpnet_data
+    fpnet_data.save_cohorts(tmp_path / "cohorts.json", {"tuning": ["X"], "report_a": ["Y"], "report_b": ["Z"],
+                                                        "train": ["A", "B"], "internal_val": ["C"]})
+    base = ["--epochs", "1", "--batch-size", "4", "--d", "32", "--layers", "1",
+            "--cohorts", str(tmp_path / "cohorts.json"), "--bits", str(tmp_path / "bits.npy"),
+            "--pool-dir", str(tmp_path / "pool"), "--fp-path", str(tmp_path / "fp.npy"),
+            "--store-dir", str(tmp_path / "store"), "--max-hours", "1"]
+    (tmp_path / "extra.json").write_text(json.dumps(["D"]))
+    import re
+
+    def n_train(args):
+        capsys.readouterr()
+        fpnet_train.main(args)
+        return int(re.search(r"training spectra ([\d,]+)", capsys.readouterr().out).group(1).replace(",", ""))
+
+    plain = n_train(["--out", str(tmp_path / "p"), *base])
+    extra = n_train(["--out", str(tmp_path / "e"), *base, "--extra-keys", str(tmp_path / "extra.json")])
+    assert (plain, extra) == (8, 12)  # A, B x 4 spectra; + D x 4
+    (tmp_path / "leak.json").write_text(json.dumps(["Y"]))  # an evaluation structure (report_a)
+    with pytest.raises(AssertionError):
+        fpnet_train.main(["--out", str(tmp_path / "l"), *base, "--extra-keys", str(tmp_path / "leak.json")])

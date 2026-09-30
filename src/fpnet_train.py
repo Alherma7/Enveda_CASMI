@@ -3,6 +3,7 @@ selected bits, AdamW, warm-up + cosine decay, mixed precision on CUDA. Internal
 validation reports BCE and the MRR@25 of the truth among its pool candidates
 within ±8.5 ppm ranked by `f · z` alone (plus the random-order MRR of the same
 windows as a floor)."""
+import json
 import math
 import time
 from dataclasses import dataclass
@@ -407,18 +408,25 @@ def main(argv=None) -> list:
     parser.add_argument("--lr-floor", type=float, default=0.0)
     parser.add_argument("--beta2", type=float, default=0.999)
     parser.add_argument("--val-exclude-only-lib", action="append", default=[])
+    parser.add_argument("--extra-keys", type=Path, default=None,
+                        help="JSON list of extra training structures (e.g. ISDB in-silico spectra); leak-asserted")
     parser.add_argument("--seed", type=int, default=config.RANDOM_STATE,
                         help="training randomness only (init, batches, negatives, augmentation); the validation set stays fixed")
     args = parser.parse_args(argv)
 
     cohorts = fpnet_data.load_cohorts(args.cohorts)
     evaluation = {name: cohorts[name] for name in fpnet_data.EVALUATION_COHORTS}
-    fpnet_data.assert_no_leak(set(cohorts["train"]) | set(cohorts["internal_val"]), evaluation)
+    train_keys = set(cohorts["train"])
+    if args.extra_keys is not None:
+        extra = set(json.loads(Path(args.extra_keys).read_text()))
+        fpnet_data.assert_no_leak(extra, {**evaluation, "internal_val": cohorts["internal_val"]})
+        train_keys |= extra
+    fpnet_data.assert_no_leak(train_keys | set(cohorts["internal_val"]), evaluation)
     enc, rows_frame = spectra_store.open_store(args.store_dir)
     pool = pool_mod.load_pool(args.pool_dir)
     fp_packed = np.load(args.fp_path, mmap_mode="r")
     bits = np.load(args.bits)
-    rows, targets = training_rows(rows_frame, enc.n_peaks, set(cohorts["train"]), pool.row_of, args.exclude_lib)
+    rows, targets = training_rows(rows_frame, enc.n_peaks, train_keys, pool.row_of, args.exclude_lib)
     val_rows, val_ids = validation_rows(rows_frame, enc.n_peaks, set(cohorts["internal_val"]),
                                         exclude_only_libs=args.val_exclude_only_lib)
     print(f"training spectra {len(rows):,}; validation spectra {len(val_rows):,} "
