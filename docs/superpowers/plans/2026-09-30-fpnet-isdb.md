@@ -59,7 +59,9 @@ parquet files; `fpnet_train --extra-keys` adds the ISDB structures to the traini
 - [ ] Full suite green; commit; give the user the upload/push commands (after the R2 seed-1 control run).
 
 ### Task 5 (after both runs): evaluation and LB
-- [ ] Download both outputs; `scripts/filter_fpnet_on_report_a.py` for R1 + R2-ISDB vs R1 + R2 seed 1 at v = 4
-  (mixed 83/17 A2/A1, molecule CI) and the internal-val curves.
-- [ ] README pre-registration; if the mixed delta > 0: submission kernel `RUNS` entry, weights dataset version,
+- [x] Download both outputs; `scripts/filter_fpnet_on_report_a.py` for R1 + R2-ISDB vs R1 + R2 seed 1 at v = 4
+  (mixed 83/17 A2/A1, molecule CI) and the internal-val curves. (Done with `scripts/compare_fpnet_report_a.py`.)
+- [x] README pre-registration; if the mixed delta > 0: submission kernel `RUNS` entry, weights dataset version,
   commands for the user. Adopt rule: LB ≥ 0.317 and local mixed CI > 0.
+  **Outcome (2026-10-01):** pre-registered in `docs/decision-log.md` (commit 7dcabb9); mixed +0.0004
+  [−0.0078, +0.0079] → CI includes 0 → no submission, ISDB-in-training discarded. Plan closed.

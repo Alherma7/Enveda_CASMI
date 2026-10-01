@@ -44,6 +44,11 @@ se decidió**; las cifras de LB son del leaderboard público.
     como mucho entra como vista extra de una bolsa, sin seguir invirtiendo en ISDB.
   - Si la mezcla da ≤ 0 o el IC incluye 0: ISDB-en-entrenamiento queda descartado (se reabre solo con un R1 + ISDB
     o con más datos simulados) y la tarea 5 se cierra sin envío.
+- **Resultado de la tarea 5 (2026-10-01)** (`data/processed/bench/compare_seed1_vs_isdb.csv`, ~4 min en CPU):
+  isdb − seed1: A2 −0.0013 [−0.0107, +0.0073], A1 +0.0085 [+0.0016, +0.0167], **mezcla +0.0004 [−0.0078, +0.0079]**
+  (medias A2 0.5156 → 0.5143, A1 0.8332 → 0.8417). Cae dentro de lo esperado (~0). **Decisión según la regla: no se
+  envía; ISDB-en-entrenamiento queda descartado; la tarea 5 se cierra.** El A1 > 0 es una de tres lecturas y no era
+  criterio. Además, A1 es la condición de Clase 1, donde FPNet pesa poco: no justifica un envío.
 
 ## 2. Cómo decidimos (reglas vigentes, aprendidas a golpes)
 
@@ -99,11 +104,13 @@ se decidió**; las cifras de LB son del leaderboard público.
 | Pérdidas neutras, isótopo M+1 | inertes o +0.011 (foro) | — |
 | ICEBERG local (simulador de espectros) | necesita DGL + torch 2.4 + Python 3.10; no viable en Windows | ISDB funciona y queremos más energías/negativo |
 | Paneles de isómeros como métrica principal | en report A son casi la lista completa | — |
+| ISDB (CFM-ID) como datos extra de entrenamiento de FPNet (R2) | report A mezcla +0.0004 [−0.008, +0.008] vs R2 s1 (2026-10-01) | otro simulador mucho mejor que CFM-ID, o un FPNet cuyo cuello sea la cobertura de estructuras |
 
 ## 5. Pendiente y opciones por delante (priorizado)
 
-1. **[En curso] FPNet + ISDB** (plan `2026-09-30-fpnet-isdb`, tarea 5; pesos descargados y pre-registro escrito el
-   2026-10-01, ver sección 1): comparar R1 s1 + R2-ISDB con R1 s1 + R2 s1 en report A (83 % A2 + 17 % A1).
+1. **[Cerrado 2026-10-01, negativo] FPNet + ISDB**: mezcla +0.0004 [−0.0078, +0.0079] frente a R2 semilla 1, sin envío
+   (sección 1). Las opciones 3 (más ISDB en el entrenamiento) quedan sin base. La 4 (ISDB como librería simulada, sin
+   entrenar) es una pregunta distinta y sigue abierta como prueba barata secundaria.
 2. **[En curso] Semillas de FPNet**: con R1/R2 semilla 1 listos, probar el promedio de 4 vistas (semillas 0 y 1).
 3. **Si ISDB ayuda**: añadir ISDB negativo (`isdb_lotus_neg_energySum.mgf`), el fichero Wikidata por energías (~1 M
    estructuras, 15.9 GB), y reentrenar R1 con ISDB; re-ajustar v con el nuevo FPNet.
