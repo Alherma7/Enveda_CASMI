@@ -25,6 +25,25 @@ se decidió**; las cifras de LB son del leaderboard público.
   A2 +0.009 [+0.001, +0.019], A1 +0.002 [−0.005, +0.008], mezcla +0.008 [+0.001, +0.016] → pasa el filtro.
   **Pre-registrado antes del LB:** esperado ~0.325 (dentro del ruido del LB, SE ~0.013); se adopta si LB ≥ 0.317,
   si no el kernel vuelve a `RUN = "r1r2"`. Kernel `RUN = "bag4"`; dataset `casmi2026-fpnet` con los dos `*_seed1_best.pt`. Después: tarea 5 del plan `2026-09-30-fpnet-isdb` (comparar en report A, pre-registrar, enviar).
+- **R2-ISDB descargado (2026-10-01)** a `models/fpnet/m_ctr_aug_isdb_seed1/` (`best.pt` = paso 26,000). Entrenó con
+  2,458,411 espectros frente a 2,310,532 del control R2 semilla 1 (+147,879 de ISDB ≈ los 148,019 del build); la
+  validación interna es la misma (5,210 espectros, 2,000 moléculas). Validación interna (ya vista antes de este
+  pre-registro): hardneg top-1 0.661 frente a 0.669 del control, window MRR 0.743 frente a 0.748. Es −0.008, dentro
+  del ruido (SE ≈ 0.011 con n = 2,000), y esa validación es de train, no de productos naturales tipo test.
+- **Pre-registro de la tarea 5 (2026-10-01, antes de ejecutar la comparación):**
+  - Comando: `python scripts/compare_fpnet_report_a.py
+    seed1=models/fpnet/s_ctr_aug_seed1/best.pt:single,models/fpnet/m_ctr_aug_seed1/best.pt:merged
+    isdb=models/fpnet/s_ctr_aug_seed1/best.pt:single,models/fpnet/m_ctr_aug_isdb_seed1/best.pt:merged`
+    (v=4, 250 moléculas × 5 sorteos; solo cambia R2, así que la diferencia es ISDB + la trayectoria aleatoria).
+  - Expectativa: mezcla 83/17 en [−0.01, +0.01], central ~0. La validación interna no anticipa ganancia, y el ruido
+    de semilla medido es ~0.01.
+  - **Enviar al LB** (regla del plan): solo si delta de la mezcla > 0 **y** IC 95 % > 0. Variante enviada:
+    `RUN = "r1s1_r2isdb"` (R1 s1 + R2-ISDB). Se adopta si LB ≥ 0.317 **y** además gana a `bag4` si `bag4` ya se adoptó.
+  - **Atribuir el efecto a ISDB** (y abrir las opciones 3 y 4 de la sección 5: ISDB negativo, Wikidata, reentrenar R1):
+    solo si la mezcla da ≥ +0.02 con IC > 0. Entre 0 y +0.02, aunque el IC sea > 0, no se distingue de la semilla:
+    como mucho entra como vista extra de una bolsa, sin seguir invirtiendo en ISDB.
+  - Si la mezcla da ≤ 0 o el IC incluye 0: ISDB-en-entrenamiento queda descartado (se reabre solo con un R1 + ISDB
+    o con más datos simulados) y la tarea 5 se cierra sin envío.
 
 ## 2. Cómo decidimos (reglas vigentes, aprendidas a golpes)
 
@@ -83,8 +102,8 @@ se decidió**; las cifras de LB son del leaderboard público.
 
 ## 5. Pendiente y opciones por delante (priorizado)
 
-1. **[En curso] FPNet + ISDB** (plan `2026-09-30-fpnet-isdb`, tarea 5 tras los entrenamientos): comparar R1+R2-ISDB
-   con R1+R2 semilla 1 en report A (83 % A2 + 17 % A1); enviar si mejora; adoptar si LB ≥ 0.317 y el IC local > 0.
+1. **[En curso] FPNet + ISDB** (plan `2026-09-30-fpnet-isdb`, tarea 5; pesos descargados y pre-registro escrito el
+   2026-10-01, ver sección 1): comparar R1 s1 + R2-ISDB con R1 s1 + R2 s1 en report A (83 % A2 + 17 % A1).
 2. **[En curso] Semillas de FPNet**: con R1/R2 semilla 1 listos, probar el promedio de 4 vistas (semillas 0 y 1).
 3. **Si ISDB ayuda**: añadir ISDB negativo (`isdb_lotus_neg_energySum.mgf`), el fichero Wikidata por energías (~1 M
    estructuras, 15.9 GB), y reentrenar R1 con ISDB; re-ajustar v con el nuevo FPNet.
