@@ -100,7 +100,8 @@ def main(argv=None):
     parser.add_argument("--data-c1", type=Path, default=config.DATA_PROCESSED_DIR / "ranker_gf_c1")
     parser.add_argument("--data-c1t", type=Path, default=config.DATA_PROCESSED_DIR / "ranker_gf_c1t")
     parser.add_argument("--c1-share", type=float, default=16 / 61, help="Class-1 share of total group weight (16:45)")
-    parser.add_argument("--seeds", type=int, default=5)
+    parser.add_argument("--seeds", type=int, default=5, help="final bag size")
+    parser.add_argument("--oof-seeds", type=int, default=2, help="seeds per fold in the OOF CV (time: ~3 M rows)")
     parser.add_argument("--tag", default="", help="suffix of the results dir (sensitivity runs)")
     parser.add_argument("--no-save", action="store_true")
     args = parser.parse_args(argv)
@@ -129,7 +130,7 @@ def main(argv=None):
     (out / "plumbing.json").write_text(json.dumps(plumbing))
     log(f"plumbing: {plumbing} (differing_without_gated must be 0)")
 
-    scores, iters = oof(frame, folds, features, seeds, log)
+    scores, iters = oof(frame, folds, features, list(range(args.oof_seeds)), log)
     model_rr = keyed(frame, ranker_eval.group_rr(frame, scores, TAU, free=True))
     base_rr = keyed(frame, rr_formula)
     rows = [delta(model_rr, base_rr, "all")]
@@ -196,7 +197,8 @@ def main(argv=None):
             check.to_parquet(path.with_name(path.stem + "_check.parquet"), index=False)
         log(f"saved {len(final)} models + self-checks to models/ranker/")
     (out / "run.json").write_text(json.dumps({"features": features, "seeds": seeds, "rounds": rounds,
-                                              "c1_share": args.c1_share, "cv_iterations": iters,
+                                              "c1_share": args.c1_share, "oof_seeds": args.oof_seeds,
+                                              "cv_iterations": iters,
                                               "filters": verdict, "seconds": round(time.time() - t0)}))
 
 
