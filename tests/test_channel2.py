@@ -249,3 +249,17 @@ def test_rank_evidence_mist_view(tmp_path):
                                   mist_fn=likes_x)[0] == "X"
     with pytest.raises(ValueError):
         channel2.rank_evidence(evidence, pool, index, {}, params, model=object(), mist_fn=likes_x)
+
+
+def test_candidate_arrays_evidence_block(tmp_path):
+    from src import evidence as evidence_mod
+    pool, index, query = _setup(tmp_path)
+    query = query.assign(ionization_mode="positive")
+    params = channel2.Channel2Params()
+    ev = channel2.gather_evidence(query, pool, index, params)
+    plain = channel2.candidate_arrays(ev, pool, index, {}, params)
+    assert plain.evidence is None
+    arrays = channel2.candidate_arrays(ev, pool, index, {}, params, query_rows=query, with_evidence=True)
+    assert set(arrays.evidence) == set(evidence_mod.EVIDENCE_FEATURES)
+    assert all(len(v) == len(arrays.keys) for v in arrays.evidence.values())
+    assert arrays.evidence["frag_score"].tolist() == [0.0, 0.0]  # fixture SMILES "X"/"Y" do not parse: zeros

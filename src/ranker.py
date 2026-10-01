@@ -9,7 +9,7 @@ import numpy as np
 import pandas as pd
 
 from src import config
-from src.ranker_features import FEATURES
+from src.ranker_features import EVIDENCE_FEATURES, FEATURES
 
 PARAMS = {
     "objective": "lambdarank",
@@ -50,10 +50,11 @@ def _dataset(frame: pd.DataFrame, feature_names, reference=None) -> lgb.Dataset:
 
 def train(frame: pd.DataFrame, feature_names=FEATURES, num_boost_round: int = 2000,
           valid: pd.DataFrame | None = None, early_stopping_rounds: int = 100,
-          monotone: dict | None = None) -> lgb.Booster:
+          monotone: dict | None = None, params: dict | None = None) -> lgb.Booster:
     """`monotone`: {feature: +1 / -1} LightGBM monotone constraints, e.g. {"lib": 1} so a library
-    match can never lower a candidate's score (Class-2-only data teaches the opposite; LB 2026-09-28)."""
-    params = dict(PARAMS)
+    match can never lower a candidate's score (Class-2-only data teaches the opposite; LB 2026-09-28).
+    `params` overrides entries of PARAMS (e.g. the evidence ranker's leaves / learning rate / seed)."""
+    params = {**PARAMS, **(params or {})}
     if monotone:
         unknown = set(monotone) - set(feature_names)
         if unknown:
@@ -80,13 +81,62 @@ def order_candidates(scores, lib, gate_tau: float, mass_error) -> np.ndarray:
     return np.lexsort((np.asarray(mass_error), -key, ~gated))
 
 
+def order_candidates_pinned(scores, lib, gate_tau: float, mass_error, formula_score) -> np.ndarray:
+    """Evidence ranker (spec 2026-09-30, 3.1): gated first by lib; below the gate, library-hit candidates keep the
+    formula's slots and lib = 0 candidates fill the other slots in model order (ties by mass error). With
+    `scores = formula_score` it is exactly `order_candidates` on the formula."""
+    lib = np.asarray(lib, dtype=np.float64)
+    mass_error = np.asarray(mass_error, dtype=np.float64)
+    formula_order = order_candidates(formula_score, lib, gate_tau, mass_error)
+    gated = lib[formula_order] >= gate_tau
+    rest = formula_order[~gated]
+    free = lib[rest] == 0
+    movers = rest[free]
+    movers = movers[np.lexsort((mass_error[movers], -np.asarray(scores, dtype=np.float64)[movers]))]
+    merged = rest.copy()
+    merged[free] = movers
+    return np.concatenate([formula_order[gated], merged])
+
+
+class Bag:
+    """Seed bag (evidence ranker): members share one feature list; `predict` averages their scores, each at its own
+    best iteration. Duck-types the parts of `lgb.Booster` that `predict` / `uses_evidence` / the submission use."""
+
+    best_iteration = 0
+
+    def __init__(self, models):
+        names = [tuple(m.feature_name()) for m in models]
+        if not models or len(set(names)) != 1:
+            raise ValueError("a bag needs at least one model and one shared feature list")
+        self.models = list(models)
+
+    def feature_name(self):
+        return self.models[0].feature_name()
+
+    def num_trees(self):
+        return sum(m.num_trees() for m in self.models)
+
+    def predict(self, x, num_iteration=None):
+        return np.mean([m.predict(x, num_iteration=m.best_iteration if m.best_iteration > 0 else None)
+                        for m in self.models], axis=0)
+
+
+def load_bag(paths, feature_names=FEATURES + EVIDENCE_FEATURES) -> Bag:
+    return Bag([load(p, feature_names) for p in paths])
+
+
+def uses_evidence(model) -> bool:
+    """A model trained with any evidence feature needs the evidence block and the pinned ordering."""
+    return any(name in EVIDENCE_FEATURES for name in model.feature_name())
+
+
 def save(model: lgb.Booster, path) -> None:
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     model.save_model(str(path))
 
 
-def load(path, feature_names=FEATURES) -> lgb.Booster:
+def load(path, feature_names=FEATURES + EVIDENCE_FEATURES) -> lgb.Booster:
     path = Path(path)
     if not path.exists():
         raise FileNotFoundError(path)

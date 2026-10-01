@@ -382,6 +382,34 @@ test molecule from its LC-MS/MS spectra, scored by MRR@25. See
   changes, not learned rankers; what differs is the hidden test molecules themselves. Rankers are not dropped
   (public rankers reach 0.339-0.354): the next step studies what Özer's ranker does differently, with the LB as
   judge and a threshold the noise cannot fake (>= ~0.34).
+- **Why our rankers fail, Opus study (2026-09-30, `.superpowers/sdd/2026-09-30-isomer-bench/ozer_ranker_study.md`,
+  numbers re-checked).** All of our rankers' local gain sits in groups whose formula top-1 (ungated) has a library
+  hit: report A +0.278 there vs +0.005 elsewhere (report_b +0.197 vs +0.012). In the Class-2 training tables no
+  truth has lib > 0 while 27.5% of wrong ungated candidates do, so the model learns "library hit below the gate =
+  wrong" (H1); report A has the most such groups (41% vs 29-31%), hence the over-prediction. Our 16 features carry
+  no isomer evidence of their own (H2). Next: evidence features (subformula, parsimony fragmentation, FPNet views)
+  with a ranker that only reorders no-library-hit candidates; later drop the gate with test-like Class-1 groups.
+  **G1 re-activated as a test of H1, pre-registered before upload** (one change vs shipped R1+R2 v=4, 0.317:
+  `gate_tau` 0.8 -> 0.7; only molecules with a best library score in [0.7, 0.8) can move, so the paired SE is
+  well below the 0.014 median). H1 predicts that library hits below the gate are right more often on the test than
+  in our Class-2 simulation: **LB >= 0.317** supports H1 (then the gate is too strict and a regime-mixed ranker
+  should learn when a mid-range hit is right); **LB <= 0.310** means mid-range hits are mostly wrong on the test
+  and weakens H1. Not adopted as shipped config unless > 0.322.
+  **Result: G1 = 0.316** (kernel v19): between the two pre-registered bounds, equal to 0.317 within noise ->
+  gate 0.7 changes nothing measurable; H1 neither supported nor weakened by this probe; not adopted, kernel back
+  to `GATE_PROBE = None` (gate 0.8).
+- **Evidence ranker, step 1 — signal test (2026-09-30, branch `ranker-evidence`, spec/plan
+  `2026-09-30-evidence-ranker`).** Own MetFrag-lite with parsimony (`src/fragments.py`, numba, 0.48 ms/structure),
+  FPNet single/merged views and cosine, analog ranks (`src/evidence.py`); library-hit candidates pinned at their
+  formula slots so the model cannot learn the library rule (`ranker.order_candidates_pinned`); seed bag; all wired
+  through the submission path. Baseline (old 16 features, pinned): OOF −0.006. **Pre-registered cheap test** (Class-2
+  tables with 2 draws, 1,860 molecules, 5-fold OOF, 5 seeds): overall **+0.012 [+0.006, +0.018]**; fragmentation
+  carries it (without `frag_*` +0.001); but only **2 of 5 sources** have CI > 0 (gnps, pluskal_ms2; massbank, riken,
+  mona+msdial positive but CI crosses 0); report A class 2 +0.006 [−0.005, +0.017]; the model loses −0.010 on
+  groups the formula already ranked first. **Rule (≥ 3 of 5 sources) fails → evidence ranker stopped**, no full
+  build, no submission. Even if it had passed, +0.012 locally is far below what the LB can resolve (~0.03) or the
+  0.340 threshold. Kept in `src/` (tested) as a building block. Next: FPNet improvement (the lever that produced every
+  LB gain so far and whose changes report A predicts correctly).
 
 ## Validation policy (2026-09-26, plan `2026-09-26-harness-diagnosis-and-fpnet-retrain.md` Task 2.1)
 
