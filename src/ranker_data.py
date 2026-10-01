@@ -10,6 +10,7 @@ QUERY_LIBS = {
     "internal_val_np": class2eval.TUNING_LIBS,
     "report_b": class2eval.REPORT_B_LIBS,
     "report_a": (class2eval.REPORT_LIB,),
+    "class1_tims": ("enveda-180",),
 }
 
 
@@ -78,3 +79,12 @@ def class1_assignment(meta: pd.DataFrame, keys, query_libs) -> dict:
         if (per_lib.index != best).any():
             out[key] = best
     return out
+
+
+def class1_tims_keys(rows: pd.DataFrame) -> list[str]:
+    """Test-like Class-1 molecules (gate-free ranker spec, 3.4): an enveda-180 (timsTOF) spectrum to query with and
+    at least one spectrum from a non-timsTOF instrument to stay as the public reference."""
+    tims = rows["instrument_type"].astype(str).str.contains("tims", case=False).to_numpy()
+    e180 = set(rows.loc[(rows["ingest_lib"] == "enveda-180").to_numpy() & tims, "inchikey14"])
+    other = set(rows.loc[~tims, "inchikey14"])
+    return sorted(e180 & other)

@@ -12,6 +12,7 @@ def test_query_libs_per_cohort():
         "internal_val_np": class2eval.TUNING_LIBS,
         "report_b": class2eval.REPORT_B_LIBS,
         "report_a": (class2eval.REPORT_LIB,),
+        "class1_tims": ("enveda-180",),
     }
 
 
@@ -71,3 +72,16 @@ def test_class1_assignment_picks_the_richest_query_library_and_needs_another_lib
 def test_class1_assignment_report_a_style_single_query_library():
     meta = pd.DataFrame({"inchikey14": ["A", "A", "B"], "ingest_lib": ["enveda-np-examples", "gnps", "enveda-np-examples"]})
     assert ranker_data.class1_assignment(meta, ["A", "B"], ("enveda-np-examples",)) == {"A": "enveda-np-examples"}
+
+
+def test_class1_tims_keys_need_an_enveda180_spectrum_and_another_instrument():
+    rows = pd.DataFrame({
+        "inchikey14": ["A", "A", "B", "C", "C", "D"],
+        "ingest_lib": ["enveda-180", "gnps", "enveda-180", "enveda-180", "enveda-np-examples", "gnps"],
+        "instrument_type": ["timsTOF", "Orbitrap", "timsTOF", "timsTOF", "timsTOF", "qTof"],
+    })
+    assert ranker_data.class1_tims_keys(rows) == ["A"]  # B: no other instrument; C: other row is timsTOF; D: no enveda-180
+
+
+def test_query_libs_has_class1_tims():
+    assert ranker_data.QUERY_LIBS["class1_tims"] == ("enveda-180",)

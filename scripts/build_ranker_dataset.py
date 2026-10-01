@@ -36,7 +36,7 @@ def _n_bonds(smiles: str) -> int:
 SPEC_COLS = ["inchikey14", "precursor_mz", "adduct", "instrument_type", "ionization_mode", "collision_energy_ev",
              "ms2_mzs", "ms2_normalized_intensities"]
 VIEWS = [(ROOT / "models/fpnet/s_ctr_aug/best.pt", "single"), (ROOT / "models/fpnet/m_ctr_aug/best.pt", "merged")]
-COHORT_ORDER = ("tuning", "report_b", "report_a", "internal_val_np")
+COHORT_ORDER = ("tuning", "report_b", "report_a", "internal_val_np", "class1_tims")
 PART_COLUMNS = [*ranker_features.FEATURES, "label", "gated", "mass_error_da", "group", "molecule", "draw"]
 GROUP_COLUMNS = ["group", "cohort", "molecule", "draw", "truth_in_candidates", "formula_rr", "n_candidates", "n_spectra",
                  "truth_lib"]
@@ -56,8 +56,11 @@ def main(argv=None):
     parser = argparse.ArgumentParser()
     parser.add_argument("--train", type=Path, default=config.TRAIN_PARQUET)
     parser.add_argument("--out", type=Path, default=None, help="default data/processed/ranker (class2) or ranker_c1")
-    parser.add_argument("--condition", choices=("class2", "class1"), default="class2",
-                        help="class1: each molecule queries from one library and keeps its other libraries' spectra")
+    parser.add_argument("--condition", choices=("class2", "class1", "class1_tims"), default="class2",
+                        help="class1: each molecule queries from one library and keeps its other libraries' spectra; "
+                             "class1_tims: enveda-180 (timsTOF) queries vs other-instrument references (spec 2026-10-01)")
+    parser.add_argument("--libagg", action="store_true",
+                        help="per-spectrum library aggregates (gate-free ranker, spec 2026-10-01)")
     parser.add_argument("--draws", type=int, default=5)
     parser.add_argument("--chunk", type=int, default=400)
     parser.add_argument("--limit", type=int, default=None, help="molecules per cohort (smoke test only)")
@@ -68,9 +71,10 @@ def main(argv=None):
     parser.add_argument("--all-spectra", action="store_true",
                         help="query every valid spectrum of each molecule (one draw) instead of test-like counts")
     args = parser.parse_args(argv)
-    class1 = args.condition == "class1"
+    class1 = args.condition in ("class1", "class1_tims")
     if args.out is None:
-        args.out = config.DATA_PROCESSED_DIR / ("ranker_c1" if class1 else "ranker")
+        base = {"class2": "ranker", "class1": "ranker_c1", "class1_tims": "ranker_c1t"}[args.condition]
+        args.out = config.DATA_PROCESSED_DIR / (base.replace("ranker", "ranker_gf") if args.libagg else base)
     t0 = time.time()
     log = lambda msg: print(f"[{time.time() - t0:7.0f}s] {msg}", flush=True)  # noqa: E731
     args.out.mkdir(parents=True, exist_ok=True)
@@ -90,8 +94,19 @@ def main(argv=None):
     sets["internal_val_np"] = ranker_data.internal_val_np(meta, cohorts["internal_val"], pool)
     if args.limit:
         sets = {name: keys[:args.limit] for name, keys in sets.items()}
-    fpnet_data.assert_no_leak(set(cohorts["train"]), sets)  # FPNet never trained on any of them
-    if class1:
+    if args.condition == "class1_tims":
+        rows = pd.read_parquet(args.train, columns=["inchikey14", "ingest_lib", "instrument_type"])
+        keys = ranker_data.class1_tims_keys(rows)
+        del rows
+        assert not set(keys) & (set(cohorts["report_a"]) | set(cohorts["report_b"])), "report cohort in class1_tims"
+        sets = {"class1_tims": keys[:args.limit] if args.limit else keys}
+        # in sample for FPNet on purpose: test Class-1 molecules are FPNet training structures too (spec 3.4)
+        pairs = {f"{key}|enveda-180" for key in sets["class1_tims"]}
+        query_rows = (meta["inchikey14"] + "|" + meta["ingest_lib"]).isin(pairs).to_numpy()
+        ref_meta = meta.loc[~query_rows]
+    else:
+        fpnet_data.assert_no_leak(set(cohorts["train"]), sets)  # FPNet never trained on any of them
+    if args.condition == "class1":
         # Class-1 condition: query from one library per molecule, keep its other libraries as
         # public references (report_b structures are single-library by definition: none)
         sets.pop("report_b")
@@ -117,7 +132,8 @@ def main(argv=None):
     counts = pd.read_parquet(config.TEST_PARQUET, columns=["molecule_id"]).groupby("molecule_id").size().to_numpy()
     log(f"analog index {len(index.inchikey14):,}; reference rows {len(ref_labels):,}")
 
-    columns = PART_COLUMNS + (list(ranker_features.EVIDENCE_FEATURES) if args.evidence else [])
+    columns = (PART_COLUMNS + (list(ranker_features.EVIDENCE_FEATURES) if args.evidence else [])
+               + (list(ranker_features.LIBAGG_FEATURES) if args.libagg else []))
     n_big = 0  # groups with a candidate too large for two-cut fragments (one-cut only; Review Focus)
     parts_dir = args.out / "parts"
     parts_dir.mkdir(exist_ok=True)
@@ -154,7 +170,12 @@ def main(argv=None):
                     data.load_rows_by_position(args.train, lib_rows, columns=SPEC_COLS), entropy_weight=True)
                 for d, rows in enumerate(rows_d):
                     q = qdf.loc[rows]
-                    lib_pred = channel1.predict_channel1(q, library, ppm_window=8.5, entropy_weight=True)
+                    if args.libagg:
+                        details = channel1.predict_channel1_detail(q, library, ppm_window=8.5)
+                        lib_pred = channel1.detail_to_predictions(details)
+                    else:
+                        details = {}
+                        lib_pred = channel1.predict_channel1(q, library, ppm_window=8.5, entropy_weight=True)
                     if not class1:
                         leaks = class2eval.check_no_leaks(lib_pred, index, held)
                         assert not leaks["lib_leaks"] and not leaks["analog_leaks"], leaks
@@ -164,7 +185,8 @@ def main(argv=None):
                         arrays = channel2.candidate_arrays(ev, pool, index, dict(lib_pred.get(mid, [])), params,
                                                            exclude, z.get(mid), fp_packed,
                                                            z_views={v: lg.get(mid) for v, lg in z_views.items()},
-                                                           query_rows=g, with_evidence=args.evidence)
+                                                           query_rows=g, with_evidence=args.evidence,
+                                                           lib_detail=details.get(mid), with_libagg=args.libagg)
                         if args.evidence:
                             n_big += int(any(_n_bonds(pool.smiles[pool.row_of[k]]) > fragments.MAX_BONDS_FOR_PAIRS
                                              for k in arrays.keys))
@@ -214,7 +236,8 @@ def main(argv=None):
              "molecules": {k: len(v) for k, v in sets.items()}, "held_out": len(held),
              "reference_rows": int(len(ref_labels)), "realized_spectra_per_molecule": realized,
              "test_spectra_per_molecule": float(counts.mean()),
-             "condition": args.condition,
+             "condition": args.condition, "libagg": args.libagg,
+             "truth_lib_median": groups.groupby("cohort")["truth_lib"].median().round(4).to_dict(),
              "recall": groups.groupby("cohort")["truth_in_candidates"].mean().round(4).to_dict(),
              "truth_lib_positive": groups.groupby("cohort")["truth_lib"].apply(lambda x: (x > 0).mean()).round(4).to_dict(),
              "truth_gated": groups.groupby("cohort")["truth_lib"].apply(lambda x: (x >= params.gate_tau).mean()).round(4).to_dict(),
