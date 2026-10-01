@@ -179,3 +179,11 @@ def test_uses_libagg():
 
     assert ranker.uses_libagg(Stub(FEATURES + LIBAGG_FEATURES))
     assert not ranker.uses_libagg(Stub(FEATURES))
+
+
+def test_train_uses_row_weights():
+    frame = synthetic(seed=1)
+    frame["w"] = np.where(frame["group"] < 100, 5.0, 1.0)
+    a = ranker.train(frame, num_boost_round=20)
+    b = ranker.train(frame, num_boost_round=20, weight_col="w")
+    assert not np.allclose(ranker.predict(a, frame), ranker.predict(b, frame))

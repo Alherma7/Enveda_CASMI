@@ -37,10 +37,11 @@ def group_sizes(group_ids) -> np.ndarray:
     return np.diff(np.r_[starts, len(ids)])
 
 
-def _dataset(frame: pd.DataFrame, feature_names, reference=None) -> lgb.Dataset:
+def _dataset(frame: pd.DataFrame, feature_names, reference=None, weight_col: str | None = None) -> lgb.Dataset:
     return lgb.Dataset(
         frame[list(feature_names)].to_numpy(dtype=np.float32),
         label=frame["label"].to_numpy(),
+        weight=None if weight_col is None else frame[weight_col].to_numpy(np.float64),
         group=group_sizes(frame["group"].to_numpy()),
         feature_name=list(feature_names),
         reference=reference,
@@ -50,20 +51,21 @@ def _dataset(frame: pd.DataFrame, feature_names, reference=None) -> lgb.Dataset:
 
 def train(frame: pd.DataFrame, feature_names=FEATURES, num_boost_round: int = 2000,
           valid: pd.DataFrame | None = None, early_stopping_rounds: int = 100,
-          monotone: dict | None = None, params: dict | None = None) -> lgb.Booster:
+          monotone: dict | None = None, params: dict | None = None, weight_col: str | None = None) -> lgb.Booster:
     """`monotone`: {feature: +1 / -1} LightGBM monotone constraints, e.g. {"lib": 1} so a library
     match can never lower a candidate's score (Class-2-only data teaches the opposite; LB 2026-09-28).
-    `params` overrides entries of PARAMS (e.g. the evidence ranker's leaves / learning rate / seed)."""
+    `params` overrides entries of PARAMS (e.g. the evidence ranker's leaves / learning rate / seed).
+    `weight_col`: per-row weights from that column, constant within a group (gate-free ranker regime weights)."""
     params = {**PARAMS, **(params or {})}
     if monotone:
         unknown = set(monotone) - set(feature_names)
         if unknown:
             raise ValueError(f"monotone constraints on features the model does not use: {sorted(unknown)}")
         params["monotone_constraints"] = [int(monotone.get(name, 0)) for name in feature_names]
-    train_set = _dataset(frame, feature_names)
+    train_set = _dataset(frame, feature_names, weight_col=weight_col)
     kwargs = {}
     if valid is not None:
-        kwargs["valid_sets"] = [_dataset(valid, feature_names, reference=train_set)]
+        kwargs["valid_sets"] = [_dataset(valid, feature_names, reference=train_set, weight_col=weight_col)]
         kwargs["callbacks"] = [lgb.early_stopping(early_stopping_rounds, verbose=False)]
     return lgb.train(params, train_set, num_boost_round=num_boost_round, **kwargs)
 
