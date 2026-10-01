@@ -125,6 +125,10 @@ se decidió**; las cifras de LB son del leaderboard público.
    entre espectros al estilo Özer): solo si reaparece señal suficiente (paso 1 dio +0.012).
 6. **Deduplicar por la clave tautomérica de la métrica** (y reetiquetar las tablas locales): +0.001 hoy; necesario
    si entra PubChem. Las tablas locales son algo pesimistas por esto (15 de 250 moléculas).
+6b. **DreaMS (embeddings de espectros) como feature de librería** (foro, hengck23, 2026-10-01: demo de recuperación
+   por vecinos en MassSpecGym): ataca la Clase 1, que ya resolvemos (~0.93 np-examples); el foro lo vio inerte como
+   re-ordenador. Reabrir solo si la fila `class1_tims` del ranker sin compuerta sigue perdiendo; revisar antes la
+   licencia de los pesos.
 7. **Sin decidir / sin datos**: fecha límite de la competición (no registrada aquí — comprobar); proporción real de
    Clases 1/2/3 del test (el 39 % de Clase 3 del estudio de Opus no está verificado).
 
