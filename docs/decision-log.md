@@ -129,6 +129,7 @@ se decidió**; las cifras de LB son del leaderboard público.
 | ICEBERG local (simulador de espectros) | necesita DGL + torch 2.4 + Python 3.10; no viable en Windows | ISDB funciona y queremos más energías/negativo |
 | Paneles de isómeros como métrica principal | en report A son casi la lista completa | — |
 | Bolsa de semillas FPNet `bag4` (4 vistas) | report A mezcla +0.008 [+0.001, +0.016], LB 0.310 < 0.317 (2026-10-01) | muchas más semillas/vistas a la vez (ganancia esperada mayor que el ruido del LB) |
+| Rankers basados en librería (C, c1w, evidencia, sin compuerta) — **línea cerrada 2026-10-01** | toda su ganancia es la regla de librería (+0.34 grupos con coincidencia vs +0.03 resto); LB 0.247-0.316; sin compuerta A1 −0.40 | una feature que distinga isómeros sin librería y gane con IC > 0 en grupos sin coincidencia |
 | ISDB (CFM-ID) como datos extra de entrenamiento de FPNet (R2) | report A mezcla +0.0004 [−0.008, +0.008] vs R2 s1 (2026-10-01) | otro simulador mucho mejor que CFM-ID, o un FPNet cuyo cuello sea la cobertura de estructuras |
 
 ## 5. Pendiente y opciones por delante (priorizado)
