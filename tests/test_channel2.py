@@ -263,3 +263,35 @@ def test_candidate_arrays_evidence_block(tmp_path):
     assert set(arrays.evidence) == set(evidence_mod.EVIDENCE_FEATURES)
     assert all(len(v) == len(arrays.keys) for v in arrays.evidence.values())
     assert arrays.evidence["frag_score"].tolist() == [0.0, 0.0]  # fixture SMILES "X"/"Y" do not parse: zeros
+
+
+def test_candidate_arrays_libagg_inputs(tmp_path):
+    from src import channel1
+
+    pool, index, query = _setup(tmp_path)
+    params = channel2.Channel2Params()
+    evidence = channel2.gather_evidence(query, pool, index, params)
+    detail = channel1.LibraryDetail(2, {"Y": np.array([0.0, 0.7])}, {"Y": 0.7})
+    arrays = channel2.candidate_arrays(evidence, pool, index, {"Y": 0.7}, params, lib_detail=detail, with_libagg=True)
+    assert arrays.keys.tolist() == ["X", "Y"]
+    assert arrays.libagg["per_spectrum"].tolist() == [[0.0, 0.0], [0.0, 0.7]]
+    assert arrays.libagg["same_adduct"].tolist() == [0.0, 0.7]
+    assert arrays.libagg["tan_zero_shift"].tolist() == [0.0, 0.0]  # the only analog (R) is 14 Da away
+
+
+def test_candidate_arrays_libagg_without_hits_and_off_by_default(tmp_path):
+    pool, index, query = _setup(tmp_path)
+    params = channel2.Channel2Params()
+    evidence = channel2.gather_evidence(query, pool, index, params)
+    assert channel2.candidate_arrays(evidence, pool, index, {}, params).libagg is None
+    arrays = channel2.candidate_arrays(evidence, pool, index, {}, params, with_libagg=True)
+    assert arrays.libagg["per_spectrum"].shape == (2, 1) and not arrays.libagg["per_spectrum"].any()
+
+
+def test_tan_zero_shift_uses_same_mass_analogs(tmp_path):
+    pool, index, query = _setup(tmp_path)
+    params = channel2.Channel2Params()
+    evidence = channel2.gather_evidence(query, pool, index, params)
+    index.neutral_mass[:] = evidence.target_mass  # pretend R has the target's mass
+    arrays = channel2.candidate_arrays(evidence, pool, index, {}, params, with_libagg=True)
+    assert arrays.libagg["tan_zero_shift"].tolist() == pytest.approx(arrays.tanimoto.max(axis=1).tolist())

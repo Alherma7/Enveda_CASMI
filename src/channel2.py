@@ -46,6 +46,9 @@ GATE_BONUS = 1e6
 """Added to gated candidates' scores; larger than any lib + w * analog."""
 
 
+ZERO_SHIFT_DA = 0.01  # analog at the target's own mass (gate-free ranker, tan_zero_shift)
+
+
 def standardize(x: np.ndarray) -> np.ndarray:
     """(x - mean) / sd within one molecule's candidates; zeros when there is
     one candidate or no spread (FPNet spec, Section 3)."""
@@ -193,6 +196,8 @@ def candidate_arrays(
     z_views: dict | None = None,
     query_rows=None,
     with_evidence: bool = False,
+    lib_detail=None,
+    with_libagg: bool = False,
 ) -> CandidateArrays:
     """`with_evidence`: also the evidence-ranker columns, from the molecule's `query_rows` and the per-view
     FPNet logits `z_views` ({"single": z, "merged": z}); RDKit is imported only then."""
@@ -216,6 +221,20 @@ def candidate_arrays(
         spectra = [] if query_rows is None else fragments.query_spectra(query_rows)
         columns = evidence_mod.evidence_columns(pool.smiles[cand], spectra,
                                                 None if fp_packed is None else fp_packed[cand], z, z_views, analog)
+    libagg = None
+    if with_libagg:
+        n_q = lib_detail.n_spectra if lib_detail is not None else 1
+        per_spectrum = np.zeros((len(cand), n_q))
+        same_adduct = np.zeros(len(cand))
+        if lib_detail is not None:
+            for i, key in enumerate(keys):
+                scores = lib_detail.per_spectrum.get(key)
+                if scores is not None:
+                    per_spectrum[i] = scores
+                    same_adduct[i] = lib_detail.same_adduct.get(key, 0.0)
+        zero_shift = np.abs(index.neutral_mass[rows] - evidence.target_mass) <= ZERO_SHIFT_DA
+        tan0 = tanimoto[:, zero_shift].max(axis=1) if zero_shift.any() and len(cand) else np.zeros(len(cand))
+        libagg = {"per_spectrum": per_spectrum, "same_adduct": same_adduct, "tan_zero_shift": tan0}
     return CandidateArrays(
         keys=keys,
         lib=np.array([lib_hits.get(key, 0.0) for key in keys], dtype=np.float64),
@@ -224,6 +243,7 @@ def candidate_arrays(
         fp=fp_candidate_scores(cand, z, fp_packed),
         mass_error=np.abs(pool.neutral_mass[cand] - evidence.target_mass),
         evidence=columns,
+        libagg=libagg,
     )
 
 
