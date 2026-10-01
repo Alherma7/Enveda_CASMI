@@ -1,3 +1,4 @@
+import pytest
 import dataclasses
 
 import numpy as np
@@ -75,3 +76,13 @@ def test_single_and_empty_candidate_lists():
                             None, np.zeros(0))
     out = ranker_features.candidate_features(empty, 300.0, 1, PARAMS)
     assert out.shape == (0, 16) and list(out.columns) == list(ranker_features.FEATURES)
+
+
+def test_libagg_block_is_appended_after_the_base_features():
+    arrays = _arrays()
+    arrays.libagg = {"per_spectrum": np.array([[0.0], [0.9], [0.0]]), "same_adduct": np.array([0.0, 0.9, 0.0]),
+                     "tan_zero_shift": np.zeros(3)}
+    out = ranker_features.candidate_features(arrays, 300.0, 1, PARAMS)
+    assert list(out.columns) == list(ranker_features.FEATURES) + list(ranker_features.LIBAGG_FEATURES)
+    assert out["lib_mean"].tolist() == pytest.approx([0.0, 0.9, 0.0])
+    assert (out.dtypes == np.float32).all()

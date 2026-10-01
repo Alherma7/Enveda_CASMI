@@ -177,6 +177,8 @@ class CandidateArrays:
     """|candidate neutral mass - target mass| in Da."""
     evidence: dict | None = None
     """Evidence-ranker columns (`src.evidence.evidence_columns`), only when asked for."""
+    libagg: dict | None = None
+    """Gate-free ranker inputs: {"per_spectrum": (n, n_q), "same_adduct": (n,), "tan_zero_shift": (n,)}."""
 
 
 def candidate_arrays(

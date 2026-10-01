@@ -23,6 +23,10 @@ EVIDENCE_FEATURES = ("frag_score", "frag_rank", "frag_gap_to_max", "frag_z", "fr
                      "analog_rank", "analog_z")
 """Evidence ranker (spec 2026-09-30): appended after FEATURES when `arrays.evidence` is set. Defined here, not in
 `src.evidence`, so loading a ranker never needs RDKit."""
+LIBAGG_FEATURES = ("lib_mean", "lib_top3", "lib_nspec", "lib_same_adduct", "lib_rank", "lib_gap",
+                   "lib_x_fz", "agree_lib", "agree_analog", "tan_zero_shift")
+"""Gate-free ranker (spec 2026-10-01): per-spectrum library aggregates and FPNet/library agreement, appended after
+the evidence block when `arrays.libagg` is set. Idea from Özer's engine (library block), reimplemented."""
 
 
 def candidate_features(arrays: channel2.CandidateArrays, target_mass: float, n_spectra: int,
@@ -75,5 +79,12 @@ def candidate_features(arrays: channel2.CandidateArrays, target_mass: float, n_s
     names = FEATURES
     if arrays.evidence is not None:
         columns.update(arrays.evidence)
-        names = FEATURES + EVIDENCE_FEATURES
+        names = names + EVIDENCE_FEATURES
+    if arrays.libagg is not None:
+        from src import library_features
+
+        columns.update(library_features.libagg_columns(
+            arrays.lib, arrays.libagg["per_spectrum"], arrays.libagg["same_adduct"],
+            None if arrays.fp is None else fp_raw, analog, arrays.libagg["tan_zero_shift"]))
+        names = names + LIBAGG_FEATURES
     return pd.DataFrame({name: np.asarray(columns[name], dtype=np.float32) for name in names})
