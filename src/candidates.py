@@ -27,6 +27,8 @@ class ReferenceLibrary:
     is called with `entropy_weight=False` (`entropy_similarity` doesn't use
     matchms, so building these for the entropy-weighted library would be
     pure waste)."""
+    adduct: np.ndarray | None = None
+    """Adduct of each row, same order as `inchikey14` (per-spectrum Channel 1 detail, same-adduct feature)."""
 
 
 def build_reference_library(
@@ -58,6 +60,7 @@ def build_reference_library(
     order = np.argsort(neutral_mass)
     neutral_mass = neutral_mass[order]
     inchikey14 = library_df["inchikey14"].to_numpy()[order]
+    adduct = library_df["adduct"].to_numpy()[order]
     precursor_mz = library_df["precursor_mz"].to_numpy()[order]
     mzs = library_df["ms2_mzs"].to_numpy()[order]
     intensities = library_df["ms2_normalized_intensities"].to_numpy()[order]
@@ -85,6 +88,7 @@ def build_reference_library(
         cleaned_mz=cleaned_mz,
         cleaned_probs=cleaned_probs,
         cleaned_spectra=cleaned_spectra,
+        adduct=adduct,
     )
 
 

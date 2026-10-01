@@ -4,12 +4,72 @@ Prototyped against real data in notebooks/02_channel1_library_match.ipynb
 before graduating here (structuring-ml-projects skill's graduation rule).
 """
 from collections import defaultdict
+from dataclasses import dataclass
 
 import numpy as np
 import pandas as pd
 
 from src import config, features, similarity
 from src.candidates import ReferenceLibrary, candidates_within_ppm
+
+
+@dataclass
+class LibraryDetail:
+    """Per-spectrum Channel 1 evidence of one molecule (gate-free ranker spec, 3.1)."""
+
+    n_spectra: int
+    """Query rows of the molecule, including rows Channel 1 skips (NaN mass, empty spectrum)."""
+    per_spectrum: dict
+    """inchikey14 -> (n_spectra,) best entropy score of each query row; 0 = no hit from that row."""
+    same_adduct: dict
+    """inchikey14 -> best score over hits whose reference adduct equals the query row's adduct (0 if none)."""
+
+
+def predict_channel1_detail(query_df: pd.DataFrame, library: ReferenceLibrary, ppm_window: float = 8.5,
+                            intensity_floor: float = 0.002, max_peaks: int = 256, intensity_power: float = 1.0,
+                            mz_tolerance: float = 0.01) -> dict:
+    """Entropy arm of `predict_channel1`, keeping each query row's score. Only molecules with at least
+    one hit are returned. Keys are inserted in first-encounter order, like `predict_channel1`."""
+    query_neutral_mass = features.neutral_mass(query_df["precursor_mz"].to_numpy(), query_df["adduct"].to_numpy())
+    molecule_ids = query_df["molecule_id"].to_numpy()
+    position = query_df.groupby("molecule_id", sort=False).cumcount().to_numpy()
+    n_rows = query_df.groupby("molecule_id", sort=False).size().to_dict()
+    details: dict = {}
+    for row_idx, (_, row) in enumerate(query_df.iterrows()):
+        target_mass = query_neutral_mass[row_idx]
+        if np.isnan(target_mass):
+            continue
+        query_mz, query_probs = similarity.clean_spectrum(
+            row["ms2_mzs"], row["ms2_normalized_intensities"], precursor_mz=row["precursor_mz"],
+            intensity_floor=intensity_floor, max_peaks=max_peaks, intensity_power=intensity_power, entropy_weight=True)
+        if len(query_mz) == 0:
+            continue
+        molecule_id = molecule_ids[row_idx]
+        pos = position[row_idx]
+        for i in candidates_within_ppm(library, target_mass, ppm_window):
+            ref_mz, ref_probs = library.cleaned_mz[i], library.cleaned_probs[i]
+            if len(ref_mz) == 0:
+                continue
+            score = similarity.entropy_similarity(query_mz, query_probs, ref_mz, ref_probs, mz_tolerance)
+            detail = details.get(molecule_id)
+            if detail is None:
+                detail = details[molecule_id] = LibraryDetail(int(n_rows[molecule_id]), {}, {})
+            key = library.inchikey14[i]
+            scores = detail.per_spectrum.get(key)
+            if scores is None:
+                scores = detail.per_spectrum[key] = np.zeros(detail.n_spectra)
+                detail.same_adduct[key] = 0.0
+            if score > scores[pos]:
+                scores[pos] = score
+            if library.adduct is not None and library.adduct[i] == row["adduct"] and score > detail.same_adduct[key]:
+                detail.same_adduct[key] = score
+    return details
+
+
+def detail_to_predictions(details: dict) -> dict:
+    """`predict_channel1`'s output (max per key, sorted by descending score) from the per-spectrum detail."""
+    return {mid: sorted(((key, float(s.max())) for key, s in d.per_spectrum.items()), key=lambda item: -item[1])
+            for mid, d in details.items()}
 
 
 def predict_channel1(
@@ -41,6 +101,9 @@ def predict_channel1(
     empty after `similarity.clean_spectrum`, contribute no evidence and
     are silently skipped.
     """
+    if entropy_weight:
+        return detail_to_predictions(predict_channel1_detail(
+            query_df, library, ppm_window, intensity_floor, max_peaks, intensity_power, mz_tolerance))
     query_neutral_mass = features.neutral_mass(
         query_df["precursor_mz"].to_numpy(), query_df["adduct"].to_numpy()
     )
