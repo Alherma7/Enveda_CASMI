@@ -25,6 +25,10 @@ se decidió**; las cifras de LB son del leaderboard público.
   A2 +0.009 [+0.001, +0.019], A1 +0.002 [−0.005, +0.008], mezcla +0.008 [+0.001, +0.016] → pasa el filtro.
   **Pre-registrado antes del LB:** esperado ~0.325 (dentro del ruido del LB, SE ~0.013); se adopta si LB ≥ 0.317,
   si no el kernel vuelve a `RUN = "r1r2"`. Kernel `RUN = "bag4"`; dataset `casmi2026-fpnet` con los dos `*_seed1_best.pt`. Después: tarea 5 del plan `2026-09-30-fpnet-isdb` (comparar en report A, pre-registrar, enviar).
+  **Resultado (2026-10-01): LB 0.310** (kernel v20, ref 56747395) < 0.317, así que **no se adopta** y el kernel vuelve
+  a `RUN = "r1r2"` en el fichero. El kernel de Kaggle sigue en v20 con `bag4`: hay que hacer push antes del próximo
+  envío. La diferencia de −0.007 cae dentro del ruido de un envío (SE ~0.013), igual que el +0.008 de report A.
+  Promediar semillas no da una ganancia que se pueda ver en el LB.
 - **R2-ISDB descargado (2026-10-01)** a `models/fpnet/m_ctr_aug_isdb_seed1/` (`best.pt` = paso 26,000). Entrenó con
   2,458,411 espectros frente a 2,310,532 del control R2 semilla 1 (+147,879 de ISDB ≈ los 148,019 del build); la
   validación interna es la misma (5,210 espectros, 2,000 moléculas). Validación interna (ya vista antes de este
@@ -104,6 +108,7 @@ se decidió**; las cifras de LB son del leaderboard público.
 | Pérdidas neutras, isótopo M+1 | inertes o +0.011 (foro) | — |
 | ICEBERG local (simulador de espectros) | necesita DGL + torch 2.4 + Python 3.10; no viable en Windows | ISDB funciona y queremos más energías/negativo |
 | Paneles de isómeros como métrica principal | en report A son casi la lista completa | — |
+| Bolsa de semillas FPNet `bag4` (4 vistas) | report A mezcla +0.008 [+0.001, +0.016], LB 0.310 < 0.317 (2026-10-01) | muchas más semillas/vistas a la vez (ganancia esperada mayor que el ruido del LB) |
 | ISDB (CFM-ID) como datos extra de entrenamiento de FPNet (R2) | report A mezcla +0.0004 [−0.008, +0.008] vs R2 s1 (2026-10-01) | otro simulador mucho mejor que CFM-ID, o un FPNet cuyo cuello sea la cobertura de estructuras |
 
 ## 5. Pendiente y opciones por delante (priorizado)
@@ -111,7 +116,7 @@ se decidió**; las cifras de LB son del leaderboard público.
 1. **[Cerrado 2026-10-01, negativo] FPNet + ISDB**: mezcla +0.0004 [−0.0078, +0.0079] frente a R2 semilla 1, sin envío
    (sección 1). Las opciones 3 (más ISDB en el entrenamiento) quedan sin base. La 4 (ISDB como librería simulada, sin
    entrenar) es una pregunta distinta y sigue abierta como prueba barata secundaria.
-2. **[En curso] Semillas de FPNet**: con R1/R2 semilla 1 listos, probar el promedio de 4 vistas (semillas 0 y 1).
+2. **[Cerrado 2026-10-01, negativo] Semillas de FPNet**: `bag4` LB 0.310 < 0.317, no adoptado (sección 1).
 3. **Si ISDB ayuda**: añadir ISDB negativo (`isdb_lotus_neg_energySum.mgf`), el fichero Wikidata por energías (~1 M
    estructuras, 15.9 GB), y reentrenar R1 con ISDB; re-ajustar v con el nuevo FPNet.
 4. **ISDB como librería de espectros simulados** (sin entrenar): similitud consulta ↔ espectro CFM-ID del candidato
