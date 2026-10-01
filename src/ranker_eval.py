@@ -23,9 +23,10 @@ def _group_slices(group_ids: np.ndarray):
         start += size
 
 
-def group_rr(frame: pd.DataFrame, scores, gate_tau: float, k: int = config.TOPN, pinned: bool = False) -> pd.Series:
+def group_rr(frame: pd.DataFrame, scores, gate_tau: float, k: int = config.TOPN, pinned: bool = False,
+             free: bool = False) -> pd.Series:
     """RR@k per group; `pinned`: the evidence ranker's order (library-hit candidates keep their formula slots,
-    frame["formula_score"] needed)."""
+    frame["formula_score"] needed); `free`: the gate-free ranker's order (score only, ties by mass error)."""
     scores = np.asarray(scores, dtype=np.float64)
     formula = frame["formula_score"].to_numpy(dtype=np.float64) if pinned else None
     lib = frame["lib"].to_numpy(dtype=np.float64)
@@ -33,7 +34,9 @@ def group_rr(frame: pd.DataFrame, scores, gate_tau: float, k: int = config.TOPN,
     label = frame["label"].to_numpy()
     out = {}
     for group, part in _group_slices(frame["group"].to_numpy()):
-        if pinned:
+        if free:
+            order = ranker.order_candidates_free(scores[part], mass_error[part])
+        elif pinned:
             order = ranker.order_candidates_pinned(scores[part], lib[part], gate_tau, mass_error[part], formula[part])
         else:
             order = ranker.order_candidates(scores[part], lib[part], gate_tau, mass_error[part])

@@ -160,3 +160,22 @@ def test_bag_averages_members_and_reports_evidence():
     assert np.allclose(ranker.predict(bag, frame), (ranker.predict(a, frame) + ranker.predict(b, frame)) / 2)
     assert bag.feature_name() == a.feature_name() and bag.num_trees() == a.num_trees() + b.num_trees()
     assert not ranker.uses_evidence(bag)
+
+
+def test_free_ordering_ignores_the_library_gate():
+    order = ranker.order_candidates_free(np.array([0.1, 0.9, 0.9]), np.array([0.0, 0.002, 0.001]))
+    assert order.tolist() == [2, 1, 0]
+
+
+def test_uses_libagg():
+    from src.ranker_features import FEATURES, LIBAGG_FEATURES
+
+    class Stub:
+        def __init__(self, names):
+            self.names = names
+
+        def feature_name(self):
+            return list(self.names)
+
+    assert ranker.uses_libagg(Stub(FEATURES + LIBAGG_FEATURES))
+    assert not ranker.uses_libagg(Stub(FEATURES))

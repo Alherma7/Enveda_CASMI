@@ -177,7 +177,8 @@ def build_channel2_submission(
     `(checkpoint, "single" | "merged")` pairs whose molecule logits are averaged (all must share
     one bit set); `fpnet_checkpoint` alone means one "single" view. `ranker_path`: a trained
     ranker (sub-project C) orders the ungated candidates instead of the formula (a list of paths = a seed bag,
-    scores averaged; an evidence model also switches on the pinned ordering); a given path that
+    scores averaged; an evidence model also switches on the pinned ordering; a libagg model orders every
+    candidate by its score, no gate); a given path that
     does not exist is an error, never a silent fall-back to the formula. `mist_checkpoint`: FRIGID's
     MIST encoder, averaged with FPNet in the formula (MIST spec); its pool assets are read from
     `mist_dir` (default `pool_dir`); a given path that does not exist is an error. `held_out`
@@ -212,7 +213,17 @@ def build_channel2_submission(
     library_df = data.load_rows_by_position(train_path, positions)
     library = candidates.build_reference_library(library_df, entropy_weight=True)
     del library_df
-    lib_predictions = channel1.predict_channel1(test_df, library, ppm_window=ppm_window, entropy_weight=True)
+    lib_details = None
+    gate_free = False
+    if ranker_model is not None:
+        from src import ranker as ranker_mod  # lightgbm only on the ranker path
+
+        gate_free = ranker_mod.uses_libagg(ranker_model)
+    if gate_free:
+        lib_details = channel1.predict_channel1_detail(test_df, library, ppm_window=ppm_window)
+        lib_predictions = channel1.detail_to_predictions(lib_details)
+    else:
+        lib_predictions = channel1.predict_channel1(test_df, library, ppm_window=ppm_window, entropy_weight=True)
     del library
     log(f"channel 1 done: {len(lib_predictions):,} molecules with library candidates")
 
@@ -264,7 +275,8 @@ def build_channel2_submission(
         exclude = class2eval.pool_exclusions(set(held_out), pool)
     ranked = channel2.predict_channel2(test_df, pool, index, lib_predictions, params, exclude=exclude, fp_logits=fp_logits,
                                        fp_packed=fp_packed, model=ranker_model, mist_scorer=mist_scorer,
-                                       fp_view_logits=view_logits or None)
+                                       fp_view_logits=view_logits or None,
+                                       lib_details=lib_details)
     log(f"channel 2 done with {params}")
 
     structure_table = structure_mass_table(meta)

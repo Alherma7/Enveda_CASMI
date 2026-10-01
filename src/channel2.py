@@ -261,6 +261,7 @@ def rank_evidence(
     mist_fn=None,
     z_views: dict | None = None,
     query_rows=None,
+    lib_detail=None,
 ) -> list[str]:
     """Without `model`: the shipped formula (unchanged). With a trained ranker (sub-project C):
     gated candidates first by library score, the rest by the model, ties by mass error.
@@ -271,13 +272,17 @@ def rank_evidence(
         from src import ranker, ranker_features  # lightgbm only on the model path
 
         with_evidence = ranker.uses_evidence(model)
+        with_libagg = ranker.uses_libagg(model)
         arrays = candidate_arrays(evidence, pool, index, lib_hits, params, exclude, z, fp_packed,
-                                  z_views=z_views, query_rows=query_rows, with_evidence=with_evidence)
+                                  z_views=z_views, query_rows=query_rows, with_evidence=with_evidence,
+                                  lib_detail=lib_detail, with_libagg=with_libagg)
         if len(arrays.keys) == 0:
             return []
         feats = ranker_features.candidate_features(arrays, evidence.target_mass, n_spectra, params)
         scores = ranker.predict(model, feats)
-        if with_evidence:
+        if with_libagg:
+            order = ranker.order_candidates_free(scores, arrays.mass_error)
+        elif with_evidence:
             order = ranker.order_candidates_pinned(scores, arrays.lib, params.gate_tau, arrays.mass_error,
                                                    feats["formula_score"].to_numpy(np.float64))
         else:
@@ -315,8 +320,10 @@ def predict_channel2(
     model=None,
     mist_scorer=None,
     fp_view_logits: dict | None = None,
+    lib_details: dict | None = None,
 ) -> dict[str, list[str]]:
-    """`fp_view_logits`: {view: {molecule_id: z}} per FPNet view, for the evidence ranker."""
+    """`fp_view_logits`: {view: {molecule_id: z}} per FPNet view, for the evidence ranker. `lib_details`:
+    {molecule_id: channel1.LibraryDetail} for the gate-free ranker."""
     ranked = {}
     for molecule_id, molecule_rows in query_df.groupby("molecule_id", sort=False):
         evidence = gather_evidence(molecule_rows, pool, index, params)
@@ -327,5 +334,6 @@ def predict_channel2(
             mist_fn=None if mist_scorer is None else (lambda cand, rows=molecule_rows: mist_scorer.scores(rows, cand)),
             z_views=None if fp_view_logits is None else {v: lg.get(molecule_id) for v, lg in fp_view_logits.items()},
             query_rows=molecule_rows,
+            lib_detail=None if lib_details is None else lib_details.get(molecule_id),
         )
     return ranked

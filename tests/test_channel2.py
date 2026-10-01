@@ -295,3 +295,36 @@ def test_tan_zero_shift_uses_same_mass_analogs(tmp_path):
     index.neutral_mass[:] = evidence.target_mass  # pretend R has the target's mass
     arrays = channel2.candidate_arrays(evidence, pool, index, {}, params, with_libagg=True)
     assert arrays.libagg["tan_zero_shift"].tolist() == pytest.approx(arrays.tanimoto.max(axis=1).tolist())
+
+
+class _LibaggStub:
+    """Scores = -lib_mean; uses FEATURES + LIBAGG_FEATURES, no evidence block (no RDKit)."""
+
+    best_iteration = 0
+
+    def feature_name(self):
+        from src.ranker_features import FEATURES, LIBAGG_FEATURES
+
+        return list(FEATURES + LIBAGG_FEATURES)
+
+    def predict(self, x, num_iteration=None):
+        return -x[:, self.feature_name().index("lib_mean")]  # prefers LOW lib_mean: proves the gate is gone
+
+
+def test_libagg_model_orders_without_the_gate(tmp_path):
+    from src import channel1
+
+    pool, index, query = _setup(tmp_path)
+    params = channel2.Channel2Params(gate_tau=0.5)
+    evidence = channel2.gather_evidence(query, pool, index, params)
+    detail = channel1.LibraryDetail(1, {"X": np.array([0.9])}, {"X": 0.9})
+    ranked = channel2.rank_evidence(evidence, pool, index, {"X": 0.9}, params, model=_LibaggStub(), lib_detail=detail)
+    assert ranked == ["Y", "X"]  # with the gate, X (lib 0.9 >= 0.5) would be first
+
+
+def test_model_without_libagg_keeps_the_gate(tmp_path):
+    pool, index, query = _setup(tmp_path)
+    params = channel2.Channel2Params(gate_tau=0.5)
+    evidence = channel2.gather_evidence(query, pool, index, params)
+    ranked = channel2.rank_evidence(evidence, pool, index, {"Y": 0.9}, params, model=_fp_model())
+    assert ranked[0] == "Y"

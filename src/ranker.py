@@ -9,7 +9,7 @@ import numpy as np
 import pandas as pd
 
 from src import config
-from src.ranker_features import EVIDENCE_FEATURES, FEATURES
+from src.ranker_features import EVIDENCE_FEATURES, FEATURES, LIBAGG_FEATURES
 
 PARAMS = {
     "objective": "lambdarank",
@@ -121,8 +121,18 @@ class Bag:
                         for m in self.models], axis=0)
 
 
-def load_bag(paths, feature_names=FEATURES + EVIDENCE_FEATURES) -> Bag:
+def load_bag(paths, feature_names=FEATURES + EVIDENCE_FEATURES + LIBAGG_FEATURES) -> Bag:
     return Bag([load(p, feature_names) for p in paths])
+
+
+def order_candidates_free(scores, mass_error) -> np.ndarray:
+    """Gate-free ranker (spec 2026-10-01, 3.6): model score descending, ties by smaller mass error."""
+    return np.lexsort((np.asarray(mass_error, dtype=np.float64), -np.asarray(scores, dtype=np.float64)))
+
+
+def uses_libagg(model) -> bool:
+    """A model trained with any library-aggregate feature is gate-free: it needs the libagg block and the free order."""
+    return any(name in LIBAGG_FEATURES for name in model.feature_name())
 
 
 def uses_evidence(model) -> bool:
@@ -136,7 +146,7 @@ def save(model: lgb.Booster, path) -> None:
     model.save_model(str(path))
 
 
-def load(path, feature_names=FEATURES + EVIDENCE_FEATURES) -> lgb.Booster:
+def load(path, feature_names=FEATURES + EVIDENCE_FEATURES + LIBAGG_FEATURES) -> lgb.Booster:
     path = Path(path)
     if not path.exists():
         raise FileNotFoundError(path)

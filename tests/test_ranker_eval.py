@@ -105,3 +105,10 @@ def test_train_accepts_param_overrides():
     from src import ranker
     model = ranker.train(synthetic(seed=1), num_boost_round=5, params={"num_leaves": 7, "seed": 3})
     assert model.params["num_leaves"] == 7 and model.params["seed"] == 3
+
+
+def test_group_rr_free_ignores_the_gate():
+    frame = pd.DataFrame({"group": [0, 0], "label": [0, 1], "lib": [0.9, 0.0], "mass_error_da": [0.0, 0.0]})
+    scores = np.array([0.0, 1.0])
+    assert ranker_eval.group_rr(frame, scores, gate_tau=0.8)[0] == 0.5
+    assert ranker_eval.group_rr(frame, scores, gate_tau=0.8, free=True)[0] == 1.0
