@@ -74,6 +74,19 @@ se decidió**; las cifras de LB son del leaderboard público.
   cómputo solo en cambios que la validación local sabe medir, máximo 2 fallos por línea, revisión semanal;
   (D) no reaccionar a diferencias de LB < ~0.013.
 
+## 1c. Análisis de FPNet (2026-10-01, sin GPU)
+
+- Clase 2 (tablas `ranker_gf`, FPNet fuera de muestra): ordenar solo por FPNet ≈ la fórmula (internal_val 0.580 vs
+  0.587, report_b 0.442 vs 0.462, report_a 0.494 vs 0.540); los análogos suman +0.01-0.05. FPNet top-1 38 %, puestos
+  2-5 35 %; acierto top-1 63 % con ≤ 10 candidatos y 25 % con > 120; masa y nº de espectros no importan.
+- Report A reconstruido (scratch `fpnet_failure_anatomy.py`, 249 moléculas, 3 espectros, R1+R2): huella idéntica a la
+  verdad en 0.4 % de las moléculas; en los fallos, Tanimoto (bits FPNet) verdad-ganadora mediana 0.48, 52 % < 0.5 →
+  el límite es el modelo, no la resolución de la huella.
+- Diferencias con la FPNet de Özer v2: 8 capas (6), 160 picos (128), intensidad [√I, I], energía de colisión
+  embebida + indicador, nº de espectros fusionados, cabeza auxiliar de elementos; nosotros añadimos instrumento.
+- Propuesta (pendiente de OK): un reentrenamiento de R2 con esas diferencias juntas vs R2 semilla 1; ~5 h GPU;
+  enviar si report A mezcla ≥ +0.02 con IC > 0; máximo 2 intentos en la línea "arquitectura".
+
 ## 2. Cómo decidimos (reglas vigentes, aprendidas a golpes)
 
 1. **El LB público tiene ~133 moléculas**: el error típico de la diferencia entre dos envíos es ~0.011-0.029
