@@ -12,8 +12,8 @@ se decidió**; las cifras de LB son del leaderboard público.
   (`RUN = "r1r2"`, `RANKER = None`, `MIST = False`, `GATE_PROBE = None`), en CPU (~20 min).
 - **Referencias externas:** pipeline público de Özer 0.354 (motor + ranker LightGBM) a 0.366 (+ PubChem + ICEBERG);
   top del LB ~0.417 (puede incluir soluciones con NIST, prohibido y no verificable en equipos sin premio).
-- **Ramas sin integrar:** `ranker-evidence` (ranker de evidencia, parado; G1 registrado), `fpnet-seeds` (semillas +
-  ISDB, en curso). `master` = hasta el banco de isómeros.
+- **Ramas:** todo integrado en `master` el 2026-10-01: `fpnet-seeds` (semillas + ISDB, cerrado) por fast-forward y
+  `ranker-evidence` (ranker de evidencia parado, G1 0.316) con merge; 329 tests en verde. No queda ninguna rama abierta.
 - **En curso (Kaggle GPU, ~10 h de 30 h/semana):** R1 semilla 1 (hecho, hardneg 0.657 vs 0.659 semilla original) →
   R2 semilla 1 (control, hecho, 3.4 h, hardneg 0.669 vs 0.668) → R2 semilla 1 + ISDB (experimento, kernel v1 lanzado
   2026-09-30, ~3.6 h estimadas). Pesos en `models/fpnet/{s,m}_ctr_aug_seed1/`.
@@ -130,7 +130,8 @@ se decidió**; las cifras de LB son del leaderboard público.
 
 ## 6. Mantenimiento pendiente
 
-- Integrar o archivar ramas: `ranker-evidence` (código probado, reutilizable), `fpnet-seeds` (tras la tarea 5).
+- ~~Integrar o archivar ramas~~ hecho el 2026-10-01 (ver sección 1).
+- Kernel de envío en Kaggle: sigue en v20 con `bag4`; hacer push (el fichero tiene `RUN = "r1r2"`) antes del próximo envío.
 - Carpetas de trabajo `.superpowers/sdd/*` de planes cerrados (se pueden borrar; lo importante está en git).
 - Carpetas `src_stage/`, `isdb_stage/`, `data/processed/ranker_ev_smoke/` (temporales, no versionadas).
 - Mejoras menores aplazadas de FPNet (del ledger de 09-26): el top-1 con negativos duros cuenta empates como fallo;
