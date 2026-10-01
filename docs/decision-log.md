@@ -54,6 +54,26 @@ se decidió**; las cifras de LB son del leaderboard público.
   envía; ISDB-en-entrenamiento queda descartado; la tarea 5 se cierra.** El A1 > 0 es una de tres lecturas y no era
   criterio. Además, A1 es la condición de Clase 1, donde FPNet pesa poco: no justifica un envío.
 
+## 1b. Diagnóstico 2026-10-01 (tras 9 envíos sin mejora desde el 0.317 del 27-09)
+
+- **Plazo:** la competición cierra el 2026-12-14 (74 días). El límite no es el tiempo, es la información por experimento.
+- **Margen medido** (tablas `ranker_gf*`, fórmula enviada): en Clase 2 la verdad es candidata en el 79-97 % de las
+  cohortes NP y está en los puestos 2-5 en el 30-43 % de los grupos → ordenar mejor los isómeros sí vale ~+0.1 de LB.
+- **Causa raíz de los rankers fallidos:** en report A A2, la ganancia del ranker sin compuerta es +0.34 en grupos cuyo
+  top-1 de la fórmula tiene coincidencia en librería y solo +0.03 en el resto. Casi toda la "mejora" es la regla
+  "coincidencia de librería por debajo de la compuerta = falso", que en el test hunde Clase 1. Todas las variantes
+  (0.247-0.316 en LB) mueven ese mismo intercambio Clase 1 / Clase 2; la discriminación real de isómeros es ~+0.03.
+- **Ranker sin compuerta (spec 2026-10-01):** CV Clase 2 +0.139, Clase 1 np −0.101, A1 −0.400; sin class1_tims A1
+  −0.332. class1_tims tenía fuga: FPNet se entrenó con sus espectros de consulta (top-1 de FPNet 92 % vs 33 % en A1).
+  Parado por la regla del spec, sin envío.
+- **Lo único con evidencia de transferir al LB:** cambios del motor (canales, calidad y peso de FPNet). Report A
+  predice bien la dirección de los cambios de FPNet y mal la de cualquier modelo aprendido.
+- **Decisiones propuestas:** (A) cerrar el ranker basado en librería (reabrir solo con una feature sin librería que gane
+  en grupos sin coincidencia); (B) volver a la calidad de FPNet, empezando por una sesión de análisis barato;
+  (C) reglas: hoja de experimento antes de >1 h (palanca, ganancia esperada con prueba, premisas comprobadas, coste),
+  cómputo solo en cambios que la validación local sabe medir, máximo 2 fallos por línea, revisión semanal;
+  (D) no reaccionar a diferencias de LB < ~0.013.
+
 ## 2. Cómo decidimos (reglas vigentes, aprendidas a golpes)
 
 1. **El LB público tiene ~133 moléculas**: el error típico de la diferencia entre dos envíos es ~0.011-0.029
