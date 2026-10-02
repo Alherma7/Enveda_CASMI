@@ -113,6 +113,11 @@ se decidió**; las cifras de LB son del leaderboard público.
   report A: v2 hardneg 0.685 / MRR 0.756 vs control 0.667 / 0.746. FPNet sola en las 250 moléculas de report A
   (5 sorteos, sin fórmula): R1+R2v2 MRR 0.513 vs R1+R2 0.501, gana en los 5 sorteos. La pérdida aparece solo dentro
   de la fórmula (v = 4 y `fp_max_lib` ajustados con R1+R2, o exclusiones de A2); sin separar todavía.
+  **Barrido de v (report A, mismos sorteos; script en scratchpad):** ningún v hace ganar a la v2 frente a lo enviado
+  (control a v = 4): mejor v2 = v 2, −0.003 [−0.015, +0.008]. v2 − control al mismo v oscila de signo (v 2 +0.003,
+  v 4 −0.007, v 8 +0.002, v 1000 +0.007), todo dentro del ruido. Con FPNet casi sola (v 1000) la v2 gana +0.007 con
+  exclusiones A2, coherente con Opus. Lectura: la v2 mejora la red ~+0.01, la fórmula lo diluye a ruido; no es un
+  problema de calibración de v. v = 4 sigue siendo el óptimo del control.
 
 ## 2. Cómo decidimos (reglas vigentes, aprendidas a golpes)
 
