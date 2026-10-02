@@ -206,6 +206,8 @@ se decidió**; las cifras de LB son del leaderboard público.
      **Sonda de LB pre-registrada (2026-10-02, antes de enviar):** kernel `ISDB_FILES = [positivo, negativo]`, resto
      igual que v22 (r1r2, u = 8). Esperado: v22 + ~0.01 (report A +0.015). Se adopta solo si supera a v22 en ≥ 0.013;
      si no, se vuelve a solo positivo.
+     **Resultado: LB 0.330** (v23) < 0.340 → **no se adopta**; kernel de vuelta a solo positivo. +0.003 sobre v22 es
+     ruido. Línea ISDB negativo cerrada.
    - **Wikidata positivo** (+853,698 estructuras; cobertura de la verdad en A 67.9 → 85.2 %): A +0.003 [−0.006,
      +0.012], B +0.002 [−0.003, +0.006] → **no pasa**. Más cobertura no da más señal (hipótesis sin comprobar: los
      señuelos nuevos también puntúan y LOTUS está sesgado hacia productos naturales como las verdades). Cerrado.
