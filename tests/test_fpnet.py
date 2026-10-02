@@ -161,3 +161,26 @@ def test_molecule_logits_encodes_with_the_model_peak_budget():
         model = _v2_model(max_peaks=max_peaks)
         for view in ("single", "merged"):
             assert np.isfinite(fpnet.molecule_logits(model, frame, view)["m1"]).all()
+
+
+def test_v2_merged_view_merges_each_polarity_separately():
+    frame = pd.DataFrame({
+        "molecule_id": ["m1"] * 3,
+        "precursor_mz": [201.0] * 3,
+        "adduct": ["[M+H]+", "[M+H]+", "[M-H]-"],
+        "ionization_mode": ["positive", "positive", "negative"],
+        "ms2_mzs": [[50.0, 80.0], [60.0], [70.0]],
+        "ms2_normalized_intensities": [[1.0, 0.5], [1.0], [1.0]],
+    })
+    model = _v2_model().eval()
+    out = fpnet.molecule_logits(model, frame, "merged")
+    pos = fpnet.molecule_logits(model, frame.iloc[:2], "merged")["m1"]
+    neg = fpnet.molecule_logits(model, frame.iloc[2:], "merged")["m1"]
+    assert np.allclose(out["m1"], (pos + neg) / 2, atol=1e-5)
+
+
+def test_v2_merged_inputs_cap_n_merged_at_the_training_maximum():
+    frame = pd.DataFrame({"molecule_id": ["m1"] * 7, "precursor_mz": [201.0] * 7, "adduct": ["[M+H]+"] * 7,
+                          "ms2_mzs": [[50.0 + i] for i in range(7)], "ms2_normalized_intensities": [[1.0]] * 7})
+    assert ss.encode_merged(frame, merged_ce=True)[0].n_merged.tolist() == [ss.MAX_TRAIN_MERGE]
+    assert ss.encode_merged(frame)[0].n_merged.tolist() == [7]

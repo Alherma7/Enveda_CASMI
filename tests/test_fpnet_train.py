@@ -476,3 +476,10 @@ def test_training_with_structure_half_and_ce_dropout_runs(tmp_path):
                                   augment=True, structure_half=True, ce_dropout=0.1)
     history = fpnet_train.train(model, enc, rows, targets, fp_packed, cfg, log=lambda _m: None)
     assert np.isfinite(history[-1]["train_loss"])
+
+
+def test_main_refuses_a_v2_run_on_a_store_without_v2_fields(tmp_path):
+    (tmp_path / "store").mkdir()
+    with pytest.raises(ValueError, match="predates the v2 fields"):
+        fpnet_train.main(["--out", str(tmp_path / "run"), "--store-dir", str(tmp_path / "store"), "--version", "2",
+                          "--cohorts", str(tmp_path / "c.json")])

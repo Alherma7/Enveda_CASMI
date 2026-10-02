@@ -166,8 +166,17 @@ def molecule_logits(model: FPNet, df: pd.DataFrame, view: str = "single", batch_
         return average_by_molecule(predict_logits(model, spectra_store.encode_rows(df, model.max_peaks),
                                                   batch_size=batch_size),
                                    df["molecule_id"].to_numpy(dtype=object))
+    if view == "merged" and model.version >= 2:
+        # v2 trained on merges within one polarity: one merged input per (molecule, polarity), logits averaged
+        sign = np.array([spectra_store.polarity(m, a) > 0 for m, a in zip(
+            df["ionization_mode"] if "ionization_mode" in df.columns else [None] * len(df), df["adduct"])])
+        codes, uniques = pd.factorize(pd.Series(list(zip(df["molecule_id"], sign))))
+        enc, part_ids = spectra_store.encode_merged(df.assign(_part=codes), molecule_col="_part",
+                                                    max_peaks=model.max_peaks, merged_ce=True)
+        owners = np.array([uniques[int(code)][0] for code in part_ids], dtype=object)
+        return average_by_molecule(predict_logits(model, enc, batch_size=batch_size), owners)
     if view == "merged":
-        enc, ids = spectra_store.encode_merged(df, max_peaks=model.max_peaks, merged_ce=model.version >= 2)
+        enc, ids = spectra_store.encode_merged(df, max_peaks=model.max_peaks)
         z = predict_logits(model, enc, batch_size=batch_size)
         return {key: (None if np.isnan(row[0]) else row) for key, row in zip(ids, z)}
     raise ValueError(f"unknown FPNet view {view!r}")

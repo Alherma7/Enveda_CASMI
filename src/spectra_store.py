@@ -19,6 +19,8 @@ from src.fpnet_data import FPNET_DIR
 
 MAX_PEAKS = 128
 DEFAULT_CE = 25.0
+MAX_TRAIN_MERGE = 4
+"""Training merges 2-4 spectra (`fpnet_train.merged_batch_arrays`): v2's merged inputs cap `n_merged` here."""
 ADDUCT_LIST = ["[M+H]+", "[M+NH4]+", "[M+Na]+", "[M+K]+", "[M-H2O+H]+", "[M-2H2O+H]+", "[M]+",
                "[M-H]-", "[M-H2O-H]-", "[M+CH2O2-H]-", "[M+C2H4O2-H]-", "[M+Cl]-", "[M]-",
                "[M+2H]2+", "[M-2H]-", "[2M+H]+", "[2M+Na]+", "[2M+NH4]+", "[2M-H]-", "[2M+K]+",
@@ -209,7 +211,7 @@ def encode_merged(df: pd.DataFrame, molecule_col: str = "molecule_id",
             known = [collision_energy(v) for v in sub["collision_energy_ev"] if ce_known(v)]
             if known:
                 out.collision_energy[i], out.ce_known[i] = float(np.mean(known)), 1.0
-        out.n_merged[i] = min(len(sub), 255)
+        out.n_merged[i] = min(len(sub), MAX_TRAIN_MERGE if merged_ce else 255)
         modes = sub["ionization_mode"] if "ionization_mode" in sub.columns else [None] * len(sub)
         out.polarity[i] = float(np.mean([polarity(m, a) for m, a in zip(modes, sub["adduct"])]))
     return out, ids

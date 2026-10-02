@@ -95,6 +95,10 @@ se decidió**; las cifras de LB son del leaderboard público.
   las entradas fusionadas, 10 % de energías ocultas al entrenar.
   Coste medido: 1.6× por paso → ~5.5-5.8 h GPU. Juicio: `compare_fpnet_report_a.py` R1 s1 + R2-v2 frente a R1 s1 +
   R2 s1; **se envía solo si mezcla ≥ +0.02 con IC > 0**; si no, cuenta como fallo 1 de 2 de la línea.
+  **Cambio de inferencia (2026-10-02, antes de ver resultados, tras la revisión de código):** la vista fusionada de
+  la v2 hace una entrada por (molécula, polaridad) y promedia logits (el entrenamiento ya no mezcla + y −; 24 % de
+  las moléculas del test de muestra tienen ambas), y `n_merged` se limita a 4 (máximo visto al entrenar). Solo v2;
+  R1/R2 sin cambios. La comparación de report A usa este mismo `molecule_logits`.
 
 ## 2. Cómo decidimos (reglas vigentes, aprendidas a golpes)
 

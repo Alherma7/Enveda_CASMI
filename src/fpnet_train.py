@@ -199,7 +199,7 @@ def merged_batch_arrays(enc, rows, batch, groups, merge_p, rng) -> tuple:
         if n <= 1 or rng.random() >= merge_p:
             peaks.append(peaks_of(i))
             continue
-        k = int(rng.integers(2, min(4, n) + 1))
+        k = int(rng.integers(2, min(spectra_store.MAX_TRAIN_MERGE, n) + 1))
         others = order[lo[i]:hi[i]]
         others = rng.choice(others[others != i], size=k - 1, replace=False)
         mz, it = spectra_store.merge_peaks([peaks_of(i)] + [peaks_of(o) for o in others])
@@ -462,6 +462,8 @@ def main(argv=None) -> list:
     parser.add_argument("--seed", type=int, default=config.RANDOM_STATE,
                         help="training randomness only (init, batches, negatives, augmentation); the validation set stays fixed")
     args = parser.parse_args(argv)
+    if args.version >= 2 and not (Path(args.store_dir) / "ce_known.npy").exists():
+        raise ValueError(f"{args.store_dir} predates the v2 fields (ce_known, n_merged): rebuild it with build_store")
 
     cohorts = fpnet_data.load_cohorts(args.cohorts)
     evaluation = {name: cohorts[name] for name in fpnet_data.EVALUATION_COHORTS}

@@ -64,7 +64,7 @@ RANKER_CHECKS = {"ranker_r1r2.txt": "ranker_check.parquet",  # self-check sample
 MIST = False  # LB with MIST 0.279 < formula 0.317 (README, 2026-09-29)
 # ISDB simulated library (decision log section 5 item 4; dataset alherma7/casmi2026-isdb, isdb_library.parquet):
 # report A mixed +0.021 [+0.009, +0.033] and report B +0.0065 [+0.0017, +0.0122] at u = 8. None = shipped 0.317.
-ISDB_U = None
+ISDB_U = 8.0
 VIEWS, FP_NAME = RUNS[RUN]
 params = channel2.SHIPPED_PARAMS if V_PROBE is None else dataclasses.replace(channel2.SHIPPED_PARAMS, v=V_PROBE)
 if FP_MAX_LIB is not None:
