@@ -367,3 +367,21 @@ def test_channel2_submission_accepts_a_seed_bag(tmp_path):
     with pytest.raises(FileNotFoundError):
         submission.build_channel2_submission(train, test, pool_dir, params=CHANNEL2_ONLY, topn=3, log=lambda _m: None,
                                              ranker_path=[paths[0], tmp_path / "missing.txt"])
+
+
+def test_channel2_submission_with_u_requires_the_isdb_library(tmp_path):
+    train, test, pool_dir = _channel2_fixture(tmp_path)
+    params = dataclasses.replace(CHANNEL2_ONLY, u=8.0)
+    with pytest.raises(FileNotFoundError):
+        submission.build_channel2_submission(train, test, pool_dir, params=params, topn=3, log=lambda _m: None)
+
+
+def test_channel2_submission_with_isdb_library_runs(tmp_path):
+    train, test, pool_dir = _channel2_fixture(tmp_path)
+    pd.DataFrame({"inchikey14": ["AAAA", "XXXX"], "precursor_mz": [101.0, 201.0],
+                  "ms2_mzs": [[50.0, 60.0], [70.0, 80.0]], "ms2_normalized_intensities": [[1.0, 0.5], [1.0, 0.5]]}
+                 ).to_parquet(tmp_path / "isdb.parquet")
+    base = submission.build_channel2_submission(train, test, pool_dir, params=CHANNEL2_ONLY, topn=3, log=lambda _m: None)
+    with_u = submission.build_channel2_submission(train, test, pool_dir, params=dataclasses.replace(CHANNEL2_ONLY, u=8.0),
+                                                  topn=3, log=lambda _m: None, simlib_path=tmp_path / "isdb.parquet")
+    assert with_u["molecule_id"].tolist() == base["molecule_id"].tolist()

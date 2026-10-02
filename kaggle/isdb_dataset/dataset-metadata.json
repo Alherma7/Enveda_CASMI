@@ -2,5 +2,5 @@
   "title": "casmi2026-isdb",
   "id": "alherma7/casmi2026-isdb",
   "licenses": [{"name": "CC-BY-4.0"}],
-  "description": "ISDB v5 in-silico MS/MS spectra of LOTUS natural products (positive, energySum), predicted with CFM-ID 4.4.7, reformatted as FPNet training rows. Source: Rutz, Allard et al., ISDB, Zenodo 10.5281/zenodo.14887271 (CC BY 4.0). Held-out evaluation structures removed."
+  "description": "ISDB v5 in-silico MS/MS spectra of LOTUS natural products (positive, energySum), predicted with CFM-ID 4.4.7, reformatted as FPNet training rows. Source: Rutz, Allard et al., ISDB, Zenodo 10.5281/zenodo.14887271 (CC BY 4.0). isdb_pos.parquet / isdb_keys.json: FPNet training rows, held-out evaluation structures removed. isdb_library.parquet: the full library (one spectrum per inchikey14, nothing removed), used as a simulated spectral library at inference."
 }

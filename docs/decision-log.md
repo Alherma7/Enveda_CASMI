@@ -182,6 +182,12 @@ se decidió**; las cifras de LB son del leaderboard público.
    Efecto menor que en A, coherente con menos cobertura (verdad con espectro 42 % vs 68 %): ISDB es LOTUS
    (productos naturales), report A es productos naturales timsTOF como el test. Siguiente: integrarlo en el
    envío (dataset con el ISDB completo) y pre-registrar el envío con u = 8.
+   **Integrado (2026-10-02):** `src/simlib.py`, `Channel2Params.u` (0 = enviado), `submission.build_channel2_submission
+   (simlib_path=...)`; el script de report A usa el mismo código y reproduce los mismos números. Kernel:
+   `ISDB_U = 8.0` con `RUN = "r1r2"`; dataset `casmi2026-isdb` + `isdb_library.parquet` (149,176 estructuras).
+   **Pre-registro del envío:** esperado ~0.325-0.335 (report A +0.021 sobre 0.317; el LB tiene menos cobertura
+   ISDB por la Clase 3); se adopta si LB ≥ 0.317; una diferencia < 0.013 es ruido. Se envía por separado de la
+   FPNet v2 para poder atribuir cada efecto.
 5. **Ranker de evidencia, paso 2** (quitar la compuerta, grupos de Clase 1 realistas timsTOF, agregados de librería
    entre espectros al estilo Özer): solo si reaparece señal suficiente (paso 1 dio +0.012).
 6. **Deduplicar por la clave tautomérica de la métrica** (y reetiquetar las tablas locales): +0.001 hoy; necesario

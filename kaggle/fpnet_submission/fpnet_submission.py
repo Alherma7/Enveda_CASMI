@@ -62,12 +62,17 @@ RANKER_CHECKS = {"ranker_r1r2.txt": "ranker_check.parquet",  # self-check sample
                  "ranker_r1r2_c1w.txt": "ranker_r1r2_c1w_check.parquet"}
 # MIST view averaged with FPNet, spec 2026-09-28 (dataset alherma7/casmi2026-mist); False = shipped 0.317
 MIST = False  # LB with MIST 0.279 < formula 0.317 (README, 2026-09-29)
+# ISDB simulated library (decision log section 5 item 4; dataset alherma7/casmi2026-isdb, isdb_library.parquet):
+# report A mixed +0.021 [+0.009, +0.033] and report B +0.0065 [+0.0017, +0.0122] at u = 8. None = shipped 0.317.
+ISDB_U = None
 VIEWS, FP_NAME = RUNS[RUN]
 params = channel2.SHIPPED_PARAMS if V_PROBE is None else dataclasses.replace(channel2.SHIPPED_PARAMS, v=V_PROBE)
 if FP_MAX_LIB is not None:
     params = dataclasses.replace(params, fp_max_lib=FP_MAX_LIB)
 if GATE_PROBE is not None:
     params = dataclasses.replace(params, gate_tau=GATE_PROBE)
+if ISDB_U is not None:
+    params = dataclasses.replace(params, u=ISDB_U)
 print(f"FPNet run {RUN}: {VIEWS} + {FP_NAME}, {params}", flush=True)
 
 def ensure_rdkit():
@@ -122,6 +127,7 @@ frame = submission.build_channel2_submission(
     ranker_path=ranker_path,
     mist_checkpoint=mist_ckpt,
     mist_dir=mist_dir,
+    simlib_path=find_one("isdb_library.parquet") if ISDB_U is not None else None,
 )
 frame.to_csv("/kaggle/working/submission.csv", index=False)
 

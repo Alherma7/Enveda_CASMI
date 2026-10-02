@@ -33,6 +33,8 @@ class Channel2Params:
     v: float = 0.0
     fp_max_lib: float = float("inf")
     """The FPNet term is dropped for a molecule whose best library score reaches this (LB probe P4)."""
+    u: float = 0.0
+    """Weight of the ISDB simulated-library term (`src.simlib`); 0 = off (shipped)."""
 
 
 SHIPPED_PARAMS = Channel2Params(analog_window_da=200.0, n_analog=100, sim_power=1.0, w=16.0, gate_tau=0.8, v=4.0)
@@ -75,12 +77,16 @@ def fp_term_z(fp: np.ndarray | None, mist: np.ndarray | None) -> np.ndarray | No
     return np.where(scored, (fp_z + mist_z) / 2.0, fp_z)
 
 
-def combined_score(lib: np.ndarray, analog: np.ndarray, params: Channel2Params, fp_z: np.ndarray | None = None) -> np.ndarray:
-    """lib + w * analog (+ v * fp_z unless the best lib reaches fp_max_lib), except candidates
-    with lib >= gate_tau, which score GATE_BONUS + lib (above every ungated candidate, ordered by lib)."""
+def combined_score(lib: np.ndarray, analog: np.ndarray, params: Channel2Params, fp_z: np.ndarray | None = None,
+                   sim_term: np.ndarray | None = None) -> np.ndarray:
+    """lib + w * analog (+ v * fp_z unless the best lib reaches fp_max_lib) (+ u * sim_term, the ISDB
+    library term), except candidates with lib >= gate_tau, which score GATE_BONUS + lib (above every
+    ungated candidate, ordered by lib)."""
     score = lib + params.w * analog
     if fp_z is not None and params.v and (len(lib) == 0 or lib.max() < params.fp_max_lib):
         score = score + params.v * fp_z
+    if sim_term is not None and params.u:
+        score = score + params.u * sim_term
     return np.where(lib >= params.gate_tau, GATE_BONUS + lib, score)
 
 
@@ -262,12 +268,14 @@ def rank_evidence(
     z_views: dict | None = None,
     query_rows=None,
     lib_detail=None,
+    simlib_fn=None,
 ) -> list[str]:
-    """Without `model`: the shipped formula (unchanged). With a trained ranker (sub-project C):
+    """`simlib_fn(keys) -> term`: the ISDB library term (`src.simlib`; formula only, weighted by params.u).
+    Without `model`: the shipped formula (unchanged). With a trained ranker (sub-project C):
     gated candidates first by library score, the rest by the model, ties by mass error.
     `mist_fn(cand) -> scores | None`: the MIST view, averaged with FPNet (`fp_term_z`; formula only)."""
-    if model is not None and mist_fn is not None:
-        raise ValueError("the MIST view is only wired into the formula, not the trained ranker")
+    if model is not None and (mist_fn is not None or simlib_fn is not None):
+        raise ValueError("the MIST view and the ISDB term are only wired into the formula, not the trained ranker")
     if model is not None:
         from src import ranker, ranker_features  # lightgbm only on the model path
 
@@ -297,7 +305,8 @@ def rank_evidence(
     lib = np.array([lib_hits.get(key, 0.0) for key in keys])
     fp = fp_candidate_scores(cand, z, fp_packed)
     mist = None if mist_fn is None else mist_fn(cand)
-    score = combined_score(lib, analog, params, fp_term_z(fp, mist))
+    sim_term = simlib_fn(keys) if simlib_fn is not None and params.u else None
+    score = combined_score(lib, analog, params, fp_term_z(fp, mist), sim_term)
     mass_error = np.abs(pool.neutral_mass[cand] - evidence.target_mass)
     return keys[np.lexsort((mass_error, -score))].tolist()
 
@@ -306,6 +315,13 @@ def mass_only_ranking(evidence: MoleculeEvidence, pool: CandidatePool, exclude: 
     cand = _candidates(evidence, pool, exclude)
     mass_error = np.abs(pool.neutral_mass[cand] - evidence.target_mass)
     return pool.inchikey14[cand[np.argsort(mass_error, kind="stable")]].tolist()
+
+
+def _simlib_fn(library, molecule_rows):
+    from src import simlib
+
+    queries = simlib.query_spectra(molecule_rows)
+    return lambda keys: library.term(keys, queries)
 
 
 def predict_channel2(
@@ -321,9 +337,11 @@ def predict_channel2(
     mist_scorer=None,
     fp_view_logits: dict | None = None,
     lib_details: dict | None = None,
+    simlib=None,
 ) -> dict[str, list[str]]:
     """`fp_view_logits`: {view: {molecule_id: z}} per FPNet view, for the evidence ranker. `lib_details`:
-    {molecule_id: channel1.LibraryDetail} for the gate-free ranker."""
+    {molecule_id: channel1.LibraryDetail} for the gate-free ranker. `simlib`: a `simlib.SimLibrary`, the
+    ISDB term (used when params.u > 0)."""
     ranked = {}
     for molecule_id, molecule_rows in query_df.groupby("molecule_id", sort=False):
         evidence = gather_evidence(molecule_rows, pool, index, params)
@@ -335,5 +353,6 @@ def predict_channel2(
             z_views=None if fp_view_logits is None else {v: lg.get(molecule_id) for v, lg in fp_view_logits.items()},
             query_rows=molecule_rows,
             lib_detail=None if lib_details is None else lib_details.get(molecule_id),
+            simlib_fn=None if simlib is None or not params.u else _simlib_fn(simlib, molecule_rows),
         )
     return ranked

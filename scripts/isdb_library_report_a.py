@@ -24,9 +24,8 @@ import pandas as pd
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
-from src import channel2, class2eval, config, data, evaluate, fastsim, fpnet, fpnet_data, isdb, similarity  # noqa: E402
+from src import channel2, class2eval, config, data, evaluate, fpnet, fpnet_data, isdb, simlib  # noqa: E402
 from src import pool as pool_mod  # noqa: E402
-from src import spectra_store  # noqa: E402
 
 sys.path.insert(0, str(ROOT / "scripts"))
 from compare_fpnet_report_a import DIAG, P_CLASS1, SPEC_COLS, V, averaged_logits  # noqa: E402
@@ -36,50 +35,26 @@ CACHE = config.DATA_PROCESSED_DIR / "isdb" / "isdb_library.parquet"
 SHIPPED = [("models/fpnet/s_ctr_aug/best.pt", "single"), ("models/fpnet/m_ctr_aug/best.pt", "merged")]
 U_GRID = (0.5, 1.0, 2.0, 4.0, 8.0)  # pre-registered (decision log section 5, item 4)
 U_EXPLORATORY = (16.0, 32.0)  # added after the smoke run showed the term's scale is small; NOT for the decision
-TOLERANCE = 0.01  # Da, as Channel 1
-
-
-def clean(mz, it, precursor_mz):
-    return similarity.clean_spectrum(np.asarray(mz, dtype=np.float64), np.asarray(it, dtype=np.float64),
-                                     precursor_mz=float(precursor_mz))
-
-
-def load_library():
-    """(PeakStore, {inchikey14: row}); one spectrum per structure (the first record)."""
+def load_library() -> simlib.SimLibrary:
+    """The full ISDB MGF parsed once into CACHE (the file the submission ships), then loaded as the submission does."""
     if not CACHE.exists():
         frame, skipped = isdb.parse_mgf(MGF)
         frame = frame.drop_duplicates("inchikey14")
         CACHE.parent.mkdir(parents=True, exist_ok=True)
         frame[["inchikey14", "precursor_mz", "ms2_mzs", "ms2_normalized_intensities"]].to_parquet(CACHE)
         print(f"parsed ISDB: {len(frame):,} structures ({skipped:,} records skipped)", flush=True)
-    frame = pd.read_parquet(CACHE)
-    cleaned = [clean(m, i, p) for m, i, p in zip(frame["ms2_mzs"], frame["ms2_normalized_intensities"],
-                                                 frame["precursor_mz"])]
-    store = fastsim.pack_spectra([c[0] for c in cleaned], [c[1] for c in cleaned])
-    return store, {key: i for i, key in enumerate(frame["inchikey14"])}
-
-
-def isdb_term(cand_keys, queries, store, row_of) -> tuple[np.ndarray, np.ndarray]:
-    """(centred term, covered mask) per candidate."""
-    rows = np.array([row_of.get(k, -1) for k in cand_keys], dtype=np.int64)
-    covered = rows >= 0
-    term = np.zeros(len(cand_keys))
-    if covered.sum() < 2 or not queries:
-        return term, covered
-    sims = np.max([fastsim.score_many(qm, qp, store, rows[covered], tolerance=TOLERANCE) for qm, qp in queries], axis=0)
-    term[covered] = sims - sims.mean()
-    return term, covered
+    return simlib.SimLibrary.load(CACHE)
 
 
 def rr_with_term(mol, params, term, u) -> float:
-    """`class2eval.channel2_rr` for one molecule with u x term added to the ungated candidates."""
+    """`class2eval.channel2_rr` for one molecule with the shipped formula's ISDB term at weight u."""
     inside = np.flatnonzero(mol.analog_distance <= params.analog_window_da)[: params.n_analog]
     if len(inside):
         analog = (mol.tanimoto[:, inside] * (mol.analog_sims[inside] ** params.sim_power)[None, :]).max(axis=1)
     else:
         analog = np.zeros(len(mol.lib))
-    score = channel2.combined_score(mol.lib, analog, params, channel2.fp_term_z(mol.fp, mol.mist))
-    score = np.where(mol.lib >= params.gate_tau, score, score + u * term)
+    score = channel2.combined_score(mol.lib, analog, dataclasses.replace(params, u=u),
+                                    channel2.fp_term_z(mol.fp, mol.mist), term)
     order = np.lexsort((mol.mass_error, -score))
     rank = int(np.flatnonzero(order == mol.truth_position)[0]) + 1
     return 1.0 / rank if rank <= config.TOPN else 0.0
@@ -91,7 +66,7 @@ def main():
     parser.add_argument("--cohort", choices=("A", "B"), default="A")
     args = parser.parse_args()
 
-    store, row_of = load_library()
+    library = load_library()
     pool = pool_mod.load_pool()
     fp_packed = pool_mod.load_fpnet_fingerprints(name="fp_fpnet.npy")
     models = [(fpnet.load_checkpoint(ROOT / ck, "cpu")[0], view) for ck, view in SHIPPED]
@@ -124,10 +99,7 @@ def main():
         z = averaged_logits(models, q)
         queries = {}
         for key, sub in q.groupby("molecule_id"):
-            queries[key] = [clean(m, i, p) for m, i, p, mode, add in zip(
-                sub["ms2_mzs"], sub["ms2_normalized_intensities"], sub["precursor_mz"], sub["ionization_mode"], sub["adduct"])
-                if spectra_store.polarity(mode, add) > 0]
-            queries[key] = [c for c in queries[key] if len(c[0])]
+            queries[key] = simlib.query_spectra(sub)
         for tag in tags:
             run = runs[tag][d]
             prep = class2eval.prepare_molecules(run["evidence"], run["lib"], pool, index[tag], excl[tag], z, fp_packed)
@@ -136,7 +108,7 @@ def main():
                     rows += [{"molecule": truth, "draw": d, "cond": tag, "u": u, "rr": 0.0} for u in (0.0, *U_GRID, *U_EXPLORATORY)]
                     continue
                 cand = channel2._candidates(ev, pool, excl[tag], dict(run["lib"].get(truth, [])))
-                term, covered = isdb_term(pool.inchikey14[cand], queries.get(truth, []), store, row_of)
+                term, covered = library.term_and_coverage(pool.inchikey14[cand], queries.get(truth, []))
                 coverage.append({"cond": tag, "truth_covered": bool(covered[mol.truth_position]),
                                  "cand_covered": float(covered.mean()), "has_pos_query": bool(queries.get(truth))})
                 for u in (0.0, *U_GRID, *U_EXPLORATORY):
