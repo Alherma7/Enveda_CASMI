@@ -10,6 +10,9 @@ outputs/
 checkpoints/
 submission/*.zip
 
+# Kaggle dataset staging folders (copies of src/ + model weights/data for upload)
+*_stage/
+
 # Python
 __pycache__/
 *.pyc
