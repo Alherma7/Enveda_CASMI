@@ -42,7 +42,7 @@ La fórmula usa pesos fijos para todas las moléculas. `z(FPNet)` se estandariza
 
 ## Premisa barata a comprobar primero (sin cómputo nuevo de modelos)
 
-**Techo con oráculo**: en report A (mismos sorteos y filas guardadas hoy en el scratchpad,
+**Techo con oráculo**: en report A (mismos sorteos y filas guardadas en `data/processed/bench/`,
 `v_sweep_rows.parquet`), elegir para cada molécula el mejor v de la rejilla. Esto da el máximo que podría sacar
 cualquier regla que solo reparta el peso de FPNet.
 
