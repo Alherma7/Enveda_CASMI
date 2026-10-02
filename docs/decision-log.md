@@ -86,6 +86,12 @@ se decidió**; las cifras de LB son del leaderboard público.
   embebida + indicador, nº de espectros fusionados, cabeza auxiliar de elementos; nosotros añadimos instrumento.
 - Propuesta (pendiente de OK): un reentrenamiento de R2 con esas diferencias juntas vs R2 semilla 1; ~5 h GPU;
   enviar si report A mezcla ≥ +0.02 con IC > 0; máximo 2 intentos en la línea "arquitectura".
+- **Intento 1, pre-registrado 2026-10-02 (OK del usuario):** `FPNet(version=2)` (commit 6690e34): 8 capas, 160 picos,
+  intensidad [√I, I], energía embebida + indicador, nº de espectros fusionados; **sin** cabeza de elementos (los
+  isómeros de una ventana comparten fórmula y el peso de su pérdida no está en el código público). Kernel
+  `alherma7/casmi2026-fpnet-train-m-ctr-aug-v2` = R2 semilla 1 con esos cambios (mismos datos, receta y semilla).
+  Coste medido: 1.6× por paso → ~5.5-5.8 h GPU. Juicio: `compare_fpnet_report_a.py` R1 s1 + R2-v2 frente a R1 s1 +
+  R2 s1; **se envía solo si mezcla ≥ +0.02 con IC > 0**; si no, cuenta como fallo 1 de 2 de la línea.
 
 ## 2. Cómo decidimos (reglas vigentes, aprendidas a golpes)
 
