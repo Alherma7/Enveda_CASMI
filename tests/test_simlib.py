@@ -59,3 +59,81 @@ def test_shipped_params_leave_the_term_off():
 def test_load_rejects_a_missing_file(tmp_path):
     with pytest.raises(FileNotFoundError):
         simlib.SimLibrary.load(tmp_path / "nope.parquet")
+
+
+def _write(tmp_path, name, keys, peaks, polarity=None):
+    frame = pd.DataFrame({"inchikey14": keys, "precursor_mz": [301.0] * len(keys), "ms2_mzs": peaks,
+                          "ms2_normalized_intensities": [[1.0, 0.5]] * len(keys)})
+    if polarity is not None:
+        frame["polarity"] = polarity
+    frame.to_parquet(tmp_path / name)
+    return tmp_path / name
+
+
+def _both(tmp_path):
+    pos = _write(tmp_path, "pos.parquet", ["AAA", "BBB", "CCC"], [[100.0, 150.0], [100.0, 200.0], [120.0, 250.0]])
+    neg = _write(tmp_path, "neg.parquet", ["BBB", "DDD"], [[80.0, 90.0], [80.0, 95.0]], polarity=-1.0)
+    return pos, neg
+
+
+def _mixed_rows():
+    return pd.DataFrame({"ms2_mzs": [[100.0, 150.0], [80.0, 90.0]], "ms2_normalized_intensities": [[1.0, 0.5]] * 2,
+                         "precursor_mz": [301.0, 299.0], "ionization_mode": ["positive", "negative"],
+                         "adduct": ["[M+H]+", "[M-H]-"]})
+
+
+def test_load_reads_the_polarity_column_and_rejects_mixed_ones(tmp_path):
+    pos, neg = _both(tmp_path)
+    assert simlib.SimLibrary.load(pos).polarity == 1.0 and simlib.SimLibrary.load(neg).polarity == -1.0
+    bad = _write(tmp_path, "bad.parquet", ["AAA", "BBB"], [[100.0, 150.0]] * 2, polarity=[1.0, -1.0])
+    with pytest.raises(ValueError):
+        simlib.SimLibrary.load(bad)
+    assert isinstance(simlib.load(pos), simlib.SimLibrary) and isinstance(simlib.load([pos]), simlib.SimLibrary)
+    assert isinstance(simlib.load([pos, neg]), simlib.MultiLibrary) and len(simlib.load([pos, neg])) == 4
+
+
+def test_query_spectra_keeps_the_requested_polarity():
+    rows = _mixed_rows()
+    assert len(simlib.query_spectra(rows)) == 1 and len(simlib.query_spectra(rows, -1.0)) == 1
+    assert np.allclose(simlib.query_spectra(rows, -1.0)[0][0], [80.0, 90.0])
+
+
+def test_multi_library_with_only_the_positive_library_matches_the_single_one(tmp_path):
+    pos, _ = _both(tmp_path)
+    single, multi = simlib.load(pos), simlib.MultiLibrary((simlib.load(pos),))
+    keys = np.array(["AAA", "BBB", "ZZZ", "CCC"], dtype=object)
+    for rows in (_rows(), _mixed_rows(), _rows("negative", "[M-H]-")):
+        a, ca = single.term_and_coverage(keys, single.queries(rows))
+        b, cb = multi.term_and_coverage(keys, multi.queries(rows))
+        assert np.array_equal(a, b) and np.array_equal(ca, cb)
+
+
+def test_negative_queries_score_against_the_negative_library_and_combine_by_max(tmp_path):
+    pos, neg = _both(tmp_path)
+    multi = simlib.load([pos, neg])
+    keys = np.array(["AAA", "BBB", "CCC", "DDD", "ZZZ"], dtype=object)
+    term, covered = multi.term_and_coverage(keys, multi.queries(_mixed_rows()))
+    assert covered.tolist() == [True, True, True, True, False] and term[4] == 0.0
+    p, _ = multi.libraries[0].similarities(keys, multi.libraries[0].queries(_mixed_rows()))
+    n, _ = multi.libraries[1].similarities(keys, multi.libraries[1].queries(_mixed_rows()))
+    raw = np.array([p[0], max(p[1], n[1]), p[2], n[3]])
+    assert n[1] > p[1]                                        # BBB: the negative match wins
+    assert np.allclose(term[:4], raw - raw.mean())
+
+
+def test_negative_library_is_inert_without_negative_queries(tmp_path):
+    pos, neg = _both(tmp_path)
+    keys = np.array(["AAA", "BBB", "CCC", "DDD"], dtype=object)
+    multi, single = simlib.load([pos, neg]), simlib.load(pos)
+    term = multi.term(keys, multi.queries(_rows()))
+    assert term[3] == 0.0 and np.array_equal(term, single.term(keys, single.queries(_rows())))
+    only_neg = multi.term(keys, multi.queries(_rows("negative", "[M-H]-")))
+    assert only_neg[0] == only_neg[2] == 0.0 and abs(only_neg[[1, 3]].sum()) < 1e-12
+
+
+def test_simlib_fn_routes_queries_through_the_library(tmp_path):
+    pos, neg = _both(tmp_path)
+    multi = simlib.load([pos, neg])
+    keys = np.array(["AAA", "BBB", "DDD"], dtype=object)
+    expected = multi.term(keys, multi.queries(_mixed_rows()))
+    assert np.array_equal(channel2._simlib_fn(multi, _mixed_rows())(keys), expected)

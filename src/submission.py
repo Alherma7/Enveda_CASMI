@@ -164,7 +164,7 @@ def build_channel2_submission(
     mist_checkpoint: Path | None = None,
     mist_dir: Path | None = None,
     held_out: frozenset = frozenset(),
-    simlib_path: Path | None = None,
+    simlib_path: Path | list | None = None,
 ) -> pd.DataFrame:
     """Channel 1 + Channel 2 (Channel 2 spec, Section 3.2): the same Channel 1
     steps as `build_channel1_submission`, then pool candidates (plus every
@@ -186,11 +186,13 @@ def build_channel2_submission(
     (diagnostics only, never in a submission): inchikey14s treated as unseen -- their train rows leave
     the library, analog index and padding table, and their train-only pool rows are excluded (the
     Class-2 condition of `scripts/build_ranker_dataset.py`). `simlib_path`: the ISDB simulated library
-    (`src.simlib`), required when `params.u > 0` -- never a silent fall-back to the formula without it."""
+    (`src.simlib`; a list of paths = several libraries, e.g. [M+H]+ and [M-H]-, `simlib.load`), required
+    when `params.u > 0` -- never a silent fall-back to the formula without it."""
     params = params or channel2.SHIPPED_PARAMS
     if mist_checkpoint is not None and not Path(mist_checkpoint).exists():
         raise FileNotFoundError(mist_checkpoint)
-    if params.u and (simlib_path is None or not Path(simlib_path).exists()):
+    simlib_paths = [simlib_path] if isinstance(simlib_path, (str, Path)) else list(simlib_path or [])
+    if params.u and (not simlib_paths or not all(Path(p).exists() for p in simlib_paths)):
         raise FileNotFoundError(f"params.u = {params.u} needs the ISDB library; got {simlib_path}")
     ranker_model = None
     if ranker_path is not None:
@@ -281,7 +283,7 @@ def build_channel2_submission(
     if params.u:
         from src import simlib
 
-        library_sim = simlib.SimLibrary.load(simlib_path)
+        library_sim = simlib.load(simlib_paths)
         log(f"isdb library: {len(library_sim):,} structures, u = {params.u}")
     ranked = channel2.predict_channel2(test_df, pool, index, lib_predictions, params, exclude=exclude, fp_logits=fp_logits,
                                        fp_packed=fp_packed, model=ranker_model, mist_scorer=mist_scorer,

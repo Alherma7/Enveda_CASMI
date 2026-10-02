@@ -35,3 +35,11 @@ def test_parse_mgf_rows_and_skips(tmp_path):
     assert row["instrument_type"] == isdb.INSTRUMENT and row["collision_energy_ev"] is None
     assert row["precursor_mz"] == 301.1
     assert np.allclose(row["ms2_mzs"], [51.0, 120.5]) and np.allclose(row["ms2_normalized_intensities"], [0.2, 1.0])
+
+
+def test_parse_mgf_reads_negative_mode_records(tmp_path):
+    path = tmp_path / "neg.mgf"
+    path.write_text("BEGIN IONS\nIONMODE=negative\nADDUCT=[M-H]-\nINCHIKEY=CCCCCCCCCCCCCC-UHFFFAOYSA-N\n"
+                    "PRECURSOR_MZ=299.1\n80.0 50.0\n90.0 100.0\nEND IONS\n")
+    frame, skipped = isdb.parse_mgf(path)
+    assert skipped == 0 and frame.iloc[0]["adduct"] == "[M-H]-" and frame.iloc[0]["ionization_mode"] == "negative"

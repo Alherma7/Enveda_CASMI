@@ -1,5 +1,6 @@
 """ISDB v5 in-silico spectra (Zenodo 14887271, CC BY 4.0; CFM-ID 4.4.7) as train-like rows for FPNet training
-(spec 2026-09-30-fpnet-isdb-design.md). One MGF record = one [M+H]+ spectrum of one structure."""
+(spec 2026-09-30-fpnet-isdb-design.md). One MGF record = one spectrum of one structure ([M+H]+ or [M-H]-, from ADDUCT /
+IONMODE; [M+H]+ / positive when absent)."""
 from pathlib import Path
 
 import numpy as np
@@ -11,7 +12,8 @@ INSTRUMENT = "in-silico CFM-ID 4"  # instrument family "other", never timsTOF
 def _row(record: dict, mz: list, it: list):
     it = np.asarray(it, dtype=np.float64)
     return {"inchikey14": record["INCHIKEY"][:14], "ingest_lib": "isdb", "precursor_mz": float(record["PRECURSOR_MZ"]),
-            "adduct": "[M+H]+", "instrument_type": INSTRUMENT, "ionization_mode": "positive",
+            "adduct": record.get("ADDUCT", "[M+H]+"), "instrument_type": INSTRUMENT,
+            "ionization_mode": record.get("IONMODE", "positive"),
             "collision_energy_ev": None, "ms2_mzs": np.asarray(mz, dtype=np.float64),
             "ms2_normalized_intensities": it / it.max()}
 
