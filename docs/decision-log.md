@@ -6,7 +6,8 @@ se decidió**; las cifras de LB son del leaderboard público.
 
 ## 1. Dónde estamos
 
-- **Configuración enviada (mejor LB): 0.317** — Canal 1 (búsqueda en librería, entropía) + Canal 2 (candidatos del pool
+- **Configuración adoptada (mejor LB) desde 2026-10-02: 0.327** = la de 0.317 + término ISDB positivo (u = 8,
+  `ISDB_FILES = ["isdb_library.parquet"]`, kernel v22). Antes: **0.317** — Canal 1 (búsqueda en librería, entropía) + Canal 2 (candidatos del pool
   COCONUT + train, propagación por análogos) + FPNet R1+R2 (vistas simple y fusionada promediadas), fórmula
   `lib + 16·análogos + 4·z_FPNet`, compuerta de librería 0.8. Kernel `alherma7/casmi2026-fpnet-submission`
   (`RUN = "r1r2"`, `RANKER = None`, `MIST = False`, `GATE_PROBE = None`), en CPU (~20 min).
@@ -192,6 +193,9 @@ se decidió**; las cifras de LB son del leaderboard público.
    **Pre-registro del envío:** esperado ~0.325-0.335 (report A +0.021 sobre 0.317; el LB tiene menos cobertura
    ISDB por la Clase 3); se adopta si LB ≥ 0.317; una diferencia < 0.013 es ruido. Se envía por separado de la
    FPNet v2 para poder atribuir cada efecto.
+   **Resultado (2026-10-02): LB 0.327** (kernel v22) ≥ 0.317 → **adoptado**; nueva configuración de referencia
+   (r1r2 + ISDB positivo u = 8). +0.010 está dentro del ruido de un envío (~0.013), pero va en la dirección de
+   report A (+0.021) y report B (+0.0065) y dentro del rango previsto (0.325-0.335).
 5. **Ranker de evidencia, paso 2** (quitar la compuerta, grupos de Clase 1 realistas timsTOF, agregados de librería
    entre espectros al estilo Özer): solo si reaparece señal suficiente (paso 1 dio +0.012).
 4b. **[2026-10-02] Ampliar ISDB** (`docs/research/2026-10-02-isdb-coverage.md`, `simlib.MultiLibrary`; regla
