@@ -129,3 +129,37 @@ def test_build_store_appends_several_files_in_order(tmp_path):
     enc, rows = ss.open_store(tmp_path / "store")
     assert n == 5 and rows["inchikey14"].tolist() == ["A", "B", "C", "X", "Y"]
     assert rows["ingest_lib"].tolist() == ["riken"] * 3 + ["isdb"] * 2 and enc.n_peaks.tolist() == [2] * 5
+
+
+def test_encode_rows_peak_budget_and_v2_metadata():
+    df = pd.DataFrame({"precursor_mz": [501.0, 501.0], "adduct": ["[M+H]+"] * 2,
+                       "ms2_mzs": [list(np.linspace(30.0, 490.0, 300)), [50.0]],
+                       "ms2_normalized_intensities": [list(np.linspace(1.0, 0.1, 300)), [1.0]],
+                       "collision_energy_ev": [30.0, None]})
+    enc = ss.encode_rows(df, max_peaks=160)
+    assert enc.mz.shape == (2, 160) and enc.n_peaks.tolist() == [160, 1]
+    assert enc.ce_known.tolist() == [1.0, 0.0] and enc.n_merged.tolist() == [1, 1]
+    assert ss.encode_rows(df).mz.shape == (2, ss.MAX_PEAKS)
+
+
+def test_encode_merged_counts_spectra_and_marks_ce_unknown():
+    enc, ids = ss.encode_merged(_molecule_frame())
+    counts = _molecule_frame().groupby("molecule_id", sort=False).size()
+    assert enc.n_merged.tolist() == [counts[k] for k in ids]
+    assert (enc.ce_known == 0).all()
+
+
+def test_open_store_without_v2_fields_defaults_them(tmp_path):
+    df = pd.DataFrame({"inchikey14": ["A"], "ingest_lib": ["x"], "precursor_mz": [101.0], "adduct": ["[M+H]+"],
+                       "ms2_mzs": [[50.0]], "ms2_normalized_intensities": [[1.0]], "collision_energy_ev": [20.0]})
+    df.to_parquet(tmp_path / "t.parquet")
+    ss.build_store(tmp_path / "t.parquet", tmp_path / "store", log=lambda _m: None, max_peaks=160)
+    enc, _rows = ss.open_store(tmp_path / "store")
+    assert enc.mz.shape == (1, 160) and enc.ce_known.tolist() == [1.0]
+    del enc  # Windows: a memory-mapped file cannot be deleted
+    import gc
+    gc.collect()
+    (tmp_path / "store" / "ce_known.npy").unlink()
+    (tmp_path / "store" / "n_merged.npy").unlink()
+    enc, _rows = ss.open_store(tmp_path / "store")
+    assert enc.ce_known.tolist() == [1.0] and enc.n_merged.tolist() == [1]

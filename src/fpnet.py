@@ -2,7 +2,12 @@
 architecture and parameter names are the public 0.339 notebook's, so its
 checkpoints load here for the LB reference submission; the training is ours
 (src/fpnet_train.py). Ranking a candidate by `f · z` is the Bernoulli
-log-likelihood up to a per-query constant."""
+log-likelihood up to a per-query constant.
+
+`version=2` adds the public v2 FPNet's input changes (plan 2026-10-02): intensity as [sqrt(I), I]
+through its own embedding, a sinusoidal collision-energy embedding gated by a "known" flag, and the
+number of merged spectra; depth (`layers`) and the peak budget (`max_peaks`) are set alongside.
+Version 1 checkpoints load and score exactly as before."""
 import math
 from pathlib import Path
 
@@ -12,7 +17,7 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
-from src.spectra_store import ADDUCT_LIST, INSTR_LIST, EncodedSpectra
+from src.spectra_store import ADDUCT_LIST, INSTR_LIST, MAX_PEAKS, EncodedSpectra
 
 
 class SinEmb(nn.Module):
@@ -48,26 +53,43 @@ class Block(nn.Module):
 
 
 class FPNet(nn.Module):
-    def __init__(self, nbits, d=512, layers=6, heads=8, drop=0.1):
+    def __init__(self, nbits, d=512, layers=6, heads=8, drop=0.1, version=1, max_peaks=MAX_PEAKS):
         super().__init__()
-        self.nbits, self.d, self.heads = nbits, d, heads
+        if version not in (1, 2):
+            raise ValueError(f"unknown FPNet version {version}")
+        self.nbits, self.d, self.heads, self.version, self.max_peaks = nbits, d, heads, version, max_peaks
         self.mz_emb = SinEmb(d)
         self.nl_emb = SinEmb(d)
-        self.pk = nn.Linear(2 * d + 1, d)
         self.prec_emb = SinEmb(d)
         self.ad = nn.Embedding(len(ADDUCT_LIST), d)
         self.ins = nn.Embedding(len(INSTR_LIST), d)
-        self.gl = nn.Linear(d + 3, d)
+        if version == 1:
+            self.pk = nn.Linear(2 * d + 1, d)
+            self.gl = nn.Linear(d + 3, d)
+        else:
+            self.int_emb = nn.Linear(2, d)
+            self.pk = nn.Linear(3 * d, d)
+            self.ce_emb = SinEmb(d // 4, lo=0.0, hi=2.2)
+            self.gl = nn.Linear(d + d // 4 + 4, d)
         self.blocks = nn.ModuleList([Block(d, heads, drop) for _ in range(layers)])
         self.norm = nn.LayerNorm(d)
         self.head = nn.Sequential(nn.Linear(2 * d, 2048), nn.GELU(), nn.Dropout(drop), nn.Linear(2048, nbits))
 
-    def forward(self, mz, it, pad, prec, ad, ins, ce, mode):
+    def forward(self, mz, it, pad, prec, ad, ins, ce, mode, ce_known=None, n_merged=None):
+        """`ce_known`, `n_merged` (from `batch_arrays`) are read by version 2 only; `it` is sqrt(I)."""
         B, N = mz.shape
         nl = (prec[:, None] - mz).clamp(min=0)
-        p = self.pk(torch.cat([self.mz_emb(mz), self.nl_emb(nl), it.unsqueeze(-1)], -1))
-        g = self.gl(torch.cat([self.prec_emb(prec), (ce / 100.0).unsqueeze(-1), mode.unsqueeze(-1),
-                               torch.log1p(prec).unsqueeze(-1) / 10.0], -1)) + self.ad(ad) + self.ins(ins)
+        if self.version == 1:
+            p = self.pk(torch.cat([self.mz_emb(mz), self.nl_emb(nl), it.unsqueeze(-1)], -1))
+            g = self.gl(torch.cat([self.prec_emb(prec), (ce / 100.0).unsqueeze(-1), mode.unsqueeze(-1),
+                                   torch.log1p(prec).unsqueeze(-1) / 10.0], -1))
+        else:
+            p = self.pk(torch.cat([self.mz_emb(mz), self.nl_emb(nl), self.int_emb(torch.stack([it, it * it], -1))], -1))
+            known = ce_known.float().unsqueeze(-1)
+            g = self.gl(torch.cat([self.prec_emb(prec), self.ce_emb(ce / 10.0 + 1.0) * known, known,
+                                   (n_merged.float() / 4.0).unsqueeze(-1), mode.unsqueeze(-1),
+                                   torch.log1p(prec).unsqueeze(-1) / 10.0], -1))
+        g = g + self.ad(ad) + self.ins(ins)
         x = torch.cat([g.unsqueeze(1), p], 1)
         pad = torch.cat([torch.zeros(B, 1, dtype=torch.bool, device=pad.device), pad], 1)
         for block in self.blocks:
@@ -79,7 +101,8 @@ class FPNet(nn.Module):
 
 
 def batch_arrays(enc: EncodedSpectra, rows) -> tuple:
-    """The model's eight inputs for `rows` as numpy arrays (mz, it, pad, prec, adduct, instrument, ce, mode)."""
+    """The model's inputs for `rows` as numpy arrays (mz, it, pad, prec, adduct, instrument, ce, mode,
+    ce_known, n_merged); version 1 reads the first eight."""
     rows = np.asarray(rows, dtype=np.int64)
     n = enc.n_peaks[rows].astype(np.int64)
     width = max(int(n.max()) if len(n) else 1, 1)
@@ -92,6 +115,8 @@ def batch_arrays(enc: EncodedSpectra, rows) -> tuple:
         enc.instrument[rows].astype(np.int64),
         enc.collision_energy[rows].astype(np.float32),
         enc.polarity[rows].astype(np.float32),
+        enc.ce_known[rows].astype(np.float32),
+        enc.n_merged[rows].astype(np.float32),
     )
 
 
@@ -138,10 +163,11 @@ def molecule_logits(model: FPNet, df: pd.DataFrame, view: str = "single", batch_
     from src import spectra_store
 
     if view == "single":
-        return average_by_molecule(predict_logits(model, spectra_store.encode_rows(df), batch_size=batch_size),
+        return average_by_molecule(predict_logits(model, spectra_store.encode_rows(df, model.max_peaks),
+                                                  batch_size=batch_size),
                                    df["molecule_id"].to_numpy(dtype=object))
     if view == "merged":
-        enc, ids = spectra_store.encode_merged(df)
+        enc, ids = spectra_store.encode_merged(df, max_peaks=model.max_peaks)
         z = predict_logits(model, enc, batch_size=batch_size)
         return {key: (None if np.isnan(row[0]) else row) for key, row in zip(ids, z)}
     raise ValueError(f"unknown FPNet view {view!r}")
@@ -150,7 +176,8 @@ def molecule_logits(model: FPNet, df: pd.DataFrame, view: str = "single", batch_
 def save_checkpoint(path: Path, model: FPNet, bits, extra: dict | None = None, step: int | None = None) -> None:
     Path(path).parent.mkdir(parents=True, exist_ok=True)
     checkpoint = {"model": model.state_dict(), "nbits": model.nbits, "d": model.d, "layers": len(model.blocks),
-                  "heads": model.heads, "bits": np.asarray(bits, dtype=np.int64), "extra": extra or {}}
+                  "heads": model.heads, "version": model.version, "max_peaks": model.max_peaks,
+                  "bits": np.asarray(bits, dtype=np.int64), "extra": extra or {}}
     if step is not None:
         checkpoint["step"] = int(step)
     torch.save(checkpoint, path)
@@ -168,7 +195,8 @@ def load_checkpoint(path: Path, device="cpu"):
     rejected instead of executed."""
     with torch.serialization.safe_globals(_NUMPY_SAFE_GLOBALS):
         ck = torch.load(path, map_location="cpu", weights_only=True)
-    model = FPNet(ck["nbits"], d=ck["d"], layers=ck["layers"], heads=ck.get("heads", 8))
+    model = FPNet(ck["nbits"], d=ck["d"], layers=ck["layers"], heads=ck.get("heads", 8),
+                  version=ck.get("version", 1), max_peaks=ck.get("max_peaks", MAX_PEAKS))
     model.load_state_dict(ck["model"])
     bits = ck.get("bits")
     return model.to(device).eval(), (None if bits is None else np.asarray(bits, dtype=np.int64))

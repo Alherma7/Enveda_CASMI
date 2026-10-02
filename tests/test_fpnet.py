@@ -116,3 +116,48 @@ def test_molecule_logits_batch_size_does_not_change_results():
         assert set(one) == set(big)
         for key in one:
             assert np.allclose(one[key], big[key], atol=1e-5)
+
+
+def _v2_model(nbits=20, max_peaks=160):
+    torch.manual_seed(0)
+    return fpnet.FPNet(nbits, d=32, layers=2, heads=4, version=2, max_peaks=max_peaks)
+
+
+def test_v2_forward_uses_ce_known_and_n_merged():
+    model = _v2_model().eval()
+    inputs = list(fpnet.batch_inputs(_encoded(), np.array([0, 2]), torch.device("cpu")))
+    assert model(*inputs).shape == (2, 20)
+    with torch.no_grad():
+        base = model(*inputs)
+        inputs[9] = inputs[9] * 3  # n_merged
+        assert not torch.allclose(base, model(*inputs))
+    assert {"int_emb.weight", "ce_emb.inv"} <= set(model.state_dict())
+
+
+def test_v1_ignores_the_v2_inputs():
+    model = _small_model().eval()
+    inputs = list(fpnet.batch_inputs(_encoded(), np.array([0, 2]), torch.device("cpu")))
+    with torch.no_grad():
+        base = model(*inputs)
+        inputs[8], inputs[9] = inputs[8] * 0, inputs[9] * 3
+        assert torch.allclose(base, model(*inputs))
+
+
+def test_v2_checkpoint_round_trip_keeps_version_and_max_peaks(tmp_path):
+    model = _v2_model()
+    fpnet.save_checkpoint(tmp_path / "v2.pt", model, np.arange(20))
+    loaded, _bits = fpnet.load_checkpoint(tmp_path / "v2.pt")
+    assert loaded.version == 2 and loaded.max_peaks == 160
+    enc = ss.encode_rows(pd.DataFrame({"precursor_mz": [101.0], "adduct": ["[M+H]+"], "ms2_mzs": [[50.0]],
+                                       "ms2_normalized_intensities": [[1.0]]}), max_peaks=160)
+    assert np.allclose(fpnet.predict_logits(model, enc), fpnet.predict_logits(loaded, enc))
+
+
+def test_molecule_logits_encodes_with_the_model_peak_budget():
+    many = list(np.linspace(30.0, 190.0, 200))
+    frame = pd.DataFrame({"molecule_id": ["m1"], "precursor_mz": [201.0], "adduct": ["[M+H]+"],
+                          "ms2_mzs": [many], "ms2_normalized_intensities": [list(np.linspace(1.0, 0.1, 200))]})
+    for max_peaks in (128, 160):
+        model = _v2_model(max_peaks=max_peaks)
+        for view in ("single", "merged"):
+            assert np.isfinite(fpnet.molecule_logits(model, frame, view)["m1"]).all()

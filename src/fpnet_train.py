@@ -27,6 +27,7 @@ class TrainConfig:
     max_steps: int | None = None
     d: int = 512
     layers: int = 6
+    version: int = 1
     seed: int = config.RANDOM_STATE
     log_every: int = 500
     max_seconds: float | None = None
@@ -148,12 +149,15 @@ def structure_groups(target_rows) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
 def merged_batch_arrays(enc, rows, batch, groups, merge_p, rng) -> tuple:
     """`fpnet.batch_arrays` for positions `batch`, where each input is, with probability `merge_p`,
     replaced by 2-4 spectra of its structure (itself included) merged by `merge_peaks` and cut to the
-    `MAX_PEAKS` strongest; metadata stays the row's own (public training recipe)."""
+    store's peak budget strongest; metadata stays the row's own (public training recipe), except the v2
+    inputs: a merged input has `n_merged` = its spectra and an unknown energy, as at inference."""
     from src import spectra_store
 
     arrays = fpnet.batch_arrays(enc, rows[batch])
     if merge_p <= 0:
         return arrays
+    max_peaks = enc.mz.shape[1]
+    ce_known, n_merged = arrays[8].copy(), arrays[9].copy()
     order, lo, hi = groups
 
     def peaks_of(position):
@@ -161,7 +165,7 @@ def merged_batch_arrays(enc, rows, batch, groups, merge_p, rng) -> tuple:
         return enc.mz[j, :enc.n_peaks[j]], enc.intensity[j, :enc.n_peaks[j]].astype(np.float32)
 
     peaks = []
-    for i in batch:
+    for r, i in enumerate(batch):
         n = hi[i] - lo[i]
         if n <= 1 or rng.random() >= merge_p:
             peaks.append(peaks_of(i))
@@ -170,17 +174,18 @@ def merged_batch_arrays(enc, rows, batch, groups, merge_p, rng) -> tuple:
         others = order[lo[i]:hi[i]]
         others = rng.choice(others[others != i], size=k - 1, replace=False)
         mz, it = spectra_store.merge_peaks([peaks_of(i)] + [peaks_of(o) for o in others])
-        if len(mz) > spectra_store.MAX_PEAKS:
-            top = np.sort(np.argsort(-it, kind="stable")[:spectra_store.MAX_PEAKS])
+        if len(mz) > max_peaks:
+            top = np.sort(np.argsort(-it, kind="stable")[:max_peaks])
             mz, it = mz[top], it[top]
         peaks.append((mz, it))
+        ce_known[r], n_merged[r] = 0.0, k
     width = max(max(len(m) for m, _ in peaks), 1)
     mz = np.zeros((len(batch), width), np.float32)
     it = np.zeros((len(batch), width), np.float32)
     pad = np.ones((len(batch), width), bool)
     for r, (m, t) in enumerate(peaks):
         mz[r, :len(m)], it[r, :len(m)], pad[r, :len(m)] = m, t, False
-    return (mz, it, pad, *arrays[3:])
+    return (mz, it, pad, *arrays[3:8], ce_known, n_merged)
 
 
 def learning_rate(step: int, total: int, warmup: int, base: float, floor: float = 0.0) -> float:
@@ -248,18 +253,20 @@ def _merged_encoding(enc, rows, molecule_ids):
 
     groups = pd.Series(np.arange(len(rows))).groupby(np.asarray(molecule_ids, dtype=object), sort=False).groups
     keys = list(groups)
-    out = spectra_store._empty(len(keys))
+    max_peaks = enc.mz.shape[1]
+    out = spectra_store._empty(len(keys), max_peaks)
     for i, key in enumerate(keys):
         members = [rows[j] for j in groups[key]]
         mz, it = spectra_store.merge_peaks([(enc.mz[r, :enc.n_peaks[r]], enc.intensity[r, :enc.n_peaks[r]].astype(np.float32))
                                             for r in members])
-        if len(mz) > spectra_store.MAX_PEAKS:
-            top = np.sort(np.argsort(-it, kind="stable")[:spectra_store.MAX_PEAKS])
+        if len(mz) > max_peaks:
+            top = np.sort(np.argsort(-it, kind="stable")[:max_peaks])
             mz, it = mz[top], it[top]
         first = members[0]
         out.mz[i, :len(mz)], out.intensity[i, :len(mz)], out.n_peaks[i] = mz, it, len(mz)
         for name in ("precursor_mz", "adduct", "instrument", "collision_energy", "polarity"):
             getattr(out, name)[i] = getattr(enc, name)[first]
+        out.ce_known[i], out.n_merged[i] = 0.0, len(members)
     return out, np.asarray(keys, dtype=object)
 
 
@@ -392,6 +399,8 @@ def main(argv=None) -> list:
     parser.add_argument("--lr", type=float, default=3e-4)
     parser.add_argument("--d", type=int, default=512)
     parser.add_argument("--layers", type=int, default=6)
+    parser.add_argument("--version", type=int, default=1, choices=(1, 2),
+                        help="FPNet inputs; the peak budget is the store's (build_store max_peaks)")
     parser.add_argument("--exclude-lib", action="append", default=[])
     parser.add_argument("--log-every", type=int, default=100)
     parser.add_argument("--max-hours", type=float, default=None)
@@ -433,14 +442,14 @@ def main(argv=None) -> list:
           f"({len(set(val_ids)):,} molecules); bits {len(bits):,}", flush=True)
 
     cfg = TrainConfig(epochs=args.epochs, max_steps=args.max_steps, batch_size=args.batch_size, lr=args.lr,
-                      d=args.d, layers=args.layers, log_every=args.log_every,
+                      d=args.d, layers=args.layers, version=args.version, log_every=args.log_every,
                       max_seconds=None if args.max_hours is None else args.max_hours * 3600,
                       contrastive_k=args.contrastive_k, contrastive_lam=args.contrastive_lam, augment=args.augment,
                       merge_p=args.merge_p, val_every=args.val_every, lr_floor=args.lr_floor, beta2=args.beta2,
                       seed=args.seed)
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     torch.manual_seed(cfg.seed)  # the initial weights too, not only training (they were unseeded before --seed)
-    model = fpnet.FPNet(len(bits), d=cfg.d, layers=cfg.layers).to(device)
+    model = fpnet.FPNet(len(bits), d=cfg.d, layers=cfg.layers, version=cfg.version, max_peaks=enc.mz.shape[1]).to(device)
     fpnet.check_compatible(model, fp_packed)
     metric = "hardneg_top1" if cfg.val_every else "window_mrr"
     best = {metric: -1.0}

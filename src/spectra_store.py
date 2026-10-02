@@ -101,35 +101,58 @@ class EncodedSpectra:
     instrument: np.ndarray
     collision_energy: np.ndarray
     polarity: np.ndarray
+    ce_known: np.ndarray
+    """1 when the row's collision energy was given (`collision_energy` is otherwise DEFAULT_CE); FPNet v2 input."""
+    n_merged: np.ndarray
+    """Number of spectra fused into the input (1 for a single spectrum); FPNet v2 input."""
 
     def __len__(self) -> int:
         return len(self.n_peaks)
 
 
-FIELD_TYPES = {"mz": (np.float32, (MAX_PEAKS,)), "intensity": (np.float16, (MAX_PEAKS,)), "n_peaks": (np.uint8, ()),
+FIELD_TYPES = {"mz": (np.float32, ("peaks",)), "intensity": (np.float16, ("peaks",)), "n_peaks": (np.uint8, ()),
                "precursor_mz": (np.float32, ()), "adduct": (np.int16, ()), "instrument": (np.int8, ()),
-               "collision_energy": (np.float32, ()), "polarity": (np.float32, ())}
+               "collision_energy": (np.float32, ()), "polarity": (np.float32, ()), "ce_known": (np.float32, ()),
+               "n_merged": (np.uint8, ())}
+V2_DEFAULTS = {"ce_known": 1.0, "n_merged": 1}
+"""Fields older stores lack: every row read as one spectrum with a known energy (v1 models ignore both)."""
 
 
-def _empty(n: int) -> EncodedSpectra:
-    return EncodedSpectra(**{name: np.zeros((n,) + shape, dtype=dt) for name, (dt, shape) in FIELD_TYPES.items()})
+def _shape(shape, max_peaks: int) -> tuple:
+    return tuple(max_peaks if dim == "peaks" else dim for dim in shape)
 
 
-def encode_rows(df: pd.DataFrame) -> EncodedSpectra:
+def _empty(n: int, max_peaks: int = MAX_PEAKS) -> EncodedSpectra:
+    out = EncodedSpectra(**{name: np.zeros((n,) + _shape(shape, max_peaks), dtype=dt)
+                            for name, (dt, shape) in FIELD_TYPES.items()})
+    out.n_merged[:] = 1
+    return out
+
+
+def ce_known(value) -> float:
+    if value is None:
+        return 0.0
+    arr = np.atleast_1d(np.asarray(value, dtype=np.float64))
+    return float((~np.isnan(arr)).any())
+
+
+def encode_rows(df: pd.DataFrame, max_peaks: int = MAX_PEAKS) -> EncodedSpectra:
+    """`max_peaks`: the model's peak budget (128 for v1 checkpoints, 160 for v2)."""
     n = len(df)
-    out = _empty(n)
+    out = _empty(n, max_peaks)
     column = lambda name: df[name].to_numpy() if name in df.columns else np.full(n, None, dtype=object)  # noqa: E731
     for i, (mz, it, prec, add, ins, mode, ce) in enumerate(zip(
         column("ms2_mzs"), column("ms2_normalized_intensities"), df["precursor_mz"].to_numpy(dtype=np.float64),
         column("adduct"), column("instrument_type"), column("ionization_mode"), column("collision_energy_ev"),
     )):
-        peaks_mz, peaks_it = prep_peaks(mz, it, float(prec))
+        peaks_mz, peaks_it = prep_peaks(mz, it, float(prec), max_peaks=max_peaks)
         k = len(peaks_mz)
         out.mz[i, :k], out.intensity[i, :k], out.n_peaks[i] = peaks_mz, peaks_it, k
         out.precursor_mz[i] = prec
         out.adduct[i] = ADDUCT_IX.get(add, ADDUCT_IX["<unk>"])
         out.instrument[i] = instr_family(ins)
         out.collision_energy[i] = collision_energy(ce)
+        out.ce_known[i] = ce_known(ce)
         out.polarity[i] = polarity(mode, add)
     return out
 
@@ -160,19 +183,20 @@ def merge_peaks(peak_lists) -> tuple[np.ndarray, np.ndarray]:
     return mz[keep], it[keep]
 
 
-def encode_merged(df: pd.DataFrame, molecule_col: str = "molecule_id") -> tuple[EncodedSpectra, np.ndarray]:
+def encode_merged(df: pd.DataFrame, molecule_col: str = "molecule_id",
+                  max_peaks: int = MAX_PEAKS) -> tuple[EncodedSpectra, np.ndarray]:
     """One encoded input per molecule from all its spectra merged (`merge_peaks` then `prep_peaks`),
     with the public notebook's metadata for its merged model: median precursor, the first row's
     adduct and instrument, collision energy 25 and the mean polarity. Molecules in order of first
-    appearance; returns (encoded, molecule ids)."""
+    appearance; returns (encoded, molecule ids). v2 inputs: `n_merged` = the molecule's spectra, energy unknown."""
     groups = df.groupby(df[molecule_col].to_numpy(dtype=object), sort=False).indices
     ids = np.array(list(groups), dtype=object)
-    out = _empty(len(ids))
+    out = _empty(len(ids), max_peaks)
     for i, key in enumerate(ids):
         sub = df.iloc[groups[key]]
         prec = float(np.median(sub["precursor_mz"].to_numpy(dtype=np.float64)))
         fused_mz, fused_it = merge_peaks(zip(sub["ms2_mzs"], sub["ms2_normalized_intensities"]))
-        peaks_mz, peaks_it = prep_peaks(fused_mz, fused_it, prec)
+        peaks_mz, peaks_it = prep_peaks(fused_mz, fused_it, prec, max_peaks=max_peaks)
         k = len(peaks_mz)
         out.mz[i, :k], out.intensity[i, :k], out.n_peaks[i] = peaks_mz, peaks_it, k
         first = sub.iloc[0]
@@ -180,12 +204,14 @@ def encode_merged(df: pd.DataFrame, molecule_col: str = "molecule_id") -> tuple[
         out.adduct[i] = ADDUCT_IX.get(first["adduct"], ADDUCT_IX["<unk>"])
         out.instrument[i] = instr_family(first["instrument_type"] if "instrument_type" in sub.columns else None)
         out.collision_energy[i] = DEFAULT_CE
+        out.ce_known[i] = 0.0
+        out.n_merged[i] = min(len(sub), 255)
         modes = sub["ionization_mode"] if "ionization_mode" in sub.columns else [None] * len(sub)
         out.polarity[i] = float(np.mean([polarity(m, a) for m, a in zip(modes, sub["adduct"])]))
     return out, ids
 
 
-def build_store(train_path, out_dir: Path, log=print) -> int:
+def build_store(train_path, out_dir: Path, log=print, max_peaks: int = MAX_PEAKS) -> int:
     """Encode every row once, one parquet row group at a time. `train_path` may be a list of parquet files
     (e.g. train then ISDB): they are appended in order, so the first file keeps its row indices."""
     paths = [Path(p) for p in (train_path if isinstance(train_path, (list, tuple)) else [train_path])]
@@ -193,14 +219,15 @@ def build_store(train_path, out_dir: Path, log=print) -> int:
     n = sum(f.metadata.num_rows for f in files)
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
-    arrays = {name: np.lib.format.open_memmap(out_dir / f"{name}.npy", mode="w+", dtype=dt, shape=(n,) + shape)
+    arrays = {name: np.lib.format.open_memmap(out_dir / f"{name}.npy", mode="w+", dtype=dt,
+                                              shape=(n,) + _shape(shape, max_peaks))
               for name, (dt, shape) in FIELD_TYPES.items()}
     keys, libs, start = [], [], 0
     for path, parquet_file in zip(paths, files):
         available = set(parquet_file.schema_arrow.names)
         for group in range(parquet_file.metadata.num_row_groups):
             frame = parquet_file.read_row_group(group, columns=[c for c in STORE_COLUMNS if c in available]).to_pandas()
-            encoded = encode_rows(frame)
+            encoded = encode_rows(frame, max_peaks)
             stop = start + len(frame)
             for name in FIELD_TYPES:
                 arrays[name][start:stop] = getattr(encoded, name)
@@ -219,5 +246,13 @@ def build_store(train_path, out_dir: Path, log=print) -> int:
 
 def open_store(directory: Path = STORE_DIR) -> tuple[EncodedSpectra, pd.DataFrame]:
     directory = Path(directory)
-    encoded = EncodedSpectra(**{f.name: np.load(directory / f"{f.name}.npy", mmap_mode="r") for f in fields(EncodedSpectra)})
+    arrays = {}
+    for f in fields(EncodedSpectra):
+        path = directory / f"{f.name}.npy"
+        if path.exists():
+            arrays[f.name] = np.load(path, mmap_mode="r")
+    n = len(arrays["n_peaks"])
+    for name, value in V2_DEFAULTS.items():
+        arrays.setdefault(name, np.full(n, value, dtype=FIELD_TYPES[name][0]))
+    encoded = EncodedSpectra(**arrays)
     return encoded, pd.read_parquet(directory / "rows.parquet")

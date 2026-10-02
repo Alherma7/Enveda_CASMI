@@ -176,7 +176,7 @@ def test_batch_arrays_and_batch_inputs_agree(tmp_path):
     _frame, enc, _pool, _fp = _toy(tmp_path)
     arrays = fpnet.batch_arrays(enc, [0, 5, 40])
     tensors = fpnet.batch_inputs(enc, [0, 5, 40], "cpu")
-    assert len(arrays) == len(tensors) == 8
+    assert len(arrays) == len(tensors) == 10
     for a, t in zip(arrays, tensors):
         assert np.array_equal(a, t.numpy())
 
@@ -373,3 +373,40 @@ def test_main_extra_keys_add_training_spectra_and_are_leak_checked(tmp_path, cap
     (tmp_path / "leak.json").write_text(json.dumps(["Y"]))  # an evaluation structure (report_a)
     with pytest.raises(AssertionError):
         fpnet_train.main(["--out", str(tmp_path / "l"), *base, "--extra-keys", str(tmp_path / "leak.json")])
+
+
+def test_merged_batch_marks_merged_inputs_for_v2():
+    frame, enc = _two_spectra_per_structure()
+    rows, targets = np.arange(4), np.array([0, 0, 1, 1])
+    groups = fpnet_train.structure_groups(targets)
+    merged = fpnet_train.merged_batch_arrays(enc, rows, np.array([0, 2]), groups, 1.0, np.random.default_rng(0))
+    assert merged[9].tolist() == [2, 2] and merged[8].tolist() == [0.0, 0.0]
+    plain = fpnet_train.merged_batch_arrays(enc, rows, np.array([0, 2]), groups, 0.0, np.random.default_rng(0))
+    assert plain[9].tolist() == [1, 1]
+
+
+def test_main_trains_a_v2_model_on_a_160_peak_store(tmp_path):
+    rows = []
+    for key, peaks in {"A": [50.0, 70.0], "B": [60.0, 90.0], "C": [55.0, 95.0]}.items():
+        for _ in range(4):
+            rows.append({"inchikey14": key, "ingest_lib": "riken", "precursor_mz": 101.0, "adduct": "[M+H]+",
+                         "ms2_mzs": peaks, "ms2_normalized_intensities": [1.0, 0.5], "collision_energy_ev": 20.0})
+    pd.DataFrame(rows).to_parquet(tmp_path / "train.parquet")
+    ss.build_store(tmp_path / "train.parquet", tmp_path / "store", log=lambda _m: None, max_peaks=160)
+    pool_frame = pd.DataFrame({"inchikey14": ["A", "B", "C"], "smiles": ["a", "b", "c"],
+                               "neutral_mass": [100.0, 100.0002, 100.0004], "source": ["train"] * 3})
+    pool_mod.save_pool(pool_frame, np.zeros((3, 256), np.uint8), tmp_path / "pool")
+    np.save(tmp_path / "fp.npy", np.packbits(np.eye(3, 16, dtype=np.uint8), axis=1))
+    np.save(tmp_path / "bits.npy", np.arange(16))
+    from src import fpnet_data
+    fpnet_data.save_cohorts(tmp_path / "cohorts.json", {"tuning": ["X"], "report_a": ["Y"], "report_b": ["Z"],
+                                                        "train": ["A", "B"], "internal_val": ["C"]})
+    fpnet_train.main([
+        "--out", str(tmp_path / "run"), "--epochs", "1", "--batch-size", "4", "--d", "32", "--layers", "2",
+        "--cohorts", str(tmp_path / "cohorts.json"), "--bits", str(tmp_path / "bits.npy"),
+        "--pool-dir", str(tmp_path / "pool"), "--fp-path", str(tmp_path / "fp.npy"),
+        "--store-dir", str(tmp_path / "store"), "--contrastive-k", "2", "--augment", "--merge-p", "0.6",
+        "--val-every", "1", "--version", "2",
+    ])
+    model, _bits = fpnet.load_checkpoint(tmp_path / "run" / "best.pt")
+    assert model.version == 2 and model.max_peaks == 160 and len(model.blocks) == 2
