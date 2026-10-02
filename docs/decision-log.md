@@ -6,8 +6,8 @@ se decidió**; las cifras de LB son del leaderboard público.
 
 ## 1. Dónde estamos
 
-- **Configuración adoptada (mejor LB) desde 2026-10-02: 0.327** = la de 0.317 + término ISDB positivo (u = 8,
-  `ISDB_FILES = ["isdb_library.parquet"]`, kernel v22). Antes: **0.317** — Canal 1 (búsqueda en librería, entropía) + Canal 2 (candidatos del pool
+- **Configuración adoptada desde 2026-10-02: LB 0.330** = la de 0.317 + término ISDB positivo y negativo (u = 8,
+  `ISDB_FILES` = positivo + negativo, kernel v23; ver 4b). v22 (solo positivo) 0.327. Antes: **0.317** — Canal 1 (búsqueda en librería, entropía) + Canal 2 (candidatos del pool
   COCONUT + train, propagación por análogos) + FPNet R1+R2 (vistas simple y fusionada promediadas), fórmula
   `lib + 16·análogos + 4·z_FPNet`, compuerta de librería 0.8. Kernel `alherma7/casmi2026-fpnet-submission`
   (`RUN = "r1r2"`, `RANKER = None`, `MIST = False`, `GATE_PROBE = None`), en CPU (~20 min).
@@ -207,7 +207,12 @@ se decidió**; las cifras de LB son del leaderboard público.
      igual que v22 (r1r2, u = 8). Esperado: v22 + ~0.01 (report A +0.015). Se adopta solo si supera a v22 en ≥ 0.013;
      si no, se vuelve a solo positivo.
      **Resultado: LB 0.330** (v23) < 0.340 → **no se adopta**; kernel de vuelta a solo positivo. +0.003 sobre v22 es
-     ruido. Línea ISDB negativo cerrada.
+     ruido.
+     **Corrección posterior (2026-10-02, decisión del usuario, tras ver el LB):** se adopta v23 como referencia. El
+     listón +0.013 era asimétrico: a v22 se le pidió "no empeorar" (≥ 0.317) y con esa misma regla v23 habría sido
+     adoptada; y report B no podía ver el efecto (cobertura 42.2 → 42.7 %), así que su fallo no es evidencia en contra.
+     Evidencia: report A +0.015 [+0.009, +0.022], LB +0.003 en la misma dirección, coste nulo. Es un cambio hecho
+     después de ver el resultado: v22 (solo positivo, 0.327) queda como candidata para los 2 envíos finales.
    - **Wikidata positivo** (+853,698 estructuras; cobertura de la verdad en A 67.9 → 85.2 %): A +0.003 [−0.006,
      +0.012], B +0.002 [−0.003, +0.006] → **no pasa**. Más cobertura no da más señal (hipótesis sin comprobar: los
      señuelos nuevos también puntúan y LOTUS está sesgado hacia productos naturales como las verdades). Cerrado.

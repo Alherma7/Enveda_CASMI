@@ -66,7 +66,7 @@ MIST = False  # LB with MIST 0.279 < formula 0.317 (README, 2026-09-29)
 # report A mixed +0.021 [+0.009, +0.033] and report B +0.0065 [+0.0017, +0.0122] at u = 8. None = shipped 0.317.
 ISDB_U = 8.0
 # Libraries for the term: positive LOTUS (v22) [+ negative LOTUS: LB probe, decision log 4b; report A +0.015, B +0.0015]
-ISDB_FILES = ["isdb_library.parquet"]  # pos+neg (v23) LB 0.330 < v22 0.327 + 0.013, not adopted
+ISDB_FILES = ["isdb_library.parquet", "isdb_library_neg.parquet"]  # v23 LB 0.330, reference (decision log 4b)
 VIEWS, FP_NAME = RUNS[RUN]
 params = channel2.SHIPPED_PARAMS if V_PROBE is None else dataclasses.replace(channel2.SHIPPED_PARAMS, v=V_PROBE)
 if FP_MAX_LIB is not None:
