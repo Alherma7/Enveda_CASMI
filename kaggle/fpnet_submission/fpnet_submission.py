@@ -65,6 +65,8 @@ MIST = False  # LB with MIST 0.279 < formula 0.317 (README, 2026-09-29)
 # ISDB simulated library (decision log section 5 item 4; dataset alherma7/casmi2026-isdb, isdb_library.parquet):
 # report A mixed +0.021 [+0.009, +0.033] and report B +0.0065 [+0.0017, +0.0122] at u = 8. None = shipped 0.317.
 ISDB_U = 8.0
+# Libraries for the term: positive LOTUS (v22) [+ negative LOTUS: LB probe, decision log 4b; report A +0.015, B +0.0015]
+ISDB_FILES = ["isdb_library.parquet", "isdb_library_neg.parquet"]
 VIEWS, FP_NAME = RUNS[RUN]
 params = channel2.SHIPPED_PARAMS if V_PROBE is None else dataclasses.replace(channel2.SHIPPED_PARAMS, v=V_PROBE)
 if FP_MAX_LIB is not None:
@@ -127,7 +129,7 @@ frame = submission.build_channel2_submission(
     ranker_path=ranker_path,
     mist_checkpoint=mist_ckpt,
     mist_dir=mist_dir,
-    simlib_path=find_one("isdb_library.parquet") if ISDB_U is not None else None,
+    simlib_path=[find_one(name) for name in ISDB_FILES] if ISDB_U is not None else None,
 )
 frame.to_csv("/kaggle/working/submission.csv", index=False)
 

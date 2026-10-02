@@ -199,6 +199,9 @@ se decidió**; las cifras de LB son del leaderboard público.
    - **Negativo LOTUS** (148,908 estructuras): A **+0.015 [+0.009, +0.022]** (A2 +0.017, A1 +0.005), B +0.0015
      [−0.0015, +0.0055] → **no pasa**. B apenas lo ve: su cobertura de la verdad sube 42.2 → 42.7 % (A: 67.9 → 81.5 %;
      34 verdades de A solo tienen espectro negativo). Candidato a sonda de LB.
+     **Sonda de LB pre-registrada (2026-10-02, antes de enviar):** kernel `ISDB_FILES = [positivo, negativo]`, resto
+     igual que v22 (r1r2, u = 8). Esperado: v22 + ~0.01 (report A +0.015). Se adopta solo si supera a v22 en ≥ 0.013;
+     si no, se vuelve a solo positivo.
    - **Wikidata positivo** (+853,698 estructuras; cobertura de la verdad en A 67.9 → 85.2 %): A +0.003 [−0.006,
      +0.012], B +0.002 [−0.003, +0.006] → **no pasa**. Más cobertura no da más señal (hipótesis sin comprobar: los
      señuelos nuevos también puntúan y LOTUS está sesgado hacia productos naturales como las verdades). Cerrado.
