@@ -194,6 +194,17 @@ se decidió**; las cifras de LB son del leaderboard público.
    FPNet v2 para poder atribuir cada efecto.
 5. **Ranker de evidencia, paso 2** (quitar la compuerta, grupos de Clase 1 realistas timsTOF, agregados de librería
    entre espectros al estilo Özer): solo si reaparece señal suficiente (paso 1 dio +0.012).
+5b. **[Aparcado como envío futuro, 2026-10-02] PubChemLite en el pool** (`docs/research/2026-10-02-pubchem-reopen.md`,
+   `src/pubchemlite.py`; PubChemLite exposomics 2026-09-25, Zenodo 22953038, **CC BY 4.0**, 469,602 estructuras).
+   Coste en report A: mezcla −0.018 [−0.025, −0.011] (fórmula) / −0.017 [−0.025, −0.010] (+ ISDB u=8); ISDB no lo
+   compensa. Beneficio = moléculas del test fuera de nuestro pool pero en PubChemLite: población pre-registrada
+   (una sola librería) 21.9 % → neto +0.079 (la regla dice GO), pero la tiran los químicos ambientales de massbank
+   (44.8 %); las poblaciones parecidas al test dan neto negativo (report A 0.4 % → −0.016; CASMI 2017 0 % → −0.017).
+   Punto de equilibrio: ~4 % de la Clase 2 del test recuperada. Decisión del usuario: probarlo en el LB (sobran
+   envíos). **Pre-registro:** envío = configuración adoptada en ese momento + pool ampliado con PubChemLite; esperado
+   −0.02 a +0.01 frente a esa configuración (incierto); se adopta solo si el LB sube ≥ 0.013 (más que el ruido).
+   Falta construir: dataset con ~383 k estructuras + huellas Morgan/FPNet (~30 min RDKit) y añadirlas al pool en el
+   kernel.
 6. **Deduplicar por la clave tautomérica de la métrica** (y reetiquetar las tablas locales): +0.001 hoy; necesario
    si entra PubChem. Las tablas locales son algo pesimistas por esto (15 de 250 moléculas).
 6b. **DreaMS (embeddings de espectros) como feature de librería** (foro, hengck23, 2026-10-01: demo de recuperación
