@@ -43,6 +43,10 @@ RUNS = {  # name -> ([(checkpoint file, view), ...], pool fingerprint file); vie
     # seed bag: R1 + R2 (default seed) and R1 + R2 seed 1 (2026-09-30), 4 views averaged
     "bag4": ([("fpnet_s_ctr_aug_best.pt", "single"), ("fpnet_m_ctr_aug_best.pt", "merged"),
               ("fpnet_s_ctr_aug_seed1_best.pt", "single"), ("fpnet_m_ctr_aug_seed1_best.pt", "merged")], "fp_fpnet.npy"),
+    # FPNet v2 attempt 1 (decision log 1c, 2026-10-02): R1 seed 1 + R2-v2 seed 1, the pair judged on report A
+    # against R1 seed 1 + R2 seed 1; submitted only if report A mixed >= +0.02 with CI > 0
+    "r1s1_r2v2": ([("fpnet_s_ctr_aug_seed1_best.pt", "single"), ("fpnet_m_ctr_aug_v2_seed1_best.pt", "merged")],
+                  "fp_fpnet.npy"),
 }
 # bag4 LB probe (decision log 2026-09-30): report A mixed +0.008 [+0.001, +0.016]; adopt if LB >= 0.317, else back to r1r2
 RUN, V_PROBE, FP_MAX_LIB, GATE_PROBE = "r1r2", None, None, None  # bag4 LB 0.310 < 0.317 (2026-10-01); G1 (gate 0.7) LB 0.316, not adopted
