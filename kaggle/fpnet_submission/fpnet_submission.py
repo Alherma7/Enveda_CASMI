@@ -49,7 +49,7 @@ RUNS = {  # name -> ([(checkpoint file, view), ...], pool fingerprint file); vie
                   "fp_fpnet.npy"),
 }
 # bag4 LB probe (decision log 2026-09-30): report A mixed +0.008 [+0.001, +0.016]; adopt if LB >= 0.317, else back to r1r2
-RUN, V_PROBE, FP_MAX_LIB, GATE_PROBE = "r1s1_r2v2", None, None, None  # v2 LB probe (decision log 1c, 2026-10-02); reference r1r2 (v23 0.330)
+RUN, V_PROBE, FP_MAX_LIB, GATE_PROBE = "r1r2", None, None, None  # r1s1_r2v2 LB 0.315 < 0.330 (v24, 2026-10-02), not adopted
 # Trained ranker for the ungated candidates (sub-project C, dataset alherma7/casmi2026-ranker); None = the formula.
 # LB: with-lib 0.247, no-lib 0.297 < formula 0.317 (README, 2026-09-28). c1w = mixed Class 1 + 2 with
 # test-like Class-1 weights (scripts/train_ranker_c1w.py; A1 +0.022, A2 +0.065) -> LB 0.313, not adopted.

@@ -118,6 +118,10 @@ se decidió**; las cifras de LB son del leaderboard público.
   v 4 −0.007, v 8 +0.002, v 1000 +0.007), todo dentro del ruido. Con FPNet casi sola (v 1000) la v2 gana +0.007 con
   exclusiones A2, coherente con Opus. Lectura: la v2 mejora la red ~+0.01, la fórmula lo diluye a ruido; no es un
   problema de calibración de v. v = 4 sigue siendo el óptimo del control.
+  **Resultado LB: 0.315** (kernel v24) < 0.330 → **no se adopta**; kernel de vuelta a `r1r2`. −0.015 frente a v23,
+  dentro del ruido del LB (~0.014) pero en la dirección de report A. Nota: los dos envíos con pesos de semilla 1
+  (bag4 0.310, este 0.315) han quedado por debajo de su referencia; no aísla v2 de la semilla de R1.
+  **Línea "arquitectura": fallo 1 de 2.**
 
 ## 2. Cómo decidimos (reglas vigentes, aprendidas a golpes)
 
