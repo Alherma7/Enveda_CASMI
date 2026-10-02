@@ -184,11 +184,12 @@ def merge_peaks(peak_lists) -> tuple[np.ndarray, np.ndarray]:
 
 
 def encode_merged(df: pd.DataFrame, molecule_col: str = "molecule_id",
-                  max_peaks: int = MAX_PEAKS) -> tuple[EncodedSpectra, np.ndarray]:
+                  max_peaks: int = MAX_PEAKS, merged_ce: bool = False) -> tuple[EncodedSpectra, np.ndarray]:
     """One encoded input per molecule from all its spectra merged (`merge_peaks` then `prep_peaks`),
     with the public notebook's metadata for its merged model: median precursor, the first row's
     adduct and instrument, collision energy 25 and the mean polarity. Molecules in order of first
-    appearance; returns (encoded, molecule ids). v2 inputs: `n_merged` = the molecule's spectra, energy unknown."""
+    appearance; returns (encoded, molecule ids). `n_merged` = the molecule's spectra; `merged_ce` (FPNet v2): the
+    energy is the mean of the known ones (`ce_known` 1), else DEFAULT_CE with `ce_known` 0 (v1 always)."""
     groups = df.groupby(df[molecule_col].to_numpy(dtype=object), sort=False).indices
     ids = np.array(list(groups), dtype=object)
     out = _empty(len(ids), max_peaks)
@@ -204,7 +205,10 @@ def encode_merged(df: pd.DataFrame, molecule_col: str = "molecule_id",
         out.adduct[i] = ADDUCT_IX.get(first["adduct"], ADDUCT_IX["<unk>"])
         out.instrument[i] = instr_family(first["instrument_type"] if "instrument_type" in sub.columns else None)
         out.collision_energy[i] = DEFAULT_CE
-        out.ce_known[i] = 0.0
+        if merged_ce and "collision_energy_ev" in sub.columns:
+            known = [collision_energy(v) for v in sub["collision_energy_ev"] if ce_known(v)]
+            if known:
+                out.collision_energy[i], out.ce_known[i] = float(np.mean(known)), 1.0
         out.n_merged[i] = min(len(sub), 255)
         modes = sub["ionization_mode"] if "ionization_mode" in sub.columns else [None] * len(sub)
         out.polarity[i] = float(np.mean([polarity(m, a) for m, a in zip(modes, sub["adduct"])]))

@@ -410,3 +410,69 @@ def test_main_trains_a_v2_model_on_a_160_peak_store(tmp_path):
     ])
     model, _bits = fpnet.load_checkpoint(tmp_path / "run" / "best.pt")
     assert model.version == 2 and model.max_peaks == 160 and len(model.blocks) == 2
+
+
+def _two_polarities():
+    frame = pd.DataFrame({
+        "inchikey14": ["A"] * 4, "ingest_lib": ["riken"] * 4, "precursor_mz": [301.0] * 4,
+        "adduct": ["[M+H]+", "[M+H]+", "[M-H]-", "[M-H]-"],
+        "ms2_mzs": [[50.0], [90.0], [60.0], [120.0]], "ms2_normalized_intensities": [[1.0]] * 4,
+        "collision_energy_ev": [20.0, 40.0, None, None],
+    })
+    return frame, ss.encode_rows(frame)
+
+
+def test_merge_groups_split_structures_by_polarity():
+    _frame, enc = _two_polarities()
+    rows, targets = np.arange(4), np.zeros(4, np.int64)
+    groups = fpnet_train.structure_groups(fpnet_train.merge_keys(enc, rows, targets))
+    rng = np.random.default_rng(0)
+    for _ in range(5):
+        arrays = fpnet_train.merged_batch_arrays(enc, rows, np.array([0, 2]), groups, 1.0, rng)
+        assert set(np.round(arrays[0][0][~arrays[2][0]], 1)) == {50.0, 90.0}    # positive with positive
+        assert set(np.round(arrays[0][1][~arrays[2][1]], 1)) == {60.0, 120.0}   # negative with negative
+
+
+def test_merged_inputs_carry_the_mean_known_energy():
+    _frame, enc = _two_polarities()
+    rows, targets = np.arange(4), np.zeros(4, np.int64)
+    groups = fpnet_train.structure_groups(fpnet_train.merge_keys(enc, rows, targets))
+    arrays = fpnet_train.merged_batch_arrays(enc, rows, np.array([0, 2]), groups, 1.0, np.random.default_rng(0))
+    assert arrays[6][0] == 30.0 and arrays[8][0] == 1.0          # positive pair: energies 20 and 40
+    assert arrays[8][1] == 0.0                                    # negative pair: none known
+
+
+def test_encode_merged_v2_energy_is_the_mean_of_known_ones():
+    frame = pd.DataFrame({"molecule_id": ["m1", "m1", "m2"], "precursor_mz": [201.0] * 3, "adduct": ["[M+H]+"] * 3,
+                          "ms2_mzs": [[50.0], [60.0], [70.0]], "ms2_normalized_intensities": [[1.0]] * 3,
+                          "collision_energy_ev": [20.0, 40.0, None]})
+    v1, _ids = ss.encode_merged(frame)
+    assert v1.collision_energy.tolist() == [ss.DEFAULT_CE] * 2 and (v1.ce_known == 0).all()
+    v2, _ids = ss.encode_merged(frame, merged_ce=True)
+    assert v2.collision_energy[0] == 30.0 and v2.ce_known.tolist() == [1.0, 0.0]
+
+
+def test_structure_uniform_half_batch():
+    targets = np.array([0] * 98 + [1, 2])          # structure 0 dominates the spectra
+    keys = targets * 2 + 1
+    rng = np.random.default_rng(0)
+    groups = fpnet_train.structure_groups(keys)
+    drawn = np.concatenate([fpnet_train.structure_uniform(groups, 50, rng) for _ in range(40)])
+    share = np.isin(targets[drawn], [1, 2]).mean()
+    assert 0.55 < share < 0.80                      # ~2/3 rare structures, vs 2% by spectrum
+
+
+def test_ce_dropout_hides_known_energies():
+    known = np.ones(10_000, np.float32)
+    out = fpnet_train.ce_dropout(known, 0.1, np.random.default_rng(0))
+    assert 0.08 < 1 - out.mean() < 0.12 and known.all()
+
+
+def test_training_with_structure_half_and_ce_dropout_runs(tmp_path):
+    rows_frame, enc, pool, fp_packed = _toy(tmp_path)
+    rows, targets = fpnet_train.training_rows(rows_frame, enc.n_peaks, {"A", "B", "C"}, pool.row_of)
+    model = fpnet.FPNet(16, d=32, layers=1, heads=4, version=2)
+    cfg = fpnet_train.TrainConfig(epochs=1, batch_size=16, warmup_steps=2, log_every=10_000, merge_p=0.6,
+                                  augment=True, structure_half=True, ce_dropout=0.1)
+    history = fpnet_train.train(model, enc, rows, targets, fp_packed, cfg, log=lambda _m: None)
+    assert np.isfinite(history[-1]["train_loss"])

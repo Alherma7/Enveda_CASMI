@@ -2,7 +2,9 @@
 with the public v2 FPNet's differences together -- 8 layers, 160 peaks, intensity [sqrt(I), I], collision-energy
 embedding + known flag, number of merged spectra (`fpnet.FPNet(version=2)`). Control: R2 seed 1
 (`m_ctr_aug_seed1`), same data, recipe and seed. The element auxiliary head is left out (isomers in a mass
-window share their formula, and its loss weight is not in the public code).
+window share their formula, and its loss weight is not in the public code). Also from the public v2 training
+code: half of each batch structure-uniform, merges within (structure, polarity), merged inputs carry the mean
+known energy, and 10% of known energies hidden in training.
 
 Runs as a committed background session, so the laptop can be off. The `src/`
 package comes from the private `alherma7/casmi2026-src` dataset; the frozen
@@ -22,7 +24,8 @@ SEED = 1  # 2026-09-30 seed bag; R1/R2 of 2026-09-26 were the default seed (conf
 RUN = f"m_ctr_aug_v2_seed{SEED}"
 MAX_PEAKS = 160
 EXTRA_ARGS = ["--contrastive-k", "63", "--augment", "--val-every", "2000", "--lr-floor", "0.02", "--beta2", "0.98",
-              "--val-exclude-only-lib", "enveda-180", "--merge-p", "0.6", "--layers", "8", "--version", "2"]
+              "--val-exclude-only-lib", "enveda-180", "--merge-p", "0.6", "--layers", "8", "--version", "2",
+              "--structure-half", "--ce-dropout", "0.1"]
 SESSION_HOURS = 10.5  # under the 11 h of weekly GPU quota left on 2026-10-02 (sessions stop at 12 h)
 EPOCHS = 3
 start = time.time()

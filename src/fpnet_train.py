@@ -13,7 +13,7 @@ import pandas as pd
 import torch
 import torch.nn.functional as F
 
-from src import config, fpnet
+from src import config, fpnet, spectra_store
 from src import pool as pool_mod
 
 
@@ -44,6 +44,10 @@ class TrainConfig:
     lr_floor: float = 0.0
     """Cosine decay ends at lr_floor x lr (public recipe: 0.02)."""
     beta2: float = 0.999
+    structure_half: bool = False
+    """Half of each batch drawn uniformly over (structure, polarity) groups, half over spectra (public v2)."""
+    ce_dropout: float = 0.0
+    """With `augment`, share of inputs whose known collision energy is hidden (`ce_known` = 0; public v2: 0.1)."""
     """Probability that a training input is 2-4 spectra of its structure merged (public `fp_merged_*` recipe)."""
     """Public recipe's input noise on every training batch (Task 3.2): peak dropout, intensity and m/z jitter."""
 
@@ -137,6 +141,31 @@ def augment(mz, it, pad, rng):
     return mz, it, pad
 
 
+def merge_keys(enc, rows, target_rows) -> np.ndarray:
+    """One key per (structure, polarity): merged inputs never mix positive and negative spectra."""
+    return np.asarray(target_rows, dtype=np.int64) * 2 + (np.asarray(enc.polarity[rows]) > 0)
+
+
+def structure_uniform(groups, n: int, rng) -> np.ndarray:
+    """`n` training positions: a uniformly drawn group, then a uniformly drawn member of it."""
+    order, lo, hi = groups
+    starts = np.unique(lo)
+    sizes = hi[order[starts]] - starts
+    pick = rng.integers(0, len(starts), n)
+    return order[starts[pick] + (rng.random(n) * sizes[pick]).astype(np.int64)]
+
+
+def ce_dropout(ce_known, p: float, rng) -> np.ndarray:
+    return np.where(rng.random(len(ce_known)) < p, 0.0, ce_known).astype(np.float32)
+
+
+def _mean_known_ce(enc, members) -> tuple[float, float]:
+    known = np.asarray(enc.ce_known[members]) > 0
+    if not known.any():
+        return spectra_store.DEFAULT_CE, 0.0
+    return float(np.asarray(enc.collision_energy[members])[known].mean()), 1.0
+
+
 def structure_groups(target_rows) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """(order, lo, hi): the training positions of position i's structure are order[lo[i]:hi[i]]."""
     target_rows = np.asarray(target_rows)
@@ -150,14 +179,14 @@ def merged_batch_arrays(enc, rows, batch, groups, merge_p, rng) -> tuple:
     """`fpnet.batch_arrays` for positions `batch`, where each input is, with probability `merge_p`,
     replaced by 2-4 spectra of its structure (itself included) merged by `merge_peaks` and cut to the
     store's peak budget strongest; metadata stays the row's own (public training recipe), except the v2
-    inputs: a merged input has `n_merged` = its spectra and an unknown energy, as at inference."""
+    inputs: a merged input has `n_merged` = its spectra and the mean of their known energies (public v2)."""
     from src import spectra_store
 
     arrays = fpnet.batch_arrays(enc, rows[batch])
     if merge_p <= 0:
         return arrays
     max_peaks = enc.mz.shape[1]
-    ce_known, n_merged = arrays[8].copy(), arrays[9].copy()
+    ce, ce_known, n_merged = arrays[6].copy(), arrays[8].copy(), arrays[9].copy()
     order, lo, hi = groups
 
     def peaks_of(position):
@@ -178,14 +207,15 @@ def merged_batch_arrays(enc, rows, batch, groups, merge_p, rng) -> tuple:
             top = np.sort(np.argsort(-it, kind="stable")[:max_peaks])
             mz, it = mz[top], it[top]
         peaks.append((mz, it))
-        ce_known[r], n_merged[r] = 0.0, k
+        ce[r], ce_known[r] = _mean_known_ce(enc, rows[np.concatenate([[i], others])])
+        n_merged[r] = k
     width = max(max(len(m) for m, _ in peaks), 1)
     mz = np.zeros((len(batch), width), np.float32)
     it = np.zeros((len(batch), width), np.float32)
     pad = np.ones((len(batch), width), bool)
     for r, (m, t) in enumerate(peaks):
         mz[r, :len(m)], it[r, :len(m)], pad[r, :len(m)] = m, t, False
-    return (mz, it, pad, *arrays[3:8], ce_known, n_merged)
+    return (mz, it, pad, *arrays[3:6], ce, arrays[7], ce_known, n_merged)
 
 
 def learning_rate(step: int, total: int, warmup: int, base: float, floor: float = 0.0) -> float:
@@ -266,7 +296,8 @@ def _merged_encoding(enc, rows, molecule_ids):
         out.mz[i, :len(mz)], out.intensity[i, :len(mz)], out.n_peaks[i] = mz, it, len(mz)
         for name in ("precursor_mz", "adduct", "instrument", "collision_energy", "polarity"):
             getattr(out, name)[i] = getattr(enc, name)[first]
-        out.ce_known[i], out.n_merged[i] = 0.0, len(members)
+        out.collision_energy[i], out.ce_known[i] = _mean_known_ce(enc, members)
+        out.n_merged[i] = len(members)
     return out, np.asarray(keys, dtype=object)
 
 
@@ -305,7 +336,8 @@ def train(model, enc, rows, target_rows, fp_packed, cfg: TrainConfig, validate=N
         neg_rng = np.random.default_rng(cfg.seed + 1)
     aug_rng = np.random.default_rng(cfg.seed + 2)
     merge_rng = np.random.default_rng(cfg.seed + 3)
-    groups = structure_groups(target_rows) if cfg.merge_p > 0 else None
+    groups = structure_groups(merge_keys(enc, rows, target_rows)) if cfg.merge_p > 0 or cfg.structure_half else None
+    sample_rng = np.random.default_rng(cfg.seed + 4)
     use_amp = device.type == "cuda"
     optimizer = torch.optim.AdamW(model.parameters(), lr=cfg.lr, weight_decay=cfg.weight_decay, betas=(0.9, cfg.beta2))
     scaler = torch.amp.GradScaler(device.type, enabled=use_amp)
@@ -320,10 +352,16 @@ def train(model, enc, rows, target_rows, fp_packed, cfg: TrainConfig, validate=N
         for lo in range(0, len(order), cfg.batch_size):
             if step >= total:
                 break
-            batch = np.sort(order[lo:lo + cfg.batch_size])
+            batch = order[lo:lo + cfg.batch_size]
+            if cfg.structure_half:
+                half = len(batch) // 2
+                batch = np.concatenate([batch[:half], structure_uniform(groups, len(batch) - half, sample_rng)])
+            batch = np.sort(batch)
             arrays = merged_batch_arrays(enc, rows, batch, groups, cfg.merge_p, merge_rng)
             if cfg.augment:
                 arrays = (*augment(*arrays[:3], aug_rng), *arrays[3:])
+                if cfg.ce_dropout > 0:
+                    arrays = (*arrays[:8], ce_dropout(arrays[8], cfg.ce_dropout, aug_rng), arrays[9])
             inputs = fpnet.to_tensors(arrays, device)
             y = torch.as_tensor(np.unpackbits(np.asarray(fp_packed[target_rows[batch]]), axis=1, count=model.nbits),
                                 dtype=torch.float32, device=device)
@@ -416,6 +454,8 @@ def main(argv=None) -> list:
     parser.add_argument("--val-every", type=int, default=None)
     parser.add_argument("--lr-floor", type=float, default=0.0)
     parser.add_argument("--beta2", type=float, default=0.999)
+    parser.add_argument("--structure-half", action="store_true")
+    parser.add_argument("--ce-dropout", type=float, default=0.0)
     parser.add_argument("--val-exclude-only-lib", action="append", default=[])
     parser.add_argument("--extra-keys", type=Path, default=None,
                         help="JSON list of extra training structures (e.g. ISDB in-silico spectra); leak-asserted")
@@ -446,6 +486,7 @@ def main(argv=None) -> list:
                       max_seconds=None if args.max_hours is None else args.max_hours * 3600,
                       contrastive_k=args.contrastive_k, contrastive_lam=args.contrastive_lam, augment=args.augment,
                       merge_p=args.merge_p, val_every=args.val_every, lr_floor=args.lr_floor, beta2=args.beta2,
+                      structure_half=args.structure_half, ce_dropout=args.ce_dropout,
                       seed=args.seed)
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     torch.manual_seed(cfg.seed)  # the initial weights too, not only training (they were unseeded before --seed)

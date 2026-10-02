@@ -167,7 +167,7 @@ def molecule_logits(model: FPNet, df: pd.DataFrame, view: str = "single", batch_
                                                   batch_size=batch_size),
                                    df["molecule_id"].to_numpy(dtype=object))
     if view == "merged":
-        enc, ids = spectra_store.encode_merged(df, max_peaks=model.max_peaks)
+        enc, ids = spectra_store.encode_merged(df, max_peaks=model.max_peaks, merged_ce=model.version >= 2)
         z = predict_logits(model, enc, batch_size=batch_size)
         return {key: (None if np.isnan(row[0]) else row) for key, row in zip(ids, z)}
     raise ValueError(f"unknown FPNet view {view!r}")
