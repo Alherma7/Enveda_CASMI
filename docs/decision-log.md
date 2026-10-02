@@ -194,6 +194,14 @@ se decidió**; las cifras de LB son del leaderboard público.
    FPNet v2 para poder atribuir cada efecto.
 5. **Ranker de evidencia, paso 2** (quitar la compuerta, grupos de Clase 1 realistas timsTOF, agregados de librería
    entre espectros al estilo Özer): solo si reaparece señal suficiente (paso 1 dio +0.012).
+4b. **[2026-10-02] Ampliar ISDB** (`docs/research/2026-10-02-isdb-coverage.md`, `simlib.MultiLibrary`; regla
+   pre-registrada: report A mezcla ≥ +0.01 con IC > 0 **y** report B > 0 con IC > 0, frente a ISDB positivo u=8):
+   - **Negativo LOTUS** (148,908 estructuras): A **+0.015 [+0.009, +0.022]** (A2 +0.017, A1 +0.005), B +0.0015
+     [−0.0015, +0.0055] → **no pasa**. B apenas lo ve: su cobertura de la verdad sube 42.2 → 42.7 % (A: 67.9 → 81.5 %;
+     34 verdades de A solo tienen espectro negativo). Candidato a sonda de LB.
+   - **Wikidata positivo** (+853,698 estructuras; cobertura de la verdad en A 67.9 → 85.2 %): A +0.003 [−0.006,
+     +0.012], B +0.002 [−0.003, +0.006] → **no pasa**. Más cobertura no da más señal (hipótesis sin comprobar: los
+     señuelos nuevos también puntúan y LOTUS está sesgado hacia productos naturales como las verdades). Cerrado.
 5b. **[Aparcado como envío futuro, 2026-10-02] PubChemLite en el pool** (`docs/research/2026-10-02-pubchem-reopen.md`,
    `src/pubchemlite.py`; PubChemLite exposomics 2026-09-25, Zenodo 22953038, **CC BY 4.0**, 469,602 estructuras).
    Coste en report A: mezcla −0.018 [−0.025, −0.011] (fórmula) / −0.017 [−0.025, −0.010] (+ ISDB u=8); ISDB no lo
