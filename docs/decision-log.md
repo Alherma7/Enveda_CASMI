@@ -109,6 +109,10 @@ se decidió**; las cifras de LB son del leaderboard público.
   Kernel `RUN = "r1s1_r2v2"`, resto igual que v23 (ISDB pos+neg, u = 8). Ojo: cambia también R1 (semilla 1 en vez de
   la semilla por defecto), así que frente a v23 no aísla solo la v2. Esperado: ~0.32-0.33 (report A −0.007).
   Mismo listón que v22/v23 (no empeorar): **se adopta si LB ≥ 0.330**; si no, kernel de vuelta a `r1r2`.
+  **Diagnóstico (revisión Opus, 2026-10-02, logs verificados):** sin bug. Val interna con la función de inferencia de
+  report A: v2 hardneg 0.685 / MRR 0.756 vs control 0.667 / 0.746. FPNet sola en las 250 moléculas de report A
+  (5 sorteos, sin fórmula): R1+R2v2 MRR 0.513 vs R1+R2 0.501, gana en los 5 sorteos. La pérdida aparece solo dentro
+  de la fórmula (v = 4 y `fp_max_lib` ajustados con R1+R2, o exclusiones de A2); sin separar todavía.
 
 ## 2. Cómo decidimos (reglas vigentes, aprendidas a golpes)
 
