@@ -104,6 +104,11 @@ se decidió**; las cifras de LB son del leaderboard público.
   Validación interna (hardneg top-1): v2 0.675 (paso 24k) vs control 0.669; window MRR 0.749 vs 0.748 → empate.
   Report A (v=4, 250 × 5 sorteos), v2 − semilla 1: A2 (clase 2) −0.0079 [−0.0193, 0.0027]; A1 (clase 1) −0.0005
   [−0.0060, 0.0050]; **mezcla 0.83/0.17 −0.0066 [−0.0164, 0.0025]**. Pesos en `models/fpnet/m_ctr_aug_v2_seed1/`.
+  **Sonda de LB pre-registrada (2026-10-02, decisión del usuario tras el fallo, antes de enviar):** se envía igualmente
+  por el coste ya pagado (6 h GPU) y porque report A ya falló una vez con FPNet frente al LB (0.245 → 0.269).
+  Kernel `RUN = "r1s1_r2v2"`, resto igual que v23 (ISDB pos+neg, u = 8). Ojo: cambia también R1 (semilla 1 en vez de
+  la semilla por defecto), así que frente a v23 no aísla solo la v2. Esperado: ~0.32-0.33 (report A −0.007).
+  Mismo listón que v22/v23 (no empeorar): **se adopta si LB ≥ 0.330**; si no, kernel de vuelta a `r1r2`.
 
 ## 2. Cómo decidimos (reglas vigentes, aprendidas a golpes)
 
