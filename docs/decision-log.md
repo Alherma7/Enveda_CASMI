@@ -100,6 +100,10 @@ se decidió**; las cifras de LB son del leaderboard público.
   la v2 hace una entrada por (molécula, polaridad) y promedia logits (el entrenamiento ya no mezcla + y −; 24 % de
   las moléculas del test de muestra tienen ambas), y `n_merged` se limita a 4 (máximo visto al entrenar). Solo v2;
   R1/R2 sin cambios. La comparación de report A usa este mismo `molecule_logits`.
+  **Resultado intento 1 (2026-10-02): NO pasa → no se envía; fallo 1 de 2 de la línea "arquitectura".**
+  Validación interna (hardneg top-1): v2 0.675 (paso 24k) vs control 0.669; window MRR 0.749 vs 0.748 → empate.
+  Report A (v=4, 250 × 5 sorteos), v2 − semilla 1: A2 (clase 2) −0.0079 [−0.0193, 0.0027]; A1 (clase 1) −0.0005
+  [−0.0060, 0.0050]; **mezcla 0.83/0.17 −0.0066 [−0.0164, 0.0025]**. Pesos en `models/fpnet/m_ctr_aug_v2_seed1/`.
 
 ## 2. Cómo decidimos (reglas vigentes, aprendidas a golpes)
 
