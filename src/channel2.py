@@ -318,9 +318,7 @@ def mass_only_ranking(evidence: MoleculeEvidence, pool: CandidatePool, exclude: 
 
 
 def _simlib_fn(library, molecule_rows):
-    from src import simlib
-
-    queries = simlib.query_spectra(molecule_rows)
+    queries = library.queries(molecule_rows)
     return lambda keys: library.term(keys, queries)
 
 
@@ -340,7 +338,7 @@ def predict_channel2(
     simlib=None,
 ) -> dict[str, list[str]]:
     """`fp_view_logits`: {view: {molecule_id: z}} per FPNet view, for the evidence ranker. `lib_details`:
-    {molecule_id: channel1.LibraryDetail} for the gate-free ranker. `simlib`: a `simlib.SimLibrary`, the
+    {molecule_id: channel1.LibraryDetail} for the gate-free ranker. `simlib`: a `simlib.SimLibrary` / `MultiLibrary`, the
     ISDB term (used when params.u > 0)."""
     ranked = {}
     for molecule_id, molecule_rows in query_df.groupby("molecule_id", sort=False):
