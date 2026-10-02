@@ -164,6 +164,24 @@ se decidió**; las cifras de LB son del leaderboard público.
    estructuras, 15.9 GB), y reentrenar R1 con ISDB; re-ajustar v con el nuevo FPNet.
 4. **ISDB como librería de espectros simulados** (sin entrenar): similitud consulta ↔ espectro CFM-ID del candidato
    como señal extra (cubre ~20 % del pool). Foro: señal parecida (ICEBERG) aportó poco; prueba barata secundaria.
+   **Pre-registro (2026-10-02, antes de ver datos):** script `scripts/isdb_library_report_a.py`. ISDB completo
+   (MGF, sin quitar estructuras de evaluación: es un simulador, disponible igual en el test). Término por candidato
+   = similitud de entropía máx. (espectros de consulta positivos vs espectro CFM-ID) **centrada en la media de los
+   candidatos con espectro de esa ventana**; sin espectro = 0 (así "estar en LOTUS" no suma). Puntuación enviada
+   (R1+R2, v=4) + u·término para no compuertados, u ∈ {0.5, 1, 2, 4, 8}. Se reporta la cobertura (verdad y
+   candidatos con espectro). **Pasa** solo si algún u da mezcla ≥ +0.02 con IC > 0 **y** los u vecinos van en la
+   misma dirección (no un punto suelto); entonces se confirma en la cohorte `tuning` antes de cualquier envío.
+   Si no, se cierra la línea ISDB.
+   **Resultado report A (2026-10-02):** cobertura: verdad con espectro 68 %, candidatos 35 %. Mezcla u=0.5/1/2/4/8:
+   +0.002/+0.006/+0.006/+0.008/**+0.021 [+0.009, +0.033]**, monótona, A1 ≈ 0 → **pasa** con u = 8. (u = 16/32
+   añadidos tras la prueba de humo, solo exploración: +0.028/+0.032.) **Confirmación (cambio frente al
+   pre-registro, escrito antes de ejecutar):** no hay sorteos guardados de `tuning`; se usa report B (B2, 500
+   estructuras poco estudiadas, librerías riken/massbank/msdial/mona, fuera del entrenamiento de FPNet). Confirma
+   si u = 8 da delta > 0 con IC > 0 en B2.
+   **Resultado B2 (2026-10-02): confirma.** u = 8: +0.0065 [+0.0017, +0.0122] (n = 483); u = 0.5-4: +0.002-0.003.
+   Efecto menor que en A, coherente con menos cobertura (verdad con espectro 42 % vs 68 %): ISDB es LOTUS
+   (productos naturales), report A es productos naturales timsTOF como el test. Siguiente: integrarlo en el
+   envío (dataset con el ISDB completo) y pre-registrar el envío con u = 8.
 5. **Ranker de evidencia, paso 2** (quitar la compuerta, grupos de Clase 1 realistas timsTOF, agregados de librería
    entre espectros al estilo Özer): solo si reaparece señal suficiente (paso 1 dio +0.012).
 6. **Deduplicar por la clave tautomérica de la métrica** (y reetiquetar las tablas locales): +0.001 hoy; necesario
