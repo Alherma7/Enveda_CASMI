@@ -385,3 +385,43 @@ def test_channel2_submission_with_isdb_library_runs(tmp_path):
     with_u = submission.build_channel2_submission(train, test, pool_dir, params=dataclasses.replace(CHANNEL2_ONLY, u=8.0),
                                                   topn=3, log=lambda _m: None, simlib_path=tmp_path / "isdb.parquet")
     assert with_u["molecule_id"].tolist() == base["molecule_id"].tolist()
+
+
+def _pubchem_tier(directory, masses, smiles):
+    directory.mkdir()
+    encoded = [s.encode("ascii") for s in smiles]
+    np.save(directory / "pc_mass.npy", np.asarray(masses, dtype=np.float64))
+    np.save(directory / "pc_off.npy", np.concatenate([[0], np.cumsum([len(e) for e in encoded])]).astype(np.uint64))
+    (directory / "pc_smiles.bin").write_bytes(b"".join(encoded))
+    return directory
+
+
+def test_channel2_submission_inserts_pubchem_only_structures_for_ungated_molecules(tmp_path):
+    pytest.importorskip("rdkit")
+    from src import pubchem_channel
+
+    train, test, pool_dir = _channel2_fixture(tmp_path)
+    model = fpnet.FPNet(8, d=16, layers=1, heads=2)
+    fpnet.save_checkpoint(tmp_path / "w.pt", model, np.arange(8))
+    np.save(pool_dir / pool_mod.FPNET_FP_FILE, np.zeros((3, 1), np.uint8))
+    # one PubChem-only structure in m1's window (library hit: untouched) and two in m2's (no library hit)
+    tier = _pubchem_tier(tmp_path / "tier", [100.0, 200.0, 200.0], ["CCN", "CCCCN", "CCCCCN"])
+    params = dataclasses.replace(channel2.SHIPPED_PARAMS, v=1.0)
+    kwargs = dict(params=params, topn=3, log=lambda _m: None, fpnet_checkpoint=tmp_path / "w.pt")
+    base = submission.build_channel2_submission(train, test, pool_dir, **kwargs)
+    result = submission.build_channel2_submission(
+        train, test, pool_dir, pubchem_dir=tier, pubchem_workers=1,
+        pubchem_params=pubchem_channel.PubChemParams(slots_gentle=(2, 3)), **kwargs)
+
+    assert result.loc[0, "smiles"] == base.loc[0, "smiles"]  # m1: library match >= lib_tau, list untouched
+    m2 = result.loc[1, "smiles"].split(";")
+    assert m2[0] == "CCCCO" and set(m2[1:]) == {"CCCCN", "CCCCCN"}  # pool answer keeps rank 1, PubChem at slots 2-3
+    assert result.loc[2, "smiles"] == submission.FALLBACK_SMILES
+
+
+def test_channel2_submission_pubchem_channel_needs_fpnet(tmp_path):
+    train, test, pool_dir = _channel2_fixture(tmp_path)
+    tier = _pubchem_tier(tmp_path / "tier", [200.0], ["CCCCN"])
+    with pytest.raises(ValueError):
+        submission.build_channel2_submission(train, test, pool_dir, params=CHANNEL2_ONLY, topn=3, log=lambda _m: None,
+                                             pubchem_dir=tier)

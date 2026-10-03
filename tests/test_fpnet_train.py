@@ -483,3 +483,75 @@ def test_main_refuses_a_v2_run_on_a_store_without_v2_fields(tmp_path):
     with pytest.raises(ValueError, match="predates the v2 fields"):
         fpnet_train.main(["--out", str(tmp_path / "run"), "--store-dir", str(tmp_path / "store"), "--version", "2",
                           "--cohorts", str(tmp_path / "c.json")])
+
+
+def test_stop_step_ends_training_early_on_the_unchanged_schedule(tmp_path):
+    rows_frame, enc, pool, fp_packed = _toy(tmp_path)
+    rows, targets = fpnet_train.training_rows(rows_frame, enc.n_peaks, {"A", "B", "C"}, pool.row_of)
+
+    def run(**kwargs):
+        torch.manual_seed(0)
+        model = fpnet.FPNet(16, d=16, layers=1, heads=2)
+        cfg = fpnet_train.TrainConfig(epochs=2, batch_size=16, warmup_steps=2, log_every=10_000, val_every=4, **kwargs)
+        history = fpnet_train.train(model, enc, rows, targets, fp_packed, cfg, log=lambda _m: None)
+        return history, next(model.parameters()).detach().numpy().copy()
+
+    full, _weights = run()
+    stopped, weights = run(stop_step=6)
+    assert [h["step"] for h in full] == [4, 8, 12]                       # 90 rows / 16 = 6 steps x 2 epochs
+    assert [h["step"] for h in stopped] == [4, 6]                        # validates at the stop step too
+    assert {h["budget_steps"] for h in stopped} == {12}                  # the schedule's horizon is not shortened
+    assert stopped[0]["train_loss"] == full[0]["train_loss"]             # same trajectory up to the stop
+    assert not np.allclose(weights, run(max_steps=6)[1])                 # --max-steps 6 would decay the rate by step 6
+    assert [h["step"] for h in run(stop_step=100)[0]] == [4, 8, 12]      # a stop past the schedule changes nothing
+
+
+def _full_train_fixture(tmp_path):
+    """Four structures: A, B train, C internal validation, D held out in report A."""
+    rows = []
+    for key, peaks in {"A": [50.0, 70.0], "B": [60.0, 90.0], "C": [55.0, 95.0], "D": [52.0, 80.0]}.items():
+        for _ in range(4):
+            rows.append({"inchikey14": key, "ingest_lib": "riken", "precursor_mz": 101.0, "adduct": "[M+H]+",
+                         "ms2_mzs": peaks, "ms2_normalized_intensities": [1.0, 0.5]})
+    pd.DataFrame(rows).to_parquet(tmp_path / "train.parquet")
+    ss.build_store(tmp_path / "train.parquet", tmp_path / "store", log=lambda _m: None)
+    pool_frame = pd.DataFrame({"inchikey14": ["A", "B", "C", "D"], "smiles": ["a", "b", "c", "d"],
+                               "neutral_mass": [100.0, 100.0002, 100.0004, 100.0006], "source": ["train"] * 4})
+    pool_mod.save_pool(pool_frame, np.zeros((4, 256), np.uint8), tmp_path / "pool")
+    np.save(tmp_path / "fp.npy", np.packbits(np.eye(4, 16, dtype=np.uint8), axis=1))
+    np.save(tmp_path / "bits.npy", np.arange(16))
+    from src import fpnet_data
+    fpnet_data.save_cohorts(tmp_path / "cohorts.json", {"tuning": ["X"], "report_a": ["D"], "report_b": ["Z"],
+                                                        "train": ["A", "B"], "internal_val": ["C"]})
+    return ["--epochs", "3", "--batch-size", "4", "--d", "32", "--layers", "1",
+            "--cohorts", str(tmp_path / "cohorts.json"), "--bits", str(tmp_path / "bits.npy"),
+            "--pool-dir", str(tmp_path / "pool"), "--fp-path", str(tmp_path / "fp.npy"),
+            "--store-dir", str(tmp_path / "store"), "--contrastive-k", "2", "--val-every", "2"]
+
+
+def test_main_full_train_uses_every_cohort_and_stops_at_a_fixed_step(tmp_path, capsys):
+    base = _full_train_fixture(tmp_path)
+    history = fpnet_train.main(["--out", str(tmp_path / "full"), *base, "--full-train", "--stop-step", "5"])
+    out = capsys.readouterr().out
+    assert "training spectra 16;" in out and "FULL TRAIN" in out      # A, B + C (validation) + D (report A), x 4
+    assert [h["step"] for h in history] == [2, 4, 5] and history[-1]["budget_steps"] == 12
+    assert "insample_hardneg_top1" in history[0] and "insample_window_mrr" in history[0]
+    assert not {"hardneg_top1", "window_mrr", "val_bce"} & set(history[0])   # nothing reads as a held-out metric
+    assert not (tmp_path / "full" / "best.pt").exists()                # no selection: only the fixed-step weights
+    ck = torch.load(tmp_path / "full" / "last.pt", weights_only=False)
+    assert ck["step"] == 5 and ck["extra"]["full_train"] and ck["extra"]["config"]["stop_step"] == 5
+    assert ck["bits"].tolist() == list(range(16))                      # the bit selection is the given one, untouched
+    assert "insample_window_mrr" in pd.read_csv(tmp_path / "full" / "history.csv").columns
+
+
+def test_main_without_full_train_still_holds_the_cohorts_out(tmp_path, capsys):
+    base = _full_train_fixture(tmp_path)
+    history = fpnet_train.main(["--out", str(tmp_path / "held"), *base])
+    assert "training spectra 8;" in capsys.readouterr().out            # A, B only
+    assert [h["step"] for h in history] == [2, 4, 6] and "hardneg_top1" in history[0]
+    assert (tmp_path / "held" / "best.pt").exists()
+
+
+def test_main_full_train_needs_a_stop_step(tmp_path):
+    with pytest.raises(ValueError, match="--stop-step"):
+        fpnet_train.main(["--out", str(tmp_path / "run"), "--cohorts", str(tmp_path / "c.json"), "--full-train"])

@@ -25,6 +25,9 @@ class TrainConfig:
     weight_decay: float = 0.01
     warmup_steps: int = 2000
     max_steps: int | None = None
+    stop_step: int | None = None
+    """Stop after this many steps while the learning-rate schedule keeps its own horizon (`max_steps` or the
+    epochs): a full-train run ends where the held-out run's selected checkpoint was taken, on the same schedule."""
     d: int = 512
     layers: int = 6
     version: int = 1
@@ -342,6 +345,7 @@ def train(model, enc, rows, target_rows, fp_packed, cfg: TrainConfig, validate=N
     optimizer = torch.optim.AdamW(model.parameters(), lr=cfg.lr, weight_decay=cfg.weight_decay, betas=(0.9, cfg.beta2))
     scaler = torch.amp.GradScaler(device.type, enabled=use_amp)
     total = cfg.max_steps or cfg.epochs * math.ceil(len(rows) / cfg.batch_size)
+    end = total if cfg.stop_step is None else min(total, cfg.stop_step)  # last step run; `total` drives the schedule
     rng = np.random.default_rng(cfg.seed)
     torch.manual_seed(cfg.seed)
     history, step, start = [], 0, time.time()
@@ -350,7 +354,7 @@ def train(model, enc, rows, target_rows, fp_packed, cfg: TrainConfig, validate=N
         order = rng.permutation(len(rows))
         losses = []
         for lo in range(0, len(order), cfg.batch_size):
-            if step >= total:
+            if step >= end:
                 break
             batch = order[lo:lo + cfg.batch_size]
             if cfg.structure_half:
@@ -385,11 +389,12 @@ def train(model, enc, rows, target_rows, fp_packed, cfg: TrainConfig, validate=N
             step += 1
             if step == cfg.calibration_steps and cfg.max_seconds is not None:
                 total = budget_total_steps(total, step, time.time() - start, cfg.max_seconds)
+                end = total if cfg.stop_step is None else min(total, cfg.stop_step)
                 log(f"time budget: {total:,} steps fit in {cfg.max_seconds / 3600:.1f} h")
             if step % cfg.log_every == 0:
                 log(f"step {step:,}/{total:,} loss {np.mean(losses[-cfg.log_every:]):.4f} "
                     f"{(time.time() - start) / step:.3f} s/step")
-            if cfg.val_every and (step % cfg.val_every == 0 or step >= total):
+            if cfg.val_every and (step % cfg.val_every == 0 or step >= end):
                 record = {"epoch": epoch, "step": step, "train_loss": float(np.mean(losses[-cfg.val_every:])),
                           "seconds": round(time.time() - start), "budget_steps": total}
                 if validate is not None:
@@ -400,7 +405,7 @@ def train(model, enc, rows, target_rows, fp_packed, cfg: TrainConfig, validate=N
                 if on_epoch_end is not None:
                     on_epoch_end(model, record)
         if cfg.val_every:
-            if step >= total:
+            if step >= end:
                 break
             continue
         record = {"epoch": epoch, "step": step, "train_loss": float(np.mean(losses)) if losses else float("nan"),
@@ -411,7 +416,7 @@ def train(model, enc, rows, target_rows, fp_packed, cfg: TrainConfig, validate=N
         log(str(record))
         if on_epoch_end is not None:
             on_epoch_end(model, record)
-        if step >= total:
+        if step >= end:
             break
     return history
 
@@ -420,7 +425,12 @@ def main(argv=None) -> list:
     """Train FPNet on the frozen training keys and save `best.pt` (best
     internal window MRR), `last.pt` and `history.csv` under `--out`. Paths
     default to the local project layout; the Kaggle training kernels pass
-    their own (FPNet spec Section 2, "Where")."""
+    their own (FPNet spec Section 2, "Where").
+
+    `--full-train` trains on every cohort of `--cohorts` (evaluation cohorts and internal validation included),
+    for a final model once the recipe is fixed. Nothing is held out, so no checkpoint is selected: the run
+    stops at `--stop-step` and only `last.pt` (that step) is written. The validation metrics are still
+    logged, under an `insample_` prefix, as a training monitor."""
     import argparse
     from dataclasses import asdict
     from pathlib import Path
@@ -459,20 +469,28 @@ def main(argv=None) -> list:
     parser.add_argument("--val-exclude-only-lib", action="append", default=[])
     parser.add_argument("--extra-keys", type=Path, default=None,
                         help="JSON list of extra training structures (e.g. ISDB in-silico spectra); leak-asserted")
+    parser.add_argument("--stop-step", type=int, default=None,
+                        help="stop after this many steps; the schedule keeps its horizon (--max-steps or epochs)")
+    parser.add_argument("--full-train", action="store_true",
+                        help="train on every cohort (nothing held out); needs --stop-step, writes only last.pt")
     parser.add_argument("--seed", type=int, default=config.RANDOM_STATE,
                         help="training randomness only (init, batches, negatives, augmentation); the validation set stays fixed")
     args = parser.parse_args(argv)
+    if args.full_train and args.stop_step is None:
+        raise ValueError("--full-train has no held-out data to select a checkpoint with: give --stop-step")
     if args.version >= 2 and not (Path(args.store_dir) / "ce_known.npy").exists():
         raise ValueError(f"{args.store_dir} predates the v2 fields (ce_known, n_merged): rebuild it with build_store")
 
     cohorts = fpnet_data.load_cohorts(args.cohorts)
     evaluation = {name: cohorts[name] for name in fpnet_data.EVALUATION_COHORTS}
-    train_keys = set(cohorts["train"])
+    train_keys = fpnet_data.all_keys(cohorts) if args.full_train else set(cohorts["train"])
     if args.extra_keys is not None:
         extra = set(json.loads(Path(args.extra_keys).read_text()))
-        fpnet_data.assert_no_leak(extra, {**evaluation, "internal_val": cohorts["internal_val"]})
+        if not args.full_train:
+            fpnet_data.assert_no_leak(extra, {**evaluation, "internal_val": cohorts["internal_val"]})
         train_keys |= extra
-    fpnet_data.assert_no_leak(train_keys | set(cohorts["internal_val"]), evaluation)
+    if not args.full_train:
+        fpnet_data.assert_no_leak(train_keys | set(cohorts["internal_val"]), evaluation)
     enc, rows_frame = spectra_store.open_store(args.store_dir)
     pool = pool_mod.load_pool(args.pool_dir)
     fp_packed = np.load(args.fp_path, mmap_mode="r")
@@ -482,9 +500,14 @@ def main(argv=None) -> list:
                                         exclude_only_libs=args.val_exclude_only_lib)
     print(f"training spectra {len(rows):,}; validation spectra {len(val_rows):,} "
           f"({len(set(val_ids)):,} molecules); bits {len(bits):,}", flush=True)
+    if args.full_train:
+        print(f"FULL TRAIN: all {len(cohorts)} cohorts are training data ({len(train_keys):,} structures); the "
+              f"validation molecules are trained on, so every insample_* metric is in-sample (a monitor, not an "
+              f"estimate); fixed stop at step {args.stop_step:,}, no checkpoint selection", flush=True)
 
     cfg = TrainConfig(epochs=args.epochs, max_steps=args.max_steps, batch_size=args.batch_size, lr=args.lr,
                       d=args.d, layers=args.layers, version=args.version, log_every=args.log_every,
+                      stop_step=args.stop_step,
                       max_seconds=None if args.max_hours is None else args.max_hours * 3600,
                       contrastive_k=args.contrastive_k, contrastive_lam=args.contrastive_lam, augment=args.augment,
                       merge_p=args.merge_p, val_every=args.val_every, lr_floor=args.lr_floor, beta2=args.beta2,
@@ -497,6 +520,8 @@ def main(argv=None) -> list:
     metric = "hardneg_top1" if cfg.val_every else "window_mrr"
     best = {metric: -1.0}
     extra = {"config": asdict(cfg), "exclude_libs": args.exclude_lib}
+    validate = make_validator(enc, val_rows, val_ids, pool, fp_packed,
+                              view="merged" if cfg.merge_p > 0 else "single")
 
     def on_epoch_end(net, record):
         fpnet.save_checkpoint(args.out / "last.pt", net, bits, {**extra, **record})
@@ -504,11 +529,22 @@ def main(argv=None) -> list:
             best.update(record)
             fpnet.save_checkpoint(args.out / "best.pt", net, bits, {**extra, **record}, step=record["step"])
 
-    history = train(model, enc, rows, targets, fp_packed, cfg,
-                    validate=make_validator(enc, val_rows, val_ids, pool, fp_packed,
-                                            view="merged" if cfg.merge_p > 0 else "single"),
+    if args.full_train:
+        extra["full_train"] = True
+        held_out_validate = validate
+
+        def validate(net):
+            return {f"insample_{name}": value for name, value in held_out_validate(net).items()}
+
+        def on_epoch_end(net, record):
+            fpnet.save_checkpoint(args.out / "last.pt", net, bits, {**extra, **record}, step=record["step"])
+
+    history = train(model, enc, rows, targets, fp_packed, cfg, validate=validate,
                     on_epoch_end=on_epoch_end, log=lambda m: print(m, flush=True), pool_mass=pool.neutral_mass)
     args.out.mkdir(parents=True, exist_ok=True)
     pd.DataFrame(history).to_csv(args.out / "history.csv", index=False)
-    print(f"best: {best}", flush=True)
+    if args.full_train:
+        print(f"full train: last.pt is step {history[-1]['step']:,} (fixed stop, not selected)", flush=True)
+    else:
+        print(f"best: {best}", flush=True)
     return history

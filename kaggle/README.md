@@ -103,3 +103,28 @@ kaggle kernels push -p kaggle/fpnet_submission
 
 The Kaggle image has no RDKit: the kernel installs the wheel from the dataset offline (`--no-index`), then
 recomputes the stored predictions of `mist_check.npz` and stops if they differ by more than 1e-5.
+
+## PubChem-only channel and full-train FPNet (2026-10-03, `docs/research/2026-10-03-reach-experiment-sheet.md`)
+
+Nothing here is pushed automatically. Run from the repo root (Git Bash, `export PATH="$HOME/anaconda3/Scripts:$PATH"`).
+
+```bash
+# 0. src with pubchem_channel.py and --full-train
+mkdir -p src_stage && cp src/*.py kaggle/src_dataset/dataset-metadata.json src_stage
+kaggle datasets version -p src_stage -m "src with PubChem channel and FPNet --full-train"
+
+# 1. PubChem tier (public-domain PubChem structures outside the pool; built by scripts/build_pubchem_tier.py)
+mkdir -p pubchem_stage && cp data/external/pubchem/tier/pc_mass.npy data/external/pubchem/tier/pc_off.npy \
+  data/external/pubchem/tier/pc_smiles.bin kaggle/pubchem_dataset/dataset-metadata.json pubchem_stage
+kaggle datasets create -p pubchem_stage          # first time; https://www.kaggle.com/datasets/alherma7/casmi2026-pubchem
+#    then add "alherma7/casmi2026-pubchem" to dataset_sources in kaggle/fpnet_submission/kernel-metadata.json
+#    and set PUBCHEM_SLOTS in kaggle/fpnet_submission/fpnet_submission.py
+
+# 2. full-train FPNet (GPU: ~2.2-2.5 h R1 + ~3.0-3.1 h R2), one after the other
+kaggle kernels push -p kaggle/fpnet_train_s_ctr_aug_full
+kaggle kernels push -p kaggle/fpnet_train_m_ctr_aug_full
+kaggle kernels output alherma7/casmi2026-fpnet-train-s-ctr-aug-full -p models/fpnet/s_ctr_aug_full
+kaggle kernels output alherma7/casmi2026-fpnet-train-m-ctr-aug-full -p models/fpnet/m_ctr_aug_full
+#    copy each last.pt to fpnet_stage/ as fpnet_s_ctr_aug_full.pt / fpnet_m_ctr_aug_full.pt, re-version
+#    casmi2026-fpnet, and set RUN = "r1r2_full" in the submission kernel
+```

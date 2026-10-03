@@ -47,9 +47,12 @@ RUNS = {  # name -> ([(checkpoint file, view), ...], pool fingerprint file); vie
     # against R1 seed 1 + R2 seed 1; submitted only if report A mixed >= +0.02 with CI > 0
     "r1s1_r2v2": ([("fpnet_s_ctr_aug_seed1_best.pt", "single"), ("fpnet_m_ctr_aug_v2_seed1_best.pt", "merged")],
                   "fp_fpnet.npy"),
+    # R1 + R2 retrained on every train molecule (kaggle/fpnet_train_{s,m}_ctr_aug_full, 2026-10-03; reach sheet,
+    # lever 2): no local validation possible, judged on the LB only
+    "r1r2_full": ([("fpnet_s_ctr_aug_full.pt", "single"), ("fpnet_m_ctr_aug_full.pt", "merged")], "fp_fpnet.npy"),
 }
 # bag4 LB probe (decision log 2026-09-30): report A mixed +0.008 [+0.001, +0.016]; adopt if LB >= 0.317, else back to r1r2
-RUN, V_PROBE, FP_MAX_LIB, GATE_PROBE = "r1r2", None, None, None  # r1s1_r2v2 LB 0.315 < 0.330 (v24, 2026-10-02), not adopted
+RUN, V_PROBE, FP_MAX_LIB, GATE_PROBE = "r1r2_full", None, None, None  # v27 LB 0.336 >= 0.330 (2026-10-03): adopted, reference
 # Trained ranker for the ungated candidates (sub-project C, dataset alherma7/casmi2026-ranker); None = the formula.
 # LB: with-lib 0.247, no-lib 0.297 < formula 0.317 (README, 2026-09-28). c1w = mixed Class 1 + 2 with
 # test-like Class-1 weights (scripts/train_ranker_c1w.py; A1 +0.022, A2 +0.065) -> LB 0.313, not adopted.
@@ -67,6 +70,13 @@ MIST = False  # LB with MIST 0.279 < formula 0.317 (README, 2026-09-29)
 ISDB_U = 8.0
 # Libraries for the term: positive LOTUS (v22) [+ negative LOTUS: LB probe, decision log 4b; report A +0.015, B +0.0015]
 ISDB_FILES = ["isdb_library.parquet", "isdb_library_neg.parquet"]  # v23 LB 0.330, reference (decision log 4b)
+# Weight probe (docs/research/2026-10-02-combination-experiment-sheet.md, Resultado): W_PROBE = 24.0 with ISDB_U = 16.0
+# gave report A mixed +0.027 [+0.016, +0.039], report B +0.006 [+0.000, +0.012]. None = shipped w = 16.
+W_PROBE = None  # w = 24 with ISDB_U = 16: LB 0.327 < 0.330 (v25, 2026-10-03), not adopted
+# PubChem-only channel (docs/research/2026-10-03-reach-experiment-sheet.md; dataset alherma7/casmi2026-pubchem, built by
+# scripts/build_pubchem_tier.py): PubChem structures outside the pool, ranked by FPNet, at fixed slots of molecules
+# the library does not recognise. None = off (reference v23). Needs RDKit (wheel from casmi2026-mist).
+PUBCHEM_SLOTS = None  # e.g. (4, 8, 12, 16, 20)
 VIEWS, FP_NAME = RUNS[RUN]
 params = channel2.SHIPPED_PARAMS if V_PROBE is None else dataclasses.replace(channel2.SHIPPED_PARAMS, v=V_PROBE)
 if FP_MAX_LIB is not None:
@@ -75,6 +85,8 @@ if GATE_PROBE is not None:
     params = dataclasses.replace(params, gate_tau=GATE_PROBE)
 if ISDB_U is not None:
     params = dataclasses.replace(params, u=ISDB_U)
+if W_PROBE is not None:
+    params = dataclasses.replace(params, w=W_PROBE)
 print(f"FPNet run {RUN}: {VIEWS} + {FP_NAME}, {params}", flush=True)
 
 def ensure_rdkit():
@@ -117,6 +129,15 @@ if MIST:
     mist_dir = find_one(mist_view.MORGAN_FILE).parent
     print(f"MIST self-check ok (max diff {worst:.1e}); assets in {mist_dir}", flush=True)
 
+pubchem_dir = pubchem_params = None
+if PUBCHEM_SLOTS is not None:
+    ensure_rdkit()
+    from src import pubchem_channel
+
+    pubchem_dir = find_one("pc_mass.npy").parent
+    pubchem_params = pubchem_channel.PubChemParams(slots_gentle=tuple(PUBCHEM_SLOTS))
+    print(f"PubChem channel: {pubchem_dir}, {pubchem_params}", flush=True)
+
 start = time.time()
 frame = submission.build_channel2_submission(
     find_one("train.parquet"),
@@ -130,6 +151,8 @@ frame = submission.build_channel2_submission(
     mist_checkpoint=mist_ckpt,
     mist_dir=mist_dir,
     simlib_path=[find_one(name) for name in ISDB_FILES] if ISDB_U is not None else None,
+    pubchem_dir=pubchem_dir,
+    pubchem_params=pubchem_params,
 )
 frame.to_csv("/kaggle/working/submission.csv", index=False)
 

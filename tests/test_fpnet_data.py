@@ -26,3 +26,8 @@ def test_cohorts_round_trip(tmp_path):
     cohorts = {"tuning": ["A"], "report_a": ["B"], "report_b": ["C"], "train": ["D"], "internal_val": ["E"]}
     fpnet_data.save_cohorts(tmp_path / "c.json", cohorts)
     assert fpnet_data.load_cohorts(tmp_path / "c.json") == cohorts
+
+
+def test_all_keys_is_the_union_of_every_cohort():
+    cohorts = {"tuning": ["A"], "report_a": ["B"], "report_b": ["C"], "train": ["D", "E"], "internal_val": ["F"]}
+    assert fpnet_data.all_keys(cohorts) == {"A", "B", "C", "D", "E", "F"}

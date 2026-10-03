@@ -165,6 +165,9 @@ def build_channel2_submission(
     mist_dir: Path | None = None,
     held_out: frozenset = frozenset(),
     simlib_path: Path | list | None = None,
+    pubchem_dir: Path | None = None,
+    pubchem_params=None,
+    pubchem_workers: int = 4,
 ) -> pd.DataFrame:
     """Channel 1 + Channel 2 (Channel 2 spec, Section 3.2): the same Channel 1
     steps as `build_channel1_submission`, then pool candidates (plus every
@@ -187,7 +190,10 @@ def build_channel2_submission(
     the library, analog index and padding table, and their train-only pool rows are excluded (the
     Class-2 condition of `scripts/build_ranker_dataset.py`). `simlib_path`: the ISDB simulated library
     (`src.simlib`; a list of paths = several libraries, e.g. [M+H]+ and [M-H]-, `simlib.load`), required
-    when `params.u > 0` -- never a silent fall-back to the formula without it."""
+    when `params.u > 0` -- never a silent fall-back to the formula without it. `pubchem_dir`: the PubChem tier
+    (`scripts/build_pubchem_tier.py`); PubChem-only structures ranked by FPNet enter each ungated molecule's list at
+    the fixed slots of `pubchem_params` (`src.pubchem_channel`, default `PubChemParams()`); needs FPNet weights
+    that carry their bit selection, and RDKit."""
     params = params or channel2.SHIPPED_PARAMS
     if mist_checkpoint is not None and not Path(mist_checkpoint).exists():
         raise FileNotFoundError(mist_checkpoint)
@@ -245,7 +251,7 @@ def build_channel2_submission(
         mist_scorer = mist_view.MistScorer.load(mist_checkpoint, mist_dir or pool_dir, len(pool.inchikey14))
         log(f"mist: {Path(mist_checkpoint).name}")
 
-    fp_logits = fp_packed = None
+    fp_logits = fp_packed = first_bits = None
     view_logits = {}
     if params.v:
         views = list(fpnet_views or ([] if fpnet_checkpoint is None else [(fpnet_checkpoint, "single")]))
@@ -256,7 +262,7 @@ def build_channel2_submission(
         from src import fpnet
 
         fp_packed = pool_mod.load_fpnet_fingerprints(pool_dir, name=fpnet_fp_name)
-        per_view, first_bits = [], None
+        per_view = []
         for i, (path, view) in enumerate(views):
             model, bits = fpnet.load_checkpoint(path, "cuda" if torch.cuda.is_available() else "cpu")
             fpnet.check_compatible(model, fp_packed)
@@ -290,9 +296,28 @@ def build_channel2_submission(
                                        fp_view_logits=view_logits or None,
                                        lib_details=lib_details, simlib=library_sim)
     log(f"channel 2 done with {params}")
+    masses = molecule_masses(test_df)
+    pubchem_smiles = {}
+    if pubchem_dir is not None:
+        from src import pubchem_channel  # RDKit only on this path
+
+        if fp_logits is None or first_bits is None:
+            raise ValueError("the PubChem channel needs FPNet logits from weights that carry their bit selection")
+        pc_params = pubchem_params or pubchem_channel.PubChemParams()
+        lib_max = {m: max((score for _key, score in hits), default=0.0) for m, hits in lib_predictions.items()}
+        tasks, pool_best = [], {}
+        for molecule_id, z in fp_logits.items():
+            mass = masses.get(molecule_id, np.nan)
+            if z is None or np.isnan(mass) or lib_max.get(molecule_id, 0.0) >= pc_params.lib_tau:
+                continue
+            rows = pool_mod.window(pool, mass, pc_params.ppm_window, exclude)
+            pool_best[molecule_id] = float(pool_mod.fp_dot(fp_packed[rows], z).max()) if len(rows) else float("nan")
+            tasks.append((molecule_id, mass, z, frozenset(ranked.get(molecule_id, [])[:topn])))
+        lists = pubchem_channel.pubchem_lists(tasks, pubchem_dir, first_bits, pc_params, pubchem_workers, log)
+        ranked, pubchem_smiles, stats = pubchem_channel.apply_channel(ranked, lists, lib_max, pool_best, pc_params, topn)
+        log(f"pubchem channel done with {pc_params}: {stats}")
 
     structure_table = structure_mass_table(meta)
-    masses = molecule_masses(test_df)
     ranked_keys = {
         molecule_id: pad_with_nearest_mass(
             ranked.get(molecule_id, []), masses.get(molecule_id, np.nan), structure_table, topn
@@ -302,6 +327,7 @@ def build_channel2_submission(
     # Train's own SMILES win over the pool's for shared keys: the pool keeps COCONUT's
     # form, and the metric's tautomer canonicalization maps the two forms to different
     # keys for 0.7% of the 26,262 train structures also in COCONUT (2,000-sample check).
-    smiles_lookup = dict(zip(pool.inchikey14, pool.smiles))
+    smiles_lookup = dict(pubchem_smiles)
+    smiles_lookup.update(zip(pool.inchikey14, pool.smiles))
     smiles_lookup.update(channel1.inchikey14_to_smiles(meta))
     return format_submission(test_df["molecule_id"], ranked_keys, smiles_lookup, topn)

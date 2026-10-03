@@ -6,7 +6,8 @@ se decidió**; las cifras de LB son del leaderboard público.
 
 ## 1. Dónde estamos
 
-- **Configuración adoptada desde 2026-10-02: LB 0.330** = la de 0.317 + término ISDB positivo y negativo (u = 8,
+- **Configuración adoptada desde 2026-10-03: LB 0.336** = la de 0.330 con FPNet R1+R2 reentrenadas con todo train (`RUN = "r1r2_full"`, kernel v27; pesos `fpnet_{s,m}_ctr_aug_full.pt`; ver 4d y la hoja 2026-10-03). Ojo: con estos pesos report A/B están dentro del entrenamiento; las medidas locales siguen haciéndose con R1+R2 antiguos. v23 (0.330) queda como alternativa para los envíos finales.
+- **Configuración anterior (2026-10-02): LB 0.330** = la de 0.317 + término ISDB positivo y negativo (u = 8,
   `ISDB_FILES` = positivo + negativo, kernel v23; ver 4b). v22 (solo positivo) 0.327. Antes: **0.317** — Canal 1 (búsqueda en librería, entropía) + Canal 2 (candidatos del pool
   COCONUT + train, propagación por análogos) + FPNet R1+R2 (vistas simple y fusionada promediadas), fórmula
   `lib + 16·análogos + 4·z_FPNet`, compuerta de librería 0.8. Kernel `alherma7/casmi2026-fpnet-submission`
@@ -218,6 +219,8 @@ se decidió**; las cifras de LB son del leaderboard público.
    **Resultado (2026-10-02): LB 0.327** (kernel v22) ≥ 0.317 → **adoptado**; nueva configuración de referencia
    (r1r2 + ISDB positivo u = 8). +0.010 está dentro del ruido de un envío (~0.013), pero va en la dirección de
    report A (+0.021) y report B (+0.0065) y dentro del rango previsto (0.325-0.335).
+4c. **[2026-10-03] Combinación de señales de la fórmula** (`docs/research/2026-10-02-combination-experiment-sheet.md`, sección Resultado; `scripts/dump_combination_components.py`, `scripts/combination_rules.py`): techo con oráculo +0.082 → diagnóstico hecho. Reglas de combinación (peso de FPNet por confianza, análogos estandarizados, fusión por puestos): ninguna pasa en A y B → **cerrado**; cuando la verdad pierde, FPNet prefiere a la verdad solo en el 25 % (A) / 6 % (B) de los casos (el límite son las señales). Único resultado sostenido: más peso a ISDB; v=4, w=24, u=16 da A mezcla +0.027 [+0.016, +0.039], B +0.006 [+0.000, +0.012] (45 combinaciones miradas). **Sonda de LB (v25, w=24, u=16): 0.327 < 0.330 → no adoptada**, kernel de vuelta a w=16, u=8; línea cerrada.
+4d. **[2026-10-03] Alcance: moléculas fuera del pool** (`docs/research/2026-10-03-reach-experiment-sheet.md`). (1) Canal PubChem con puestos fijos (`src/pubchem_channel.py`, tabla de 90.6 M estructuras fuera del pool, `scripts/pubchem_channel_report.py`): seguro en forma conservadora (equilibrio 5–7 % en A y B) pero neto esperado +0.001 a +0.006 (FPNet pone la verdad 1.ª entre las de solo-PubChem el 15–24 % de las veces); puestos agresivos solo si > 18–30 % del test está fuera del pool y en PubChem. Listo en el kernel (`PUBCHEM_SLOTS`), sin subir. (2) FPNet con todo train: `--full-train`, kernels `fpnet_train_{s,m}_ctr_aug_full`, ~5.5 h GPU, `RUN = "r1r2_full"`; sin lanzar. (3) Candidatos generados: premisa medida, alcance 6–11 % con análogos de otra fuente → no construir (`2026-10-03-generation-experiment-sheet.md`). Corrige el diagnóstico de la mañana: recuperar moléculas fuera del pool vale poco con lo que tenemos; la ventaja pública está en ordenar (simuladores, red con todo train, fusión).
 5. **Ranker de evidencia, paso 2** (quitar la compuerta, grupos de Clase 1 realistas timsTOF, agregados de librería
    entre espectros al estilo Özer): solo si reaparece señal suficiente (paso 1 dio +0.012).
 4b. **[2026-10-02] Ampliar ISDB** (`docs/research/2026-10-02-isdb-coverage.md`, `simlib.MultiLibrary`; regla

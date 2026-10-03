@@ -22,6 +22,11 @@ def training_keys(all_keys, cohorts: dict) -> set:
     return set(all_keys) - held
 
 
+def all_keys(cohorts: dict) -> set:
+    """Every structure of every cohort: the training set of a full-train run, which holds nothing out."""
+    return set().union(*map(set, cohorts.values()))
+
+
 def assert_no_leak(train_keys, cohorts: dict) -> None:
     train_keys = set(train_keys)
     leaks = {name: sorted(train_keys & set(keys))[:5] for name, keys in cohorts.items() if train_keys & set(keys)}
