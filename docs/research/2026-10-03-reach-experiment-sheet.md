@@ -169,3 +169,11 @@ nueva) un generador de 61 ediciones con análogos ideales alcanza la estructura 
   pero va en la dirección del +0.013 público. Coste: no queda cohorte reservada sin ver por la red, así que report A
   y B ya no sirven para juzgar cambios con estos pesos (para medir en local hay que usar R1+R2 antiguos).
   v23 (0.330) queda como candidata alternativa para los 2 envíos finales.
+- **Canal PubChem (v29 = v27 + `PUBCHEM_SLOTS = (5, 10, 15, 20, 25)`): LB 0.336** = v27. Listón pre-registrado
+  (≥ 0.336) cumplido por empate → **adoptado, sin ganancia demostrada**. Es lo que predecía la medida local: neto
+  esperado +0.001 a +0.006, y el LB solo muestra tres decimales, así que el envío ni confirma ni desmiente el canal;
+  solo descarta un daño ≥ 0.001. En el log de la ejecución visible el canal no actúa (`untouched: 400`, todas las
+  moléculas visibles tienen acierto de librería) y la autocomprobación pasa (12 de 12 moléculas con lista, 3.2 s por
+  molécula); que haya actuado en el test oculto no se puede ver. v27 (sin PubChem) queda como alternativa equivalente
+  para los envíos finales. Los puestos agresivos (2, 4, …) siguen sin justificarse: pierden salvo que > 18–30 % del
+  test esté fuera del pool y dentro de PubChem, y este envío no aporta evidencia de eso.

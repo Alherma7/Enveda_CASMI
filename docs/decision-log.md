@@ -7,6 +7,28 @@ se decidió**; las cifras de LB son del leaderboard público.
 ## 1. Dónde estamos
 
 - **Configuración adoptada desde 2026-10-03: LB 0.336** = la de 0.330 con FPNet R1+R2 reentrenadas con todo train (`RUN = "r1r2_full"`, kernel v27; pesos `fpnet_{s,m}_ctr_aug_full.pt`; ver 4d y la hoja 2026-10-03). Ojo: con estos pesos report A/B están dentro del entrenamiento; las medidas locales siguen haciéndose con R1+R2 antiguos. v23 (0.330) queda como alternativa para los envíos finales.
+- **Canal PubChem encima (kernel v29, `PUBCHEM_SLOTS = (5, 10, 15, 20, 25)`, dataset `casmi2026-pubchem`): LB 0.336**, empate con v27 → adoptado por el listón pre-registrado (≥ 0.336), sin ganancia demostrada (esperado +0.001 a +0.006, invisible a tres decimales). v27 queda como alternativa equivalente. Detalle en la hoja 2026-10-03, "Envíos".
+- **Rumbo desde 2026-10-04 (acordado con el usuario): parar experimentos y envíos hasta recuperar el suelo.**
+  Diagnóstico: desde el 2026-10-01 todo se midió con scripts y hojas, sin notebooks (el 09 quedó como esqueleto; ya
+  relleno) y sin literatura (`RESOURCES.md` no se actualiza desde el 09-26); las decisiones recientes se apoyan en
+  notebooks públicos, medidas propias y envíos de prueba, y cada mejora adoptada desde 0.317 (+0.010, +0.003, +0.006,
+  +0.000) cabe dentro del ruido de un envío (~0.013). El objetivo es mejorar el score **sin perder el aprendizaje**.
+  Plan, en este orden:
+  1. **Notebooks de recuperación**, solo lectura de tablas ya guardadas, formato de cuatro partes, los ejecuta el
+     usuario: `10_isdb_fpnet` (escalera del LB, ISDB, FPNet, predicción local frente a LB), `11` (combinación de
+     señales), `12` (PubChem, generación y síntesis). El 12 cierra con la **tabla de descartes**: qué evidencia cerró
+     cada línea, si supera el ruido y si es nuestra o del foro. Descartes a revisar ahí: el ranker (falló en nuestras
+     cuatro variantes pero el público de Özer da 0.354 con uno; al nuestro le faltaba señal nueva) y el simulador
+     ICEBERG (apartado por instalación en Windows, no por evidencia).
+  2. **Revisión de literatura antes de elegir la siguiente línea**, anotada en `RESOURCES.md`, con los mismos
+     criterios para todas (ganancia documentada y en qué condiciones, licencia, si cabe en el kernel):
+     (a) simuladores de espectros que puntúen todos los candidatos; (b) modelos que generan la molécula desde cero
+     para la Clase 3 (MS2Mol, DiffMS…), que apenas hemos tocado: solo la premisa de derivación de análogos del
+     2026-10-03; (c) qué hicieron los ganadores de CASMI 2017 y 2022 y qué de eso es legal y viable aquí
+     (SIRIUS/CSI:FingerID: comprobar licencia y dependencia de NIST).
+  3. **Regla fija desde ahora:** hoja de experimento → script que guarda tablas → notebook que ejecuta el usuario →
+     decisión. Cada línea declara su base: artículo, notebook público/foro o solo medida propia. Solo apuestas que
+     añadan información nueva con efecto documentado ≥ 0.02; nada de retoques por debajo del ruido.
 - **Configuración anterior (2026-10-02): LB 0.330** = la de 0.317 + término ISDB positivo y negativo (u = 8,
   `ISDB_FILES` = positivo + negativo, kernel v23; ver 4b). v22 (solo positivo) 0.327. Antes: **0.317** — Canal 1 (búsqueda en librería, entropía) + Canal 2 (candidatos del pool
   COCONUT + train, propagación por análogos) + FPNet R1+R2 (vistas simple y fusionada promediadas), fórmula

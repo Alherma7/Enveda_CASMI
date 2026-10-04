@@ -76,7 +76,8 @@ W_PROBE = None  # w = 24 with ISDB_U = 16: LB 0.327 < 0.330 (v25, 2026-10-03), n
 # PubChem-only channel (docs/research/2026-10-03-reach-experiment-sheet.md; dataset alherma7/casmi2026-pubchem, built by
 # scripts/build_pubchem_tier.py): PubChem structures outside the pool, ranked by FPNet, at fixed slots of molecules
 # the library does not recognise. None = off (reference v23). Needs RDKit (wheel from casmi2026-mist).
-PUBCHEM_SLOTS = None  # e.g. (4, 8, 12, 16, 20)
+PUBCHEM_CHECK_N = 12  # molecules of the commit-run self-check (see below)
+PUBCHEM_SLOTS = (5, 10, 15, 20, 25)  # v29, 2026-10-03: LB 0.336 = v27 (tie), adopted by the pre-registered bar (>= 0.336); None = v27
 VIEWS, FP_NAME = RUNS[RUN]
 params = channel2.SHIPPED_PARAMS if V_PROBE is None else dataclasses.replace(channel2.SHIPPED_PARAMS, v=V_PROBE)
 if FP_MAX_LIB is not None:
@@ -137,6 +138,26 @@ if PUBCHEM_SLOTS is not None:
     pubchem_dir = find_one("pc_mass.npy").parent
     pubchem_params = pubchem_channel.PubChemParams(slots_gentle=tuple(PUBCHEM_SLOTS))
     print(f"PubChem channel: {pubchem_dir}, {pubchem_params}", flush=True)
+    # Self-check: the visible test is drawn from train, so every molecule has a library hit and the channel never
+    # runs on a commit. Rank PUBCHEM_CHECK_N windows with random logits here (result discarded) so the RDKit wheel,
+    # the memory-mapped tier and the worker pool are exercised before the hidden rerun.
+    import numpy as np
+    import pandas as pd
+
+    from src import fpnet
+
+    check_bits = fpnet.load_checkpoint(find_one(VIEWS[0][0]), "cpu")[1]
+    check_test = pd.read_parquet(find_one("test.parquet"), columns=["molecule_id", "precursor_mz", "adduct"])
+    check_masses = [(m, x) for m, x in submission.molecule_masses(check_test).items() if not np.isnan(x)][:PUBCHEM_CHECK_N]
+    rng = np.random.default_rng(0)
+    check_start = time.time()
+    check_lists = pubchem_channel.pubchem_lists(
+        [(m, x, rng.normal(size=len(check_bits)).astype(np.float32), frozenset()) for m, x in check_masses],
+        pubchem_dir, check_bits, pubchem_params, 4, lambda message: print(message, flush=True))
+    listed = [len(v) for v in check_lists.values()]
+    print(f"PubChem self-check: {len(listed)} molecules, {sum(n > 0 for n in listed)} with a list, "
+          f"{(time.time() - check_start) / max(len(listed), 1):.1f} s per molecule", flush=True)
+    assert listed and max(listed) > 0, "PubChem self-check produced no candidates"
 
 start = time.time()
 frame = submission.build_channel2_submission(

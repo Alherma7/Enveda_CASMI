@@ -8,7 +8,7 @@
   "enable_gpu": false,
   "enable_tpu": false,
   "enable_internet": false,
-  "dataset_sources": ["alherma7/casmi2026-src", "alherma7/casmi2026-pool", "alherma7/casmi2026-fpnet", "prvsiyan/casmi26-fp-models-v2", "alherma7/casmi2026-ranker", "alherma7/casmi2026-mist", "alherma7/casmi2026-isdb"],
+  "dataset_sources": ["alherma7/casmi2026-src", "alherma7/casmi2026-pool", "alherma7/casmi2026-fpnet", "prvsiyan/casmi26-fp-models-v2", "alherma7/casmi2026-ranker", "alherma7/casmi2026-mist", "alherma7/casmi2026-isdb", "alherma7/casmi2026-pubchem"],
   "competition_sources": ["enveda-CASMI26-molecule-id-mass-spectra"],
   "kernel_sources": []
 }
