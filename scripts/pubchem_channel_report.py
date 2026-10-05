@@ -220,7 +220,8 @@ def evaluate_design(t: pd.DataFrame, gentle, aggressive=None, rel=np.inf, tau=0.
     return cost, benefit
 
 
-def analyze():
+def analyze(save=False):
+    saved = []
     frames = {c: pd.read_parquet(OUT / f"rows_{c}.parquet") for c in ("A", "B") if (OUT / f"rows_{c}.parquet").exists()}
     for cohort, t in frames.items():
         t["base_rank"] = t["base_rank"].fillna(np.inf)
@@ -247,7 +248,8 @@ def analyze():
             for tau in (0.8, 0.9):
                 cost, benefit = evaluate_design(t, tau=tau, **kw)
                 per = t.assign(cost=cost, benefit=benefit).groupby(["cond", "molecule"])[["cost", "benefit"]].mean()
-                rec = {"design": name, "lib_tau": tau}
+                rec = {"design": name, "lib_tau": tau, "slots": ",".join(map(str, kw["gentle"])),
+                       "conditional": "aggressive" in kw}
                 for cond in per.index.get_level_values("cond").unique():
                     rec[f"cost_{cond}"] = per.xs(cond)["cost"].mean()
                 c2_name = "A2" if cohort == "A" else "B2"
@@ -259,6 +261,9 @@ def analyze():
                     rec[f"net@{share:.0%}"] = loss + share * rec["benefit_RR"]
                 out.append(rec)
         print(pd.DataFrame(out).round(4).to_string(index=False))
+        saved.append(pd.DataFrame(out).assign(cohort=cohort))
+    if save:  # read by notebooks/12_reach_and_discards.ipynb
+        pd.concat(saved).to_csv(OUT / "designs.csv", index=False)
 
 
 def main():
@@ -267,8 +272,9 @@ def main():
     parser.add_argument("--workers", type=int, default=12)
     parser.add_argument("--limit", type=int, default=None, help="molecules (smoke test only)")
     parser.add_argument("--analyze", action="store_true")
+    parser.add_argument("--save", action="store_true", help="with --analyze: write the design table to designs.csv")
     args = parser.parse_args()
-    analyze() if args.analyze else run(args)
+    analyze(args.save) if args.analyze else run(args)
 
 
 if __name__ == "__main__":

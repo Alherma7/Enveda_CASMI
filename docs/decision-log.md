@@ -20,6 +20,14 @@ se decidió**; las cifras de LB son del leaderboard público.
      cada línea, si supera el ruido y si es nuestra o del foro. Descartes a revisar ahí: el ranker (falló en nuestras
      cuatro variantes pero el público de Özer da 0.354 con uno; al nuestro le faltaba señal nueva) y el simulador
      ICEBERG (apartado por instalación en Windows, no por evidencia).
+     **Hecho el 2026-10-05:** notebooks 09, 10, 11 (`11_combination`) y 12 (`12_reach_and_discards`) ejecutados por
+     el usuario y con hallazgos rellenos. Las tablas del 11 y del 12 salen de `scripts/combination_rules.py --save`
+     y `scripts/pubchem_channel_report.py --analyze --save`. Síntesis (notebook 12, apartado 5): de 0.336, 0.317
+     está demostrado y los últimos 0.019 son probables; falta una **señal de ordenación nueva** (no candidatos, ni
+     pesos, ni otra forma de combinar, ni más red del mismo tipo); las ideas públicas reimplementadas suman 0.172 de
+     LB y las propias 0.013; la hipótesis "FPNet v2 es mejor red y la frena la fórmula" baja a no demostrada
+     (+0.007 ± 0.008 con FPNet sola). La columna "origen" de la tabla de descartes está pendiente de revisión por
+     el usuario.
   2. **Revisión de literatura antes de elegir la siguiente línea**, anotada en `RESOURCES.md`, con los mismos
      criterios para todas (ganancia documentada y en qué condiciones, licencia, si cabe en el kernel):
      (a) simuladores de espectros que puntúen todos los candidatos; (b) modelos que generan la molécula desde cero

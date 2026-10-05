@@ -331,6 +331,9 @@ nb = {"cells": CELLS, "metadata": {"kernelspec": {"display_name": "casmi2026", "
                                    "language_info": {"name": "python"}}, "nbformat": 4, "nbformat_minor": 5}
 for c in nb["cells"]:
     c["source"] = c["source"].splitlines(keepends=True)
-Path(__file__).resolve().parent.parent.joinpath("notebooks/10_isdb_fpnet.ipynb").write_text(
-    json.dumps(nb, ensure_ascii=False, indent=1), encoding="utf-8")
+out = Path(__file__).resolve().parent.parent / "notebooks/10_isdb_fpnet.ipynb"
+# The notebook was run and its findings filled by hand on 2026-10-05: never regenerate over that.
+if out.exists() and "_(pendiente de ejecución)_" not in out.read_text(encoding="utf-8"):
+    raise SystemExit(f"{out} already has findings filled in; delete it first if you really want to rebuild it")
+out.write_text(json.dumps(nb, ensure_ascii=False, indent=1), encoding="utf-8")
 print("written")

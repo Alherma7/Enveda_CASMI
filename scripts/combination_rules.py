@@ -4,9 +4,13 @@ Reads data/processed/bench/combination_components_<cohort>.pkl (scripts/dump_com
   1. the reference RR (lib + 16 analog + 4 z(FPNet) + 8 ISDB, gate 0.8) and each term alone;
   2. which term hands the win to a wrong candidate when the truth is not first (Class-2 condition);
   3. the per-molecule oracle ceiling of each weight (v, w, u), one at a time;
-  4. one- and two-parameter rules against the reference, per molecule and paired.
+  4. one- and two-parameter rules against the reference, per molecule and paired;
+  5. the joint grid of the three weights (v, w, u) against the reference.
 
-    python scripts/combination_rules.py [--cohort A|B] [--smoke]
+    python scripts/combination_rules.py [--cohort A|B] [--smoke] [--save]
+
+--save writes each table to data/processed/bench/combination_{terms,blame,oracle,rules,grid}_<cohort>.csv
+(read by notebooks/11_combination.ipynb).
 """
 import argparse
 import pickle
@@ -93,9 +97,17 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--cohort", choices=("A", "B"), default="A")
     parser.add_argument("--smoke", action="store_true")
+    parser.add_argument("--save", action="store_true")
     args = parser.parse_args()
-    name = f"combination_components_{args.cohort}" + ("_smoke" if args.smoke else "") + ".pkl"
-    with open(config.DATA_PROCESSED_DIR / "bench" / name, "rb") as fh:
+    bench = config.DATA_PROCESSED_DIR / "bench"
+    suffix = f"_{args.cohort}" + ("_smoke" if args.smoke else "")
+
+    def save(frame, kind):
+        if args.save:
+            frame.to_csv(bench / f"combination_{kind}{suffix}.csv", index=False)
+
+    name = f"combination_components{suffix}.pkl"
+    with open(bench / name, "rb") as fh:
         rows = pickle.load(fh)
     tags = sorted({r["cond"] for r in rows}, reverse=True)  # A2 before A1
     live = [r for r in rows if "lib" in r and r["fp"] is not None]
@@ -121,6 +133,7 @@ def main():
     t = table(solo).groupby(["rule", "cond", "molecule"])["rr"].mean().groupby(["rule", "cond"]).mean().unstack("cond")
     print("\n1. mean RR@25, reference and terms alone / removed:")
     print(t.loc[list(solo)].round(4).to_string())
+    save(t.loc[list(solo)].assign(mixed=mixed(t.loc[list(solo)], tags)).reset_index(), "terms")
 
     # 2. who hands the win to the wrong candidate (Class-2 condition, ungated truth not first)
     blame = []
@@ -139,6 +152,7 @@ def main():
         blame.append({"decider": max(parts, key=parts.get), **parts,
                       "fp_prefers_truth": parts["fpnet"] < 0, "analog_prefers_truth": parts["analog"] < 0})
     b = pd.DataFrame(blame)
+    save(b, "blame")
     print(f"\n2. truth not first in {len(b):,} {tags[0]} molecule-draws; term with the largest (winner - truth) contribution:")
     print(b["decider"].value_counts().to_string())
     print(b.groupby("decider")[["lib", "analog", "fpnet", "isdb"]].median().round(2).to_string())
@@ -150,28 +164,49 @@ def main():
              "w": [("w", x) for x in (0.0, 2.0, 4.0, 8.0, 16.0, 32.0, 64.0, 1000.0)],
              "u": [("u", x) for x in (0.0, 2.0, 4.0, 8.0, 16.0, 32.0, 1000.0)]}
     print("\n3. oracle per molecule (best value of ONE weight, same for the molecule's draws), delta vs reference:")
+    oracle = []
     for knob, grid in grids.items():
         fns = {f"{k}={x:g}": (lambda r, f, k=k, x=x: base_score(r, **{k: x})) for k, x in grid}
         per = table(fns).groupby(["cond", "molecule", "rule"])["rr"].mean().unstack("rule")
         ref_col = f"{knob}={dict(v=V, w=W, u=U)[knob]:g}"
         gain = (per.max(axis=1) - per[ref_col]).unstack("cond")
+        oracle.append({"weight": knob, **{c: gain[c].mean() for c in tags}, "mixed": mixed(gain, tags).mean()})
         print(f"  {knob}: " + " | ".join(f"{c} +{gain[c].mean():.4f}" for c in tags) + f" | mixed +{mixed(gain, tags).mean():.4f}"
               + "   global best: " + ", ".join(f"{c} {per.xs(c).mean().idxmax()} ({per.xs(c).mean().max() - per.xs(c)[ref_col].mean():+.4f})" for c in tags))
 
+    save(pd.DataFrame(oracle), "oracle")
+
+    def against_reference(fns):
+        per = table(fns).groupby(["rule", "cond", "molecule"])["rr"].mean()
+        ref = per.xs("ref").unstack("cond")
+        out = []
+        for n in fns:
+            if n == "ref":
+                continue
+            delta = per.xs(n).unstack("cond") - ref
+            m = mixed(delta, tags).dropna()
+            lo, hi = evaluate.paired_bootstrap_ci(m.to_numpy(), random_state=config.RANDOM_STATE)
+            out.append({"rule": n, **{c: delta[c].mean() for c in tags}, "mixed": m.mean(), "ci_low": lo, "ci_high": hi})
+        return ref, pd.DataFrame(out)
+
     # 4. rules
-    fns = rules(med)
-    per = table(fns).groupby(["rule", "cond", "molecule"])["rr"].mean()
-    ref = per.xs("ref").unstack("cond")
-    out = []
-    for n in fns:
-        if n == "ref":
-            continue
-        delta = per.xs(n).unstack("cond") - ref
-        m = mixed(delta, tags).dropna()
-        lo, hi = evaluate.paired_bootstrap_ci(m.to_numpy(), random_state=config.RANDOM_STATE)
-        out.append({"rule": n, **{c: delta[c].mean() for c in tags}, "mixed": m.mean(), "ci_low": lo, "ci_high": hi})
+    ref, out = against_reference(rules(med))
     print("\n4. rules, delta vs reference (" + " | ".join(f"{c} {ref[c].mean():.4f}" for c in tags) + f" | mixed {mixed(ref, tags).mean():.4f}):")
-    print(pd.DataFrame(out).round(4).to_string(index=False))
+    print(out.round(4).to_string(index=False))
+    save(out, "rules")
+
+    # 5. joint grid of the three weights
+    fns = {"ref": lambda r, f: base_score(r)}
+    for v in (2.0, 3.0, 4.0):
+        for w in (16.0, 24.0, 32.0):
+            for u in (8.0, 12.0, 16.0, 24.0, 32.0):
+                if (v, w, u) != (V, W, U):
+                    fns[f"{v:g},{w:g},{u:g}"] = lambda r, f, v=v, w=w, u=u: base_score(r, w=w, v=v, u=u)
+    _, out = against_reference(fns)
+    out[["v", "w", "u"]] = out["rule"].str.split(",", expand=True).astype(float)
+    print(f"\n5. joint grid (v, w, u), {len(out) + 1} combinations with the reference, delta vs reference:")
+    print(out.sort_values("mixed", ascending=False).round(4).to_string(index=False))
+    save(out, "grid")
 
 
 if __name__ == "__main__":
