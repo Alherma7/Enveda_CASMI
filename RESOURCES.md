@@ -572,3 +572,130 @@ labelled with how much of it was read: **[full]** = full text/PDF read directly,
 **Local external dataset:** CASMI 2017 (natural products, Waters SYNAPT QTOF) is in `data/external/casmi2017/`
 (gitignored). 220 of its 243 challenges (90.5%; 170 unique molecules) are already in `train.parquet` by inchikey14, so it
 is independent in measurement but not in chemistry — see `[[reference-casmi2017-external-data]]` in project memory.
+
+
+## Literature review before choosing the next line (added 2026-10-05)
+
+Step 2 of the 2026-10-04 plan (`docs/decision-log.md` section 1). Notebooks 09-12 concluded that what is missing is a
+**new ordering signal** (not candidates, weights, a different combination or more of the same network). Every
+candidate below is judged with the same four criteria: (1) it adds information we do not have; (2) it has a
+documented effect >= 0.02 on a comparable problem; (3) it can be measured on report A and report B before a
+submission; (4) its licence is compatible with the host's rulings and it fits in the Kaggle kernel.
+
+**Reading depth:** everything in this section was read through automated page summaries (arXiv HTML, bioRxiv full
+text, GitHub READMEs, results pages) on 2026-10-05, not line by line. Numbers are as extracted; each must be
+re-checked in the source before it is used to justify compute. PMC and nature.com pages were blocked.
+
+### (a) Forward spectrum simulators that score every candidate
+
+- **ICEBERG 2.x — Wang, Manjrekar et al. 2025, *Neural Spectral Prediction for Structure Elucidation with Tandem
+  Mass Spectrometry*, bioRxiv 10.1101/2025.05.28.656653 [full text, summarised].** Two-stage graph model: generate
+  the likely fragments, then predict their intensities; conditioned on collision energy, adduct and polarity.
+  Retrieval among **all PubChem structures with the query's formula** (thousands of candidates, our PubChem-window
+  situation): top-1 on NIST'20 [M+H]+ rises from 25.1% to 40.0% (random split) and from 22.9% to 33.5% (scaffold
+  split); 92% of truths in the top 10. Gains attributed to collision energy, negative mode/adducts, charge-migration
+  modelling and a contrastive fine-tuning for ranking. Scope: molecules < 1,500 Da, common elements.
+- **GLACIER — Wang et al. 2026, *GLACIER: Rethinking Mass Spectrum Prediction as an Object Detection Problem*,
+  arXiv 2606.29161 [HTML, summarised].** Same group, single-stage. MassSpecGym retrieval (up to 256 candidates):
+  top-1 69.95% (same mass) / 49.88% (same formula) vs 63.95% / 44.35% for ICEBERG 2.0 and 46.64% / 31.93% for
+  FraGNNet. NIST'20 random split top-1 0.525 with contrastive fine-tuning vs 0.335 for ICEBERG 2.0. **1.3 ms per
+  spectrum on GPU, 7.95x faster than ICEBERG** (10.8 ms). The paper does not state whether checkpoints are public.
+- **Code and weights:** both live in `github.com/coleygroup/ms-pred` (MIT). ICEBERG checkpoints trained on
+  **MassSpecGym are public**; NIST-trained ones are only handed out with proof of a NIST licence. Needs DGL and is
+  documented for Linux/macOS (our 09-30 install failure was on Windows; a Kaggle kernel is Linux). Host ruling
+  already on file (project memory, 2026-09-27 and 09-30): MassSpecGym-trained ICEBERG 2.1 checkpoints are eligible,
+  NIST-trained ones mean disqualification.
+- **FIORA — BAM (`github.com/BAMeScience/fiora`), *Nature Communications* 2025, PMC11889238 [abstract + README
+  only].** Predicts
+  fragment probabilities from the local neighbourhood of each bond; claims better spectra than ICEBERG and CFM-ID.
+  MIT licence, PyTorch-based without DGL, trained on **MSnLib** (open). Limits: single fragmentation events only,
+  [M+H]+ / [M-H]- / [M]+ / [M]- precursors. **No retrieval or candidate-ranking number found**, and MSnLib has not
+  been put to the host. A fallback if DGL blocks ICEBERG, not a first choice.
+- **Caveat that discounts all published retrieval numbers — *MassSpecGym in the Wild*, arXiv 2606.19624 [HTML,
+  summarised].** An audit of 26 papers found evaluation problems in at least 17. Relevant figures: a
+  spectrum-blind baseline that keeps PubChem's default order reaches 49.98% Hit@1 on the benchmark's candidate sets;
+  three methods fell from 64-99% to 7-8% once SMILES were canonicalised; in the corrected table (formula known)
+  **ICEBERG as a forward model is 36.18% Hit@1**. So the 64-70% figures above should not be read at face value.
+- **The same audit reports the largest effect found in this review:** a spectrum-to-fingerprint encoder (MIST)
+  reaches **9.57% retrieval Hit@1 without synthetic data and 53.76% when its training set is augmented with
+  ICEBERG-simulated spectra, in the leakage-free setting** (67.75% when the simulator had seen the test data). That
+  is the forward model used as a **data generator for the fingerprint network**, not as a scoring term. It is also
+  what the forum hint "train a SMILES-to-MS/MS predictor too" points at
+  (`discussion/SOLUTIONS/trick train a smiles to MSMS predictor too.txt`).
+- **Audit section 4.2, Table 1, Table 3 and appendix A.2 read in the original text (2026-10-05), which confirms the
+  figures and adds four things that matter for us:**
+  - The 9.57% is **the MIST number originally reported with MassSpecGym, not a controlled rerun**: the augmented
+    MIST is a modified implementation (hidden size 640, EMA, cosine schedule, 150 epochs). The jump mixes
+    augmentation with a better-trained encoder; the paper has no same-code, no-augmentation row.
+  - Scale and mix: 435,072 PubChem structures simulated at several collision energies = 2,333,510 synthetic pairs,
+    mixed with 194,119 experimental pairs at **8% experimental / 92% synthetic**. Our ISDB attempt was the opposite
+    mix (148k synthetic into 2.31M experimental, about 6% synthetic) with CFM-ID.
+  - Same benchmark, formula known, Hit@1 / @5 / @20: **ICEBERG as a scorer 36.18 / 60.70 / 78.83**; **MIST trained
+    with ICEBERG spectra 53.76 / 65.32 / 74.71**. The fingerprint route wins at rank 1, the forward scorer at rank
+    20: the two uses are complementary, which supports using one set of simulated spectra for both.
+  - Cost reported: training ICEBERG about 2 h and each MIST about 12 h on one large GPU.
+  - Their "leakage" setting 2 (simulating the test molecules too, 63.85%) is legitimate in this competition for
+    Class 2: the answer is a pool candidate and we may simulate every pool candidate.
+- **Evidence inside this competition (forum and public notebooks, not literature):**
+  - As a scoring term the effect is small: public pipeline 0.354 -> 0.366 with PubChem + ICEBERG together (not
+    separable); ICEBERG/GLACIER weight 0.5 -> 1.0 gave +0.007; our ISDB (CFM-ID) term gave +0.010. All below one
+    submission's noise (~0.013).
+  - `discussion/SOLUTIONS/Lessons from ~30 submissions where the MRR actually goes.txt`: fragmentation evidence is
+    "where we found gains", but offline gains below ~0.03 were invisible on the LB; a +0.065 gain tuned on the
+    evaluation panel was +0.023 on held-out panels and nothing on the LB (0.341 -> 0.336); only about a third of
+    molecules are decided among same-formula isomers, so a panel gain is worth about a third of itself overall.
+  - Our own negative: FPNet R2 trained with 148k ISDB (CFM-ID) spectra, +0.0004 (notebook 10). It differs from the
+    audit's setting in simulator quality and in scale, so it does not settle the question.
+- **Verdict against the four criteria:** (1) yes: structure-dependent evidence for every candidate, where ISDB only
+  covers 149k structures with an older simulator; (2) **as a scoring term no** (+0.007 to +0.012 documented here);
+  **as training data for FPNet the literature effect is large but there is no measurement in this competition**;
+  (3) yes, on both cohorts with the old R1+R2; (4) licence yes for MassSpecGym checkpoints; kernel fit must be
+  shown (simulate offline on Kaggle GPU, ship the spectra as a dataset, as with ISDB).
+
+### (b) Models that generate the molecule from the spectrum (Class 3)
+
+- **Corrected state of the art (same audit):** MIST + MolForge is **10.73% top-1 / 14.48% top-10** on MassSpecGym
+  with the formula given; the 28-31% reported in *One Small Step with Fingerprints* (arXiv 2508.04180) came from a
+  padding-mask bug in batched MIST inference. With perfect fingerprints that decoder reaches 46% top-1: the
+  bottleneck is predicting the fingerprint, i.e. the same network we already have.
+- **DiffMS 2.30% and MADGEN 1.31% top-1** (already in this file). **FRIGID** (Bohde et al., ICML 2026,
+  `github.com/coleygroup/FRIGID`) reports 18% top-1 using a decoder pretrained on hundreds of millions of structures
+  plus a forward model to refine at inference; not independently confirmed in what was read, licence of the weights
+  not checked.
+- **Leakage finding that matches our own:** decoders score far higher when their pretraining set contains molecules
+  with Tanimoto >= 0.7 to the test molecules. Our generation premise check (notebook 12) found the same shape: reach
+  53-55% with same-source analogues, 6-11% without.
+- **Verdict:** (1) yes, the only route to Class 3; (2) no: about 10% top-1 with the formula known, on a benchmark,
+  for an unknown share of the test, and we cannot tell which spectra are Class 3, so generated candidates would enter
+  at tail slots like the PubChem channel did; (3) no real Class-3 examples to measure on; (4) heavy models, licences
+  unchecked. **Not next.** Reopen if the fingerprint network improves a lot (it is the shared bottleneck).
+
+### (c) What won CASMI 2017 and 2022, and what of it is legal here
+
+- **CASMI 2017 (natural products):** SIRIUS + CSI:FingerID (Dührkop) won categories 1, 2 and 4; in category 4 it
+  identified 66 of 198 compounds (33.3%), more than six times the best non-CSI entry (Jena group's results post, via
+  search snippet; the page itself returned 503). The method is fragmentation trees -> predicted fingerprint ->
+  ranking of database candidates: the same design as our FPNet channel.
+- **CASMI 2022** (`fiehnlab.ucdavis.edu/casmi/casmi-2022-results`, 16 participants): best correct 2D structures 38%
+  (Nikolic_KUCA; method not described on the page), then 25% (Nothias, Rutz) and 21% (Mehta). Dührkop led formulas
+  (94%) and compound classes (69%). No evaluation paper found.
+- **Legal status of SIRIUS / CSI:FingerID here:** the web services are for academic use only and need the Jena
+  servers (the kernel has no internet); the predictors are trained on data that includes NIST, which the host has
+  ruled out. **Not usable.** MSNovelist and CANOPUS are served the same way.
+- **Verdict:** nothing new to import. The lesson that transfers is that the winning recipe is the one we already
+  run, so the remaining difference is the quality of the fingerprint predictor and of the structure-dependent
+  evidence, which points back to (a).
+
+### Conclusion of the review
+
+No candidate meets all four criteria as stated. The closest is **(a), a modern forward simulator over all pool
+candidates, used in two ways from one set of simulated spectra**: as a scoring term (documented in this competition
+at +0.007 to +0.012, below the bar on its own) and as training data for FPNet (large effect in the literature,
+unmeasured here, and our one attempt with a weaker simulator was null). Before any build it needs an experiment
+sheet with a cheap premise check: simulate spectra with the MassSpecGym ICEBERG checkpoint for the candidates of
+report A and report B only, and compare that term against the ISDB term on both cohorts, without tuning weights on
+the cohort that judges.
+
+Open checks before relying on any number above: read arXiv 2606.19624 in full (which MIST / ICEBERG settings the
+9.57% -> 53.76% refers to, and how many simulated spectra); confirm GLACIER checkpoints and their training data;
+confirm which ICEBERG / GLACIER weights the public Kaggle datasets contain (NIST-trained would be ineligible).

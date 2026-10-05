@@ -1,0 +1,6 @@
+{
+  "title": "casmi2026-iceberg-inputs",
+  "id": "alherma7/casmi2026-iceberg-inputs",
+  "licenses": [{"name": "other"}],
+  "description": "Inputs to simulate MS/MS spectra with ICEBERG 2.1 for the CASMI 2026 local cohorts (experiment sheet 2026-10-05). iceberg_gen.ckpt / iceberg_inten.ckpt: the public MassSpecGym-trained ICEBERG 2.1 checkpoints (msg_all workflow) from github.com/coleygroup/ms-pred (MIT), unchanged. candidates.tsv: candidate structures of report A / report B (inchikey14, smiles, neutral_mass), derived from the competition's candidate pool, so this dataset stays private."
+}
