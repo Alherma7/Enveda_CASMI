@@ -2,6 +2,14 @@
 
 **Estado: borrador para la próxima sesión. Nada lanzado. Pendiente de aprobar por el usuario.**
 
+**Decisiones pendientes del usuario al empezar la próxima sesión** (sin respuesta a 2026-10-05):
+
+1. Horas de GPU: las dos variantes (6 h) o solo la variante "como en el test" (3 h).
+2. Si un fallo aquí cuenta como el fallo 2 de 2 de la línea del simulador y la cierra (regla 3).
+3. Permiso para subir los espectros simulados como dataset privado de Kaggle desde su cuenta.
+
+Antes de pedirlas, Claude resuelve las tres comprobaciones de "Decisiones de diseño abiertas".
+
 Es el "paso 2b" de la hoja `2026-10-05-iceberg-experiment-sheet.md`, que quedó sin decidir.
 
 ## La pregunta, en llano
