@@ -96,7 +96,7 @@ for c, t in rows.items():
 print(pd.DataFrame(cover).round(1).to_string(index=False))
 
 print("\\nmoléculas de cada cohorte según si el simulador las vio:")
-seen = pd.concat([t.drop_duplicates("molecule").assign(cohorte=c) for c, t in rows.items()])
+seen = pd.concat([t.drop_duplicates("molecule").assign(cohorte=c) for c, t in rows.items()], ignore_index=True)
 print(pd.crosstab(seen["cohorte"], seen["en_massspecgym"]).to_string())
 count = pd.crosstab(seen["cohorte"], seen["simulador"])
 print()
@@ -112,9 +112,12 @@ md("""
 **Qué analizamos:** la puntuación de cada configuración menos la de la referencia, por molécula, con su IC. Por
 separado para moléculas no vistas (las que cuentan) y vistas (solo informativo: ahí el simulador juega con ventaja).
 
-**Qué hallazgo buscamos:** la regla fijada antes de simular: la premisa pasa si **ICEBERG** o **ISDB + ICEBERG** da,
-en las no vistas, report A mezcla ≥ +0.02 con IC > 0 **y** report B > 0 con IC > 0, y la Clase 1 de report A no baja
-más de 0.005. "Sin simulados" sirve de escala: lo que hoy aporta ISDB es el delta de esa fila cambiado de signo.
+**Qué hallazgo buscamos:** la regla fijada antes de simular (con su enmienda, también anterior a simular: report A
+solo tiene 36 moléculas no vistas, así que no decide y report B decide en solitario con el listón subido): la premisa
+pasa si **ICEBERG** o **ISDB + ICEBERG** da, en las no vistas de report B, ≥ +0.02 con IC > 0, y la Clase 1 de
+report A (todas sus moléculas) no baja más de 0.005. Para el envío de sondeo basta con no dañar: delta ≥ 0 en
+report B no vistas y la misma condición de Clase 1. "Sin simulados" sirve de escala: lo que hoy aporta ISDB es el
+delta de esa fila cambiado de signo.
 """)
 code("""
 def bootstrap_ci(values, n=10000, seed=0):
@@ -162,14 +165,18 @@ ax.invert_yaxis()
 plt.tight_layout()
 plt.show()
 
-print("\\nregla fijada, en moléculas no vistas:")
+print("\\nregla fijada (enmienda del 2026-10-05):")
 for s in ("ICEBERG", "ISDB + ICEBERG"):
     r = res[(res["simulador"] == "no vista") & (res["configuración"] == s)].set_index("condición")
-    a_ok = bool(r.loc["mezcla", "delta"] >= 0.02 and r.loc["mezcla", "ic_bajo"] > 0)
-    b_ok = bool(r.loc["B2", "ic_bajo"] > 0)
-    c1_ok = bool(r.loc["A1", "delta"] >= -0.005)
-    print(f"  {s}: report A mezcla ≥ +0.02 con IC > 0: {a_ok} (decide: {bool(decides['A'])}) | "
-          f"report B > 0 con IC > 0: {b_ok} (decide: {bool(decides['B'])}) | Clase 1 ≥ −0.005: {c1_ok}")
+    c1 = res[(res["simulador"] == "todas") & (res["configuración"] == s)].set_index("condición").loc["A1", "delta"]
+    b_ok = bool(r.loc["B2", "delta"] >= 0.02 and r.loc["B2", "ic_bajo"] > 0)
+    c1_ok = bool(c1 >= -0.005)
+    probe_ok = bool(r.loc["B2", "delta"] >= 0 and c1_ok)
+    print(f"  {s}: report B no vistas ≥ +0.02 con IC > 0: {b_ok} (decide: {bool(decides['B'])}) | "
+          f"Clase 1 de report A ≥ −0.005: {c1_ok} | premisa pasa: {b_ok and c1_ok} | "
+          f"condición local del envío de sondeo (no daña): {probe_ok}")
+    print(f"      informativo, report A mezcla no vistas: {r.loc['mezcla', 'delta']:+.4f} "
+          f"[{r.loc['mezcla', 'ic_bajo']:+.4f}, {r.loc['mezcla', 'ic_alto']:+.4f}] (decide: {bool(decides['A'])})")
 """)
 findings()
 

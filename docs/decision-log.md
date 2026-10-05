@@ -37,6 +37,17 @@ se decidió**; las cifras de LB son del leaderboard público.
   3. **Regla fija desde ahora:** hoja de experimento → script que guarda tablas → notebook que ejecuta el usuario →
      decisión. Cada línea declara su base: artículo, notebook público/foro o solo medida propia. Solo apuestas que
      añadan información nueva con efecto documentado ≥ 0.02; nada de retoques por debajo del ruido.
+  4. **Hecho el 2026-10-05: revisión de literatura (`RESOURCES.md`) y primera línea elegida, simulador ICEBERG
+     sobre todos los candidatos** (hoja `docs/research/2026-10-05-iceberg-experiment-sheet.md`, notebook
+     `13_iceberg_premise`). **La premisa no pasa: fallo 1 de 2.** En las 274 moléculas de report B que el simulador
+     no vio al entrenar, ICEBERG +0.005 [−0.005, +0.014] e ISDB + ICEBERG +0.010 [−0.001, +0.022] (listón: ≥ +0.02
+     con IC > 0); en las que sí vio, +0.019 y +0.020 con IC > 0. Clase 1 sin daño. ICEBERG ordena como en la
+     literatura (correcta 1.ª 30 %) pero en nuestros fallos prefiere la correcta el 52 % de las veces (azar 50 %).
+     Lección: cualquier modelo preentrenado con librerías públicas se cruza con report A/B antes de medirlo; report A
+     solo tiene 36 moléculas limpias para modelos entrenados con MassSpecGym. Envío de sondeo: cumple la condición
+     local, pero el usuario decide **no enviarlo** (~20 horas de GPU para simular todo el pool, mejor caso local
+     +0.010). FPNet entrenada con espectros simulados (paso 2b) no queda decidida por este resultado; su hoja es
+     `docs/research/2026-10-05-fpnet-simulated-training-sheet.md`, pendiente de aprobar.
 - **Configuración anterior (2026-10-02): LB 0.330** = la de 0.317 + término ISDB positivo y negativo (u = 8,
   `ISDB_FILES` = positivo + negativo, kernel v23; ver 4b). v22 (solo positivo) 0.327. Antes: **0.317** — Canal 1 (búsqueda en librería, entropía) + Canal 2 (candidatos del pool
   COCONUT + train, propagación por análogos) + FPNet R1+R2 (vistas simple y fusionada promediadas), fórmula

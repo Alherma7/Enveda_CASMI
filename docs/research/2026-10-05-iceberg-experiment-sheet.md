@@ -92,7 +92,8 @@ ISDB?
 
 Al cruzar las cohortes con MassSpecGym (`data/processed/iceberg/massspecgym_folds.csv`): de las 250 moléculas de
 report A, el simulador entrenó con el espectro real de 214 (quedan 36 no vistas: 15 ausentes, 11 de validación y
-10 de test de MassSpecGym); de las 500 de report B entrenó con 209 (quedan 291). Por la regla 3, report A no decide.
+10 de test de MassSpecGym); de las 500 de report B entrenó con 209 (quedan 291; al medir resultaron 274 evaluables,
+ver "Resultado del paso 1"). Por la regla 3, report A no decide.
 Como report B decide en solitario, se sube su listón:
 
 - **La premisa pasa si, en las moléculas no vistas de report B, alguna de las dos configuraciones con ICEBERG da
@@ -113,6 +114,31 @@ Como report B decide en solitario, se sube su listón:
 - Trabajo: 4–6 horas (kernel, librería, script, notebook). Envíos: 0.
 - Riesgo principal: que `ms-pred` no instale en el kernel. Se ve en los primeros 15 minutos; alternativa: FIORA
   (licencia MIT, sin DGL), que habría que consultar antes al organizador.
+
+## Resultado del paso 1 (2026-10-05)
+
+Notebook `notebooks/13_iceberg_premise.ipynb`, ejecutado por el usuario. Tablas:
+`data/processed/iceberg/report_rows_{A,B}.parquet`.
+
+- **Simulación:** 327,372 espectros (99.6 %; el resto, moléculas con carga), 1.5 horas de reloj en T4 × 2
+  (60.5 espectros por segundo). Candidatos con espectro simulado: ISDB 33–36 %, ICEBERG 98–99 %.
+- **Corrección de recuento:** las no vistas de report B son **274**, no 291: 17 de las 500 moléculas de la cohorte
+  no tienen filas en el informe (report B evalúa 483). La regla no cambia.
+- **Report B no vistas (decide):** ICEBERG +0.005 [−0.005, +0.014]; ISDB + ICEBERG +0.010 [−0.001, +0.022].
+  **No llega a +0.02 con IC > 0 → la premisa no pasa. Fallo 1 de 2.**
+- **Report B vistas (informativo):** +0.019 [+0.011, +0.028] y +0.020 [+0.012, +0.029]. La ventaja de haber visto
+  el espectro real es de verdad y explica la mitad del delta del total de report B (+0.011 y +0.014).
+- **Report A:** Clase 1 (todas) −0.004 y −0.003, cumple la regla 2. Mezcla en las 36 no vistas (no decide):
+  −0.033 [−0.076, +0.001] y −0.003 [−0.025, +0.016]. Mezcla en todas: −0.0001 y +0.008, IC con el 0.
+- **Por qué tan poco:** ICEBERG solo ordena como dice la literatura (correcta 1.ª 29.7 %, entre 5 58.9 %, entre 20
+  80.3 % en report B no vistas; auditoría 36/61/79), pero en los casos en que la referencia falla prefiere la
+  correcta al ganador el 52 % de las veces (azar = 50 %). Las cifras de FPNet, análogos e ISDB de esa tabla no son
+  comparables: son las señales que eligieron al ganador equivocado.
+- **Envío de sondeo:** la condición (a) se cumple en las dos configuraciones. Condición (b): todo el pool son unos
+  4.4 millones de espectros, unas 20 horas de GPU de las 30 semanales. **Decisión del usuario (2026-10-05): no se
+  envía.** El mejor caso local es +0.010 y no compensa dos tercios de la cuota semanal.
+- **Paso 2a:** no se abre por esta vía. **Paso 2b** (FPNet entrenada con simulados): no decidido por este resultado;
+  necesita hoja propia.
 
 ## Paso 2 — Solo si el paso 1 pasa (hoja propia; aquí solo el esbozo)
 
