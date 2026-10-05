@@ -1,0 +1,98 @@
+# Hoja de experimento: FPNet entrenada con espectros simulados por ICEBERG (2026-10-05)
+
+**Estado: borrador para la próxima sesión. Nada lanzado. Pendiente de aprobar por el usuario.**
+
+Es el "paso 2b" de la hoja `2026-10-05-iceberg-experiment-sheet.md`, que quedó sin decidir.
+
+## La pregunta, en llano
+
+FPNet es nuestra red: mira un espectro y predice una "huella" de la molécula, que luego se compara con la de cada
+candidato. Aprende de espectros reales, y solo hay espectros reales de unas 275,000 moléculas. Un simulador puede
+fabricar espectros de cualquier molécula. La pregunta es: **si a FPNet le enseñamos también espectros simulados de
+los candidatos, ¿ordena mejor?**
+
+No es lo mismo que lo medido hoy. En el notebook 13 ICEBERG puntuaba candidatos directamente y no pasó. Aquí ICEBERG
+solo fabrica material de estudio para FPNet.
+
+## Base (qué evidencia hay y de quién)
+
+| Evidencia | Origen | Efecto | Por qué no basta |
+|---|---|---|---|
+| Una red parecida (MIST) pasa de 9.6 % a 53.8 % de aciertos a la primera al añadir espectros de ICEBERG | artículo: auditoría de MassSpecGym, arXiv 2606.19624 (leído en el original) | muy grande | el 9.6 % no es una repetición controlada: la versión con simulados es además una red mejor entrenada. Mezcla de 92 % simulados |
+| En el mismo artículo, simular también las moléculas del test da 63.9 % frente a 53.8 % | mismo artículo | +10 puntos | allí es trampa; **aquí es legal para la Clase 2**: la respuesta es un candidato del pool y podemos simular el pool |
+| Pista del foro: "entrena también un predictor de espectros" | foro (`discussion/SOLUTIONS/trick train a smiles to MSMS predictor too.txt`) | sin cifra | sin medida |
+| FPNet (R2) entrenada con 148,000 espectros de ISDB | medida propia (notebook 10, 2026-10-01) | +0.0004 [−0.008, +0.008] | simulador antiguo (CFM-ID), solo 6 % de simulados, y sin los candidatos de las cohortes |
+| ICEBERG solo pone la correcta primera el 30 % de las veces en moléculas que no vio | medida propia (notebook 13) | — | dice que los espectros simulados llevan información; no dice que FPNet la aproveche |
+
+Lectura honesta: el único número grande viene de un artículo y no es una comparación limpia. Nuestro único intento
+propio fue nulo, con un simulador peor y otra mezcla. La probabilidad de pasar el listón es baja o media, no alta.
+
+## Qué se probaría
+
+Se reentrena solo **R2** (la red de vista fusionada), misma semilla y misma configuración que el control "R2
+semilla 1", añadiendo espectros simulados. Así lo único que cambia son los datos, igual que en la prueba de ISDB.
+El mecanismo ya existe (`--extra-keys` en `src/fpnet_train.py`, kernel `kaggle/fpnet_train_m_ctr_aug_isdb`).
+
+Los espectros ya están hechos: los 327,372 de hoy (54,562 estructuras, dos modos, tres energías). **No hace falta
+simular nada más para la premisa.**
+
+Dos brazos, porque responden a preguntas distintas:
+
+- **Brazo T ("como en el test"):** FPNet ve los espectros simulados de **todos** los candidatos de las cohortes,
+  incluida la respuesta correcta. Imita lo que haríamos en el envío (simular el pool entero). Requiere saltarse a
+  propósito la comprobación de fugas del entrenamiento, con una opción explícita.
+- **Brazo I ("limpio"):** igual, pero **sin** las moléculas de las cohortes. Dice si la mejora es aprendizaje general
+  o solo haberle enseñado la respuesta simulada. Aviso: este brazo puede salir negativo por un artefacto (la red
+  memoriza a los competidores y nunca ve a la correcta), así que por sí solo no cierra nada.
+
+**Cómo se mide:** fórmula completa de la referencia local (R1 semilla 1 + R2 nuevo frente a R1 semilla 1 + R2
+semilla 1, v = 4, ISDB a u = 8), en report A y report B, cinco sorteos, con el corte de hoy entre moléculas que el
+simulador vio y no vio. Notebook 14, que ejecuta el usuario.
+
+## Reglas que se fijarían antes de entrenar (a confirmar)
+
+1. **Pasa si el brazo T da, en las 274 moléculas no vistas de report B, ≥ +0.02 con IC > 0**, y la Clase 1 de
+   report A no baja más de 0.005. Mismo listón que hoy. Report A (36 no vistas) solo informa.
+2. El brazo I no decide. Sirve para interpretar: si T pasa e I no, la ganancia depende de simular el pool del test.
+3. Si T no pasa: **fallo 2 de 2 de la línea del simulador y la línea se cierra.** (A confirmar: la hoja anterior
+   decía que 2b "se decidiría aparte"; propongo contarlo como el segundo intento de la misma línea.)
+4. No se ajusta nada después de ver el resultado (ni mezcla, ni pasos, ni peso v).
+
+## Decisiones de diseño abiertas (para resolver al empezar la sesión)
+
+- **Proporción de simulados en cada lote.** Tal cual, los simulados serían el 12 % de los espectros (327,000 frente
+  a 2.31 millones). La prueba de ISDB con 6 % fue nula y el artículo usa 92 %. Propongo fijar **la mitad de cada
+  lote simulada**; hay que comprobar si el muestreo actual lo permite o necesita un cambio pequeño con su test.
+- **Los simulados tienen 100 picos y los reales muchos menos.** Decidir si se recortan al mismo número de picos que
+  usa FPNet (probablemente ya lo hace el preprocesado; comprobarlo).
+- **Comprobar que `scripts/compare_fpnet_report_a.py` mide también report B** con el corte vista / no vista; si no,
+  ampliarlo.
+
+## Coste
+
+- **GPU de Kaggle:** unas 3 horas por brazo (lo que tardó R2), 6 en total, de las 30 semanales. Esta semana se han
+  gastado unas 2 en ICEBERG. Cero horas de simulación.
+- **Trabajo:** 3–5 horas (dataset con los espectros, kernel, opción del brazo T, comparación, notebook 14).
+- **Envíos:** 0 en la premisa.
+- **Si pasa, el coste de verdad viene después:** para el envío habría que simular el pool entero (unas 20 horas de
+  GPU, dos sesiones) y reentrenar R1 y R2 con todo (unas 5.5 horas, o más con tantos datos). Es más de una semana
+  de cuota. Por eso el listón de la premisa es +0.02 y no "no daña".
+
+## Riesgos
+
+- **La premisa es optimista respecto al envío.** En la premisa los simulados son justo los candidatos de las
+  moléculas evaluadas; en el envío serían 740,000 estructuras y la respuesta quedaría más diluida.
+- **La Clase 3 no se beneficia** del brazo T: su respuesta no está en el pool y no se puede simular.
+- **Ruido de semilla:** entre dos entrenamientos iguales medimos ~0.01. Un delta por debajo de eso no es señal.
+
+## Qué necesito de ti
+
+- Visto bueno a la premisa (6 horas de GPU, dos brazos) o solo al brazo T (3 horas).
+- Confirmar la regla 3 (que un fallo aquí cierre la línea del simulador).
+- Permiso para subir los espectros simulados como dataset privado de Kaggle desde tu cuenta.
+
+## Recomendación
+
+Hacer solo la premisa, con los dos brazos. Es barata porque los espectros ya existen, y es la última pregunta
+abierta de la línea que salió de la revisión de literatura. Si no pasa, la línea queda cerrada con evidencia propia
+y toca volver a la revisión: los modelos que generan la molécula para la Clase 3, que siguen sin tocar.
