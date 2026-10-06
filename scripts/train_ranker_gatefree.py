@@ -190,6 +190,10 @@ def main(argv=None):
         groups = pd.DataFrame({"group": rr_formula.index, "molecule": model_rr["molecule"], "regime": model_rr["regime"],
                                "rr_ranker": model_rr["rr"], "rr_formula": base_rr["rr"]})
         groups.to_parquet(out / "oof_groups.parquet", index=False)
+        in_ra = frame["regime"].str.endswith("report_a").to_numpy()
+        rows = frame.loc[in_ra, ["group", "molecule", "regime", "label", "gated", "mass_error_da", *features]].copy()
+        rows["score"] = scores[in_ra]
+        rows.to_parquet(out / "oof_rows_report_a.parquet", index=False)  # candidate level, to read the failures
     else:
         final = [ranker.train(frame, features, num_boost_round=rounds, params=seed_params(s), weight_col="w") for s in seeds]
         log(f"final bag: {len(final)} x {rounds} rounds")

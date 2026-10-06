@@ -130,3 +130,22 @@ notebook `14_second_engine_stage1` (`scripts/build_notebook14.py`), pendiente de
   hacen; sus espectros de otras librerías siguen como referencia y como análogo).
 
 Pendiente del usuario: ejecutar el notebook 14 y decidir si se pasa a la etapa 2.
+
+## Después de la etapa 1: por qué pierde en la Clase 1 (2026-10-06, sin cerrar)
+
+El usuario aprobó seguir con la parte de Clase 1. Antes de escribir variables se miró candidato a candidato
+(`results_with_ra/oof_rows_report_a.parquet`, nueva salida del script):
+
+- En los 729 grupos de Clase 1 de report A que el ranker pierde (de 1,250), la correcta tiene coincidencia de
+  librería mediana 0.81 y un análogo casi idéntico (0.97); el candidato que gana **no tiene coincidencia de librería
+  en el 88 %** de los casos. Con librería ≥ 0.9, la correcta solo queda primera el 55 % de las veces.
+- Lectura: no falta evidencia de librería; el ranker la ignora. En los grupos de Clase 2 un candidato con
+  coincidencia de librería siempre es incorrecto, y esos grupos pesan mucho más.
+- **Sonda de pesos** (misma orden con `--c1-share`, salida en `results_with_ra_c1_<valor>/`): con la Clase 1 al
+  50 % del peso (antes 26 %), Clase 1 de report A −0.239 → **−0.088** [−0.122, −0.054] (cumpliría el listón −0.10),
+  Clase 1 de librerías públicas −0.090 → −0.041, Clase 2 de report A +0.168 → +0.140, y Clase 2 sin coincidencia de
+  librería +0.021 [−0.005, +0.048]. Con el 80 %: Clase 1 de report A **−0.002** [−0.031, +0.028] (empate con la fórmula), Clase 1 de librerías públicas −0.003, Clase 2 de report A +0.088, y Clase 2 sin coincidencia de librería −0.004 [−0.032, +0.022]: con la Clase 1 a salvo, lo que queda de ganancia está solo en los grupos con coincidencia de librería (+0.203).
+- Consecuencia para el plan: la Clase 1 parece cuestión de pesos, no de variables de librería. La ganancia real de
+  separar isómeros sigue siendo pequeña (+0.02 a +0.03 en local), y es ahí donde apuntan las variables que faltan
+  (subfórmulas, fragmentación, vistas de FPNet). Pendiente de hablar con el usuario antes de seguir. Aviso: elegir
+  el peso mirando report A es ajustar sobre report A; solo el LB lo juzga.
