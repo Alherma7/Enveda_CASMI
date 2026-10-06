@@ -149,3 +149,35 @@ El usuario aprobó seguir con la parte de Clase 1. Antes de escribir variables s
   separar isómeros sigue siendo pequeña (+0.02 a +0.03 en local), y es ahí donde apuntan las variables que faltan
   (subfórmulas, fragmentación, vistas de FPNet). Pendiente de hablar con el usuario antes de seguir. Aviso: elegir
   el peso mirando report A es ajustar sobre report A; solo el LB lo juzga.
+
+## Sonda al LB antes de la etapa 2 (2026-10-06, kernel v30 lanzado)
+
+Decisión del usuario: enviar el ranker tal como está (38 variables, Clase 1 al 80 % del peso) antes de invertir las
+~20 h de la etapa 2. Cambia el orden de la hoja (el envío iba al final de la etapa 2).
+
+- **Modelo:** `scripts/train_ranker_gatefree.py --with-report-a --c1-share 0.8 --final-bag --save-as ranker_gf_ra_c1_0.8`
+  → 5 semillas × 272 rondas en `models/ranker/ranker_gf_ra_c1_0.8_s{0..4}.txt`, entrenadas con todos los grupos,
+  report A incluido (como la receta pública). Las cifras por turnos reproducen las de la sonda de pesos.
+- **Kernel:** `RANKER = GATEFREE_BAG`, `RUN = "r1r2"` (la FPNet con la que se construyeron las tablas del ranker),
+  sin ISDB y sin canal de PubChem.
+- **Con qué se compara:** el ranker no tiene la señal de ISDB entre sus variables, así que el envío no lleva ISDB,
+  ni la FPNet entrenada con todo, ni PubChem. La fórmula en esas mismas condiciones dio **0.317** en el LB; la
+  referencia completa (0.336) lleva tres piezas que el ranker todavía no puede usar.
+- **Lectura fijada antes del resultado (confirmada por el usuario):** ≥ 0.336, válido sin más;
+  entre 0.323 y 0.336, gana a la fórmula en igualdad de condiciones por encima del ruido (0.006) y la etapa 2 sigue;
+  entre 0.311 y 0.323, empate, decide el usuario; por debajo de 0.31, la línea se cierra (regla 4).
+- **Predicción:** empate o ligera pérdida (0.30–0.32). Motivo: toda la ganancia local está en los grupos con
+  coincidencia de librería, la misma regla que ya dio bien en local y no llegó al LB en septiembre.
+
+### Resultado: LB 0.333 (kernel v30, 2026-10-06)
+
+- **+0.016 sobre la fórmula en igualdad de condiciones (0.317)**, por encima del ruido. Tramo "0.323–0.336": la
+  etapa 2 sigue. No se adopta como referencia (0.333 < 0.336), pero queda a 0.003 sin ISDB, sin la FPNet entrenada
+  con todo y sin PubChem.
+- **La predicción falló** (0.30–0.32). La ganancia en grupos con coincidencia de librería sí llegó al LB. Diferencia
+  con los rankers de septiembre: aquellos estropeaban la Clase 1; este la deja como la fórmula.
+- Lo que no dice el resultado: cuánto se debe a cada clase (el LB da un solo número), ni si el peso 80 % es el
+  mejor (se eligió mirando report A y solo se ha enviado este).
+- Kernel: 13 min sobre el test visible, 1,5 s por molécula en la parte del ranker.
+- Siguiente, a acordar con el usuario: dar al ranker las piezas que la referencia ya tiene (ISDB como variable,
+  FPNet entrenada con todo, PubChem) frente a las variables de la etapa 2.

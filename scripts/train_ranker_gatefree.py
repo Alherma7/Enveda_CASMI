@@ -17,6 +17,8 @@ Model order = score only (`group_rr(free=True)`); formula baseline = the shipped
 frame as regimes class2_report_a / class1_report_a, so each report-A molecule is scored only by the fold models that
 never saw it. Results go to results_with_ra/; report_a.csv is then that out-of-fold reading (same slices), oof_groups.parquet
 holds the per-group RR of ranker and formula, and no model is saved (report A is no longer an independent judge).
+`--final-bag --save-as <stem>` then also trains the seed bag on every group, report A included, and saves it as
+models/ranker/<stem>_s<seed>.txt for an LB probe.
 """
 import argparse
 import json
@@ -129,6 +131,9 @@ def main(argv=None):
     parser.add_argument("--tag", default="", help="suffix of the results dir (sensitivity runs)")
     parser.add_argument("--no-save", action="store_true")
     parser.add_argument("--with-report-a", action="store_true", help="report A inside the folds, read out-of-fold")
+    parser.add_argument("--final-bag", action="store_true",
+                        help="with --with-report-a: also train and save the bag on every group (LB probe, no local judge)")
+    parser.add_argument("--save-as", default="ranker_gatefree", help="file stem of the saved bag in models/ranker/")
     args = parser.parse_args(argv)
     t0 = time.time()
     log = lambda msg: print(f"[{time.time() - t0:7.0f}s] {msg}", flush=True)  # noqa: E731
@@ -194,6 +199,10 @@ def main(argv=None):
         rows = frame.loc[in_ra, ["group", "molecule", "regime", "label", "gated", "mass_error_da", *features]].copy()
         rows["score"] = scores[in_ra]
         rows.to_parquet(out / "oof_rows_report_a.parquet", index=False)  # candidate level, to read the failures
+        if args.final_bag:
+            final = [ranker.train(frame, features, num_boost_round=rounds, params=seed_params(s), weight_col="w")
+                     for s in seeds]
+            log(f"final bag on every group, report A included: {len(final)} x {rounds} rounds")
     else:
         final = [ranker.train(frame, features, num_boost_round=rounds, params=seed_params(s), weight_col="w") for s in seeds]
         log(f"final bag: {len(final)} x {rounds} rounds")
@@ -223,7 +232,7 @@ def main(argv=None):
     if not args.no_save and final:
         sample = load(args.data, ("report_a",), "report_a").head(500)
         for s, m in zip(seeds, final):
-            path = ROOT / "models/ranker" / f"ranker_gatefree_s{s}.txt"
+            path = ROOT / "models/ranker" / f"{args.save_as}_s{s}.txt"
             ranker.save(m, path)
             check = sample[features].copy()
             check["expected"] = ranker.predict(ranker.load(path), sample)

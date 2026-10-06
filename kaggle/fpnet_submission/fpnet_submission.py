@@ -52,12 +52,19 @@ RUNS = {  # name -> ([(checkpoint file, view), ...], pool fingerprint file); vie
     "r1r2_full": ([("fpnet_s_ctr_aug_full.pt", "single"), ("fpnet_m_ctr_aug_full.pt", "merged")], "fp_fpnet.npy"),
 }
 # bag4 LB probe (decision log 2026-09-30): report A mixed +0.008 [+0.001, +0.016]; adopt if LB >= 0.317, else back to r1r2
-RUN, V_PROBE, FP_MAX_LIB, GATE_PROBE = "r1r2_full", None, None, None  # v27 LB 0.336 >= 0.330 (2026-10-03): adopted, reference
+# Reference = v29: RUN "r1r2_full" (v27 LB 0.336 >= 0.330, adopted 2026-10-03), RANKER None, ISDB_U 8.0, PUBCHEM_SLOTS (5, 10, 15, 20, 25).
+# Second-engine LB probe (docs/research/2026-10-06-second-engine-inventory-sheet.md): RUN "r1r2" (the FPNet the ranker
+# tables were built with), RANKER = GATEFREE_BAG, ISDB_U None (the ranker has no ISDB feature), PUBCHEM_SLOTS None;
+# like-for-like formula on the LB = 0.317. v30 LB 0.333 (2026-10-06): beats like-for-like, below the reference, not adopted.
+RUN, V_PROBE, FP_MAX_LIB, GATE_PROBE = "r1r2_full", None, None, None
 # Trained ranker for the ungated candidates (sub-project C, dataset alherma7/casmi2026-ranker); None = the formula.
 # LB: with-lib 0.247, no-lib 0.297 < formula 0.317 (README, 2026-09-28). c1w = mixed Class 1 + 2 with
 # test-like Class-1 weights (scripts/train_ranker_c1w.py; A1 +0.022, A2 +0.065) -> LB 0.313, not adopted.
 # Evidence ranker (spec 2026-09-30): a list = seed bag, e.g. [f"ranker_evidence_s{i}.txt" for i in range(5)];
 # its self-check files are "<name>_check.parquet" and it needs RDKit (wheel from casmi2026-mist).
+# Gate-free bag (scripts/train_ranker_gatefree.py --with-report-a --c1-share 0.8 --final-bag): Class 1 at 80 % of the
+# group weight, trained on every group incl. report A; OOF report A: A1 -0.002, A2 +0.088 (no-lib-hit groups -0.004).
+GATEFREE_BAG = [f"ranker_gf_ra_c1_0.8_s{i}.txt" for i in range(5)]
 RANKER = None
 RANKER_CHECKS = {"ranker_r1r2.txt": "ranker_check.parquet",  # self-check sample saved with each model
                  "ranker_r1r2_nolib.txt": "ranker_r1r2_nolib_check.parquet",

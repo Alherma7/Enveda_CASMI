@@ -48,6 +48,15 @@ se decidió**; las cifras de LB son del leaderboard público.
      local, pero el usuario decide **no enviarlo** (~20 horas de GPU para simular todo el pool, mejor caso local
      +0.010). FPNet entrenada con espectros simulados (paso 2b) no queda decidida por este resultado; su hoja es
      `docs/research/2026-10-05-fpnet-simulated-training-sheet.md`, pendiente de aprobar.
+  5. **2026-10-06: segundo modelo (ranker sin compuerta, receta pública), sonda al LB = 0.333** (kernel v30; hoja
+     `docs/research/2026-10-06-second-engine-inventory-sheet.md`, notebook `14_second_engine_stage1`). Ranker de 38
+     variables con la Clase 1 al 80 % del peso, entrenado con todos los grupos (report A incluido), sobre FPNet
+     `r1r2`, sin ISDB, sin FPNet entrenada con todo y sin PubChem. La fórmula en esas mismas condiciones dio 0.317:
+     **+0.016, por encima del ruido (0.006)**, y a 0.003 de la referencia completa (0.336) sin sus tres últimas
+     piezas. Primer ranker que gana a la fórmula en el LB; lo que cambió respecto a los cinco anteriores es el peso
+     de la Clase 1 (antes la estropeaban). Según la lectura fijada antes del envío, la etapa 2 sigue. No se adopta
+     como referencia (0.333 < 0.336). La predicción de Claude (0.30–0.32) falló: la ganancia local en grupos con
+     coincidencia de librería sí llegó al LB esta vez.
 - **Configuración anterior (2026-10-02): LB 0.330** = la de 0.317 + término ISDB positivo y negativo (u = 8,
   `ISDB_FILES` = positivo + negativo, kernel v23; ver 4b). v22 (solo positivo) 0.327. Antes: **0.317** — Canal 1 (búsqueda en librería, entropía) + Canal 2 (candidatos del pool
   COCONUT + train, propagación por análogos) + FPNet R1+R2 (vistas simple y fusionada promediadas), fórmula
@@ -220,7 +229,7 @@ se decidió**; las cifras de LB son del leaderboard público.
 | ICEBERG local (simulador de espectros) | necesita DGL + torch 2.4 + Python 3.10; no viable en Windows | ISDB funciona y queremos más energías/negativo |
 | Paneles de isómeros como métrica principal | en report A son casi la lista completa | — |
 | Bolsa de semillas FPNet `bag4` (4 vistas) | report A mezcla +0.008 [+0.001, +0.016], LB 0.310 < 0.317 (2026-10-01) | muchas más semillas/vistas a la vez (ganancia esperada mayor que el ruido del LB) |
-| Rankers basados en librería (C, c1w, evidencia, sin compuerta) — **línea cerrada 2026-10-01** | toda su ganancia es la regla de librería (+0.34 grupos con coincidencia vs +0.03 resto); LB 0.247-0.316; sin compuerta A1 −0.40 | una feature que distinga isómeros sin librería y gane con IC > 0 en grupos sin coincidencia |
+| Rankers basados en librería (C, c1w, evidencia, sin compuerta) — **línea cerrada 2026-10-01** | toda su ganancia es la regla de librería (+0.34 grupos con coincidencia vs +0.03 resto); LB 0.247-0.316; sin compuerta A1 −0.40 | **reabierta 2026-10-06**: el ranker sin compuerta con la Clase 1 al 80 % del peso dio LB 0.333 frente a 0.317 de la fórmula en igualdad de condiciones (sección 1, punto 5) |
 | ISDB (CFM-ID) como datos extra de entrenamiento de FPNet (R2) | report A mezcla +0.0004 [−0.008, +0.008] vs R2 s1 (2026-10-01) | otro simulador mucho mejor que CFM-ID, o un FPNet cuyo cuello sea la cobertura de estructuras |
 
 ## 5. Pendiente y opciones por delante (priorizado)
