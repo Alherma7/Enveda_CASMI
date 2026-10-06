@@ -178,6 +178,19 @@ Decisión del usuario: enviar el ranker tal como está (38 variables, Clase 1 al
   con los rankers de septiembre: aquellos estropeaban la Clase 1; este la deja como la fórmula.
 - Lo que no dice el resultado: cuánto se debe a cada clase (el LB da un solo número), ni si el peso 80 % es el
   mejor (se eligió mirando report A y solo se ha enviado este).
+- **Curva del peso en local** (report A por turnos, ranker − fórmula; 65 % y 90 % medidos después del envío):
+
+  | Peso de la Clase 1 | Clase 1 | Clase 2 |
+  |---|---|---|
+  | 26 % | −0.239 | +0.168 |
+  | 50 % | −0.088 | +0.140 |
+  | 65 % | −0.050 | +0.117 |
+  | 80 % (enviado) | −0.002 | +0.088 |
+  | 90 % | +0.028 [−0.000, +0.058] | +0.067 |
+
+  Es un intercambio continuo: lo que gana una clase lo pierde la otra. Con la mezcla que encaja con el LB (Clase 1
+  ~16 % del test y Clase 2 dentro del pool ~18 %, supuesto no verificable), 65 / 80 / 90 % darían +0.013 / +0.016 /
+  +0.017: diferencias por debajo del ruido. El peso no es una palanca que merezca un envío.
 - Kernel: 13 min sobre el test visible, 1,5 s por molécula en la parte del ranker.
 - Siguiente, a acordar con el usuario: dar al ranker las piezas que la referencia ya tiene (ISDB como variable,
   FPNet entrenada con todo, PubChem) frente a las variables de la etapa 2.
