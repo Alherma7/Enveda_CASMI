@@ -177,3 +177,20 @@ nueva) un generador de 61 ediciones con análogos ideales alcanza la estructura 
   molécula); que haya actuado en el test oculto no se puede ver. v27 (sin PubChem) queda como alternativa equivalente
   para los envíos finales. Los puestos agresivos (2, 4, …) siguen sin justificarse: pierden salvo que > 18–30 % del
   test esté fuera del pool y dentro de PubChem, y este envío no aporta evidencia de eso.
+
+### 2026-10-06: "PubChem join" del notebook público de 0.421 — comprobado con las tablas guardadas, no se construye
+
+Idea pública (`discussion/SOLUTIONS/2026-10-06/casmi26-v4n-fusion-pubchem-on-public-0-421.ipynb`, +0.011 en su LB,
+un envío): los mejores candidatos de solo-PubChem compiten por puntuación con los del pool, en vez de ir a puestos
+fijos, cuando la librería no reconoce la molécula (similitud < 0.7).
+
+Cota con `rows_{A,B}.parquet` (sin ejecutar nada nuevo; cálculo de una línea, no guardado como script): si compiten
+solo por FPNet, cuando la verdad está en el pool hay al menos un candidato de solo-PubChem por encima de ella en el
+85 % (A2) / 77 % (B2) de los casos, y 12 o más en el 53 % / 49 %. Peor caso del coste: −0.32 (A2) / −0.18 (B2) de
+RR; mejor caso del beneficio (verdad solo en PubChem): 0.12 / 0.17. Punto de equilibrio > 40 % del test (B) o
+inalcanzable (A). Es una cota: los términos de análogos e ISDB protegerían a parte de las verdades del pool.
+
+Lectura: el +0.011 público depende de su ranker (160 variables por candidato, simuladores encima y un orden que
+deja las filas del pool por delante en los empates; sin eso, dicen, un señuelo inyectado encabeza la lista en una
+cuarta parte de las moléculas). Con nuestra fórmula, FPNet es casi lo único que puntúa a un candidato de PubChem, y
+no basta. Coherente con lo medido el 2026-10-03 (puestos 2, 4, … pierden). Nuestros puestos fijos se quedan.

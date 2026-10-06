@@ -1,14 +1,20 @@
 # Hoja de experimento: FPNet entrenada con espectros simulados por ICEBERG (2026-10-05)
 
-**Estado: borrador para la próxima sesión. Nada lanzado. Pendiente de aprobar por el usuario.**
+**Estado (2026-10-06, más tarde): APARCADA SIN EJECUTAR por decisión del usuario.** Motivo: aun saliendo bien, la
+mejora esperada en el LB es pequeña (el informe local llega al LB reducido a la mitad o menos) y usarla en el envío
+cuesta unas 25 h de GPU. No cuenta como fallo de la línea del simulador (no se midió). El diseño de abajo queda
+listo por si se reabre.
 
-**Decisiones pendientes del usuario al empezar la próxima sesión** (sin respuesta a 2026-10-05):
+**Estado anterior (2026-10-06): versión simplificada acordada con el usuario. Nada lanzado.**
 
-1. Horas de GPU: las dos variantes (6 h) o solo la variante "como en el test" (3 h).
-2. Si un fallo aquí cuenta como el fallo 2 de 2 de la línea del simulador y la cierra (regla 3).
-3. Permiso para subir los espectros simulados como dataset privado de Kaggle desde su cuenta.
+**Decisiones del usuario (2026-10-06):**
 
-Antes de pedirlas, Claude resuelve las tres comprobaciones de "Decisiones de diseño abiertas".
+1. Horas de GPU: **solo el brazo T** ("como en el test"), unas 3-4 h de Kaggle. El brazo I se quita. **Aprobado.**
+2. Un fallo aquí cuenta como el fallo 2 de 2 de la línea del simulador y la cierra (regla 3). **Aprobado.** El
+   notebook 14 debe dejar escrito por qué falla si falla (ver "Lectura del resultado"); eso no reabre la línea.
+3. Permiso para subir los espectros simulados como dataset privado de Kaggle desde su cuenta. **Pendiente.**
+
+Las tres comprobaciones de diseño están resueltas en "Decisiones de diseño (resueltas 2026-10-06)".
 
 Es el "paso 2b" de la hoja `2026-10-05-iceberg-experiment-sheet.md`, que quedó sin decidir.
 
@@ -66,15 +72,30 @@ simulador vio y no vio. Notebook 14, que ejecuta el usuario.
    decía que 2b "se decidiría aparte"; propongo contarlo como el segundo intento de la misma línea.)
 4. No se ajusta nada después de ver el resultado (ni mezcla, ni pasos, ni peso v).
 
-## Decisiones de diseño abiertas (para resolver al empezar la sesión)
+## Decisiones de diseño (resueltas 2026-10-06, leyendo el código)
 
-- **Proporción de simulados en cada lote.** Tal cual, los simulados serían el 12 % de los espectros (327,000 frente
-  a 2.31 millones). La prueba de ISDB con 6 % fue nula y el artículo usa 92 %. Propongo fijar **la mitad de cada
-  lote simulada**; hay que comprobar si el muestreo actual lo permite o necesita un cambio pequeño con su test.
-- **Los simulados tienen 100 picos y los reales muchos menos.** Decidir si se recortan al mismo número de picos que
-  usa FPNet (probablemente ya lo hace el preprocesado; comprobarlo).
-- **Comprobar que `scripts/compare_fpnet_report_a.py` mide también report B** con el corte vista / no vista; si no,
-  ampliarlo.
+- **Proporción de simulados: se deja tal cual (12 % de los espectros), sin tocar el muestreo.** El lote sale de una
+  permutación de todas las filas (`fpnet_train.train`); forzar la mitad exigiría código nuevo. Motivo para no
+  hacerlo: cada estructura simulada tiene 6 espectros y en 3 épocas se ve 18 veces, parecido a una molécula real
+  (unos 8 espectros × 3 = 25). Forzar el 50 % las enseñaría unas 4 veces más que las reales. Diferencia con la
+  prueba de ISDB: allí los simulados no eran los candidatos de las cohortes; aquí sí.
+- **Picos: no se recorta nada.** `spectra_store.prep_peaks` ya limita a 128 picos y quita los de intensidad
+  < 0.001; los simulados traen 100, así que entran enteros, como los usan los autores.
+- **Fuga real que hay que evitar (cambio de código necesario).** `training_rows` elige filas por molécula, no por
+  origen. Si se añaden las moléculas de report A/B a `--extra-keys`, entrarían también sus espectros **reales** de
+  train, y el resultado no valdría. Lo mismo en `validation_rows` con las de la validación interna. Cambio: las
+  moléculas de las cohortes de evaluación solo aportan filas de la librería simulada (`ingest_lib`), y la
+  validación interna excluye esa librería. Opción explícita nueva, con su test; sin ella `assert_no_leak` sigue
+  parando el entrenamiento como hasta ahora.
+- **Comparación en report B:** `compare_fpnet_report_a.py` solo mide report A. `scripts/iceberg_report.py
+  --cohort B` ya reconstruye report B con los pesos de FPNet fijos; se le añade elegir los pesos y se reutiliza
+  el corte vista / no vista de `data/processed/iceberg/massspecgym_folds.csv`.
+
+## Lectura del resultado (fijada antes de entrenar)
+
+Además del número que decide, el notebook 14 muestra, sin que decidan nada: FPNet sola (sin fórmula) en vistas y
+no vistas, y cuántas veces la red nueva pone primera a la correcta cuando la de control no. Sirve para saber si un
+fallo es "la red no aprende de los simulados" o "aprende pero la fórmula no lo aprovecha".
 
 ## Coste
 

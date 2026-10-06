@@ -12,6 +12,11 @@ Model order = score only (`group_rr(free=True)`); formula baseline = the shipped
 
     python scripts/train_ranker_gatefree.py                                 # real run
     python scripts/train_ranker_gatefree.py --data <c2> --data-c1 <c1> --data-c1t <c1t> --seeds 1 --no-save   # smoke
+
+`--with-report-a` (second-engine sheet 2026-10-06, stage 1): report A's Class-2 and Class-1 groups join the training
+frame as regimes class2_report_a / class1_report_a, so each report-A molecule is scored only by the fold models that
+never saw it. Results go to results_with_ra/; report_a.csv is then that out-of-fold reading (same slices), oof_groups.parquet
+holds the per-group RR of ranker and formula, and no model is saved (report A is no longer an independent judge).
 """
 import argparse
 import json
@@ -79,6 +84,25 @@ def delta(model: pd.DataFrame, base: pd.DataFrame, label: str) -> dict:
     return {"slice": label, **ranker_eval.paired_delta(a, b), "base_mrr": float(b.mean())}
 
 
+def formula_top_has_lib(frame: pd.DataFrame) -> pd.Series:
+    """Per group: does the gated formula's top candidate have a library hit?"""
+    top_lib = {}
+    for g, part in frame.groupby("group", sort=False):
+        order = ranker.order_candidates(part["formula_score"].to_numpy(), part["lib"].to_numpy(), TAU,
+                                        part["mass_error_da"].to_numpy())
+        top_lib[g] = part["lib"].to_numpy()[order[0]] > 0
+    return pd.Series(top_lib)
+
+
+def libhit_rows(m_rr, b_rr, libhit, label: str) -> list:
+    rows = [delta(m_rr, b_rr, label)]
+    if libhit.any():
+        rows.append(delta(m_rr[libhit], b_rr[libhit], f"{label}, formula top-1 has a library hit"))
+    if (~libhit).any():
+        rows.append(delta(m_rr[~libhit], b_rr[~libhit], f"{label}, no library hit at top-1"))
+    return rows
+
+
 def oof(frame, folds, features, seeds, log):
     fold = frame["molecule"].map(folds).to_numpy()
     scores = np.zeros(len(frame))
@@ -104,17 +128,20 @@ def main(argv=None):
     parser.add_argument("--oof-seeds", type=int, default=2, help="seeds per fold in the OOF CV (time: ~3 M rows)")
     parser.add_argument("--tag", default="", help="suffix of the results dir (sensitivity runs)")
     parser.add_argument("--no-save", action="store_true")
+    parser.add_argument("--with-report-a", action="store_true", help="report A inside the folds, read out-of-fold")
     args = parser.parse_args(argv)
     t0 = time.time()
     log = lambda msg: print(f"[{time.time() - t0:7.0f}s] {msg}", flush=True)  # noqa: E731
     features = list(FEATURES + EVIDENCE_FEATURES + LIBAGG_FEATURES)
     seeds = list(range(args.seeds))
-    out = args.data / f"results{args.tag}"
+    out = args.data / f"results{args.tag or ('_with_ra' if args.with_report_a else '')}"
     out.mkdir(parents=True, exist_ok=True)
 
     parts = [load(args.data, ("tuning", "report_b", "internal_val_np"), "class2"),
              load(args.data_c1, ("tuning", "internal_val_np"), "class1_np"),
              load(args.data_c1t, ("class1_tims",), "class1_tims")]
+    if args.with_report_a:
+        parts += [load(args.data, ("report_a",), "class2_report_a"), load(args.data_c1, ("report_a",), "class1_report_a")]
     frame = add_weights(stack([p for p in parts if p is not None]), args.c1_share)
     folds = ranker_eval.assign_folds(frame["molecule"])
     log(f"{len(frame):,} rows, {frame['group'].nunique():,} groups, {len(folds):,} molecules; "
@@ -134,7 +161,7 @@ def main(argv=None):
     model_rr = keyed(frame, ranker_eval.group_rr(frame, scores, TAU, free=True))
     base_rr = keyed(frame, rr_formula)
     rows = [delta(model_rr, base_rr, "all")]
-    for regime in ("class2", "class1_np", "class1_tims"):
+    for regime in ("class2", "class1_np", "class1_tims", "class2_report_a", "class1_report_a"):
         sel = (model_rr["regime"] == regime).to_numpy()
         if sel.any():
             rows.append(delta(model_rr[sel], base_rr[sel], regime))
@@ -152,31 +179,33 @@ def main(argv=None):
     log("class1_tims library response (OOF score by lib bin):\n" + table.round(3).to_string(index=False))
 
     rounds = max(1, int(np.median(iters)))
-    final = [ranker.train(frame, features, num_boost_round=rounds, params=seed_params(s), weight_col="w") for s in seeds]
-    log(f"final bag: {len(final)} x {rounds} rounds")
-    ra_rows = []
-    for label, directory in (("A2 (class 2)", args.data), ("A1 (class 1)", args.data_c1)):
-        ra = load(directory, ("report_a",), "report_a")
-        if ra is None:
-            continue
-        s = np.mean([ranker.predict(m, ra) for m in final], axis=0)
-        gr = ranker_eval.group_rr(ra, s, TAU, free=True)
-        m_rr = keyed(ra, gr)
-        b_rr = keyed(ra, ranker_eval.group_rr(ra, ra["formula_score"].to_numpy(np.float64), TAU))
-        top_lib = {}
-        for g, part in ra.groupby("group", sort=False):
-            order = ranker.order_candidates(part["formula_score"].to_numpy(), part["lib"].to_numpy(), TAU,
-                                            part["mass_error_da"].to_numpy())
-            top_lib[g] = part["lib"].to_numpy()[order[0]] > 0
-        libhit = pd.Series(top_lib).reindex(gr.index).to_numpy(bool)  # aligned with m_rr / b_rr rows
-        ra_rows.append(delta(m_rr, b_rr, label))
-        if libhit.any():
-            ra_rows.append(delta(m_rr[libhit], b_rr[libhit], f"{label}, formula top-1 has a library hit"))
-        if (~libhit).any():
-            ra_rows.append(delta(m_rr[~libhit], b_rr[~libhit], f"{label}, no library hit at top-1"))
+    ra_rows, final = [], []
+    if args.with_report_a:
+        libhit_all = formula_top_has_lib(frame[frame["regime"].str.endswith("report_a")])
+        for label, regime in (("A2 (class 2)", "class2_report_a"), ("A1 (class 1)", "class1_report_a")):
+            sel = (model_rr["regime"] == regime).to_numpy()
+            if sel.any():
+                libhit = libhit_all.reindex(rr_formula.index[sel]).to_numpy(bool)
+                ra_rows += libhit_rows(model_rr[sel], base_rr[sel], libhit, label)
+        groups = pd.DataFrame({"group": rr_formula.index, "molecule": model_rr["molecule"], "regime": model_rr["regime"],
+                               "rr_ranker": model_rr["rr"], "rr_formula": base_rr["rr"]})
+        groups.to_parquet(out / "oof_groups.parquet", index=False)
+    else:
+        final = [ranker.train(frame, features, num_boost_round=rounds, params=seed_params(s), weight_col="w") for s in seeds]
+        log(f"final bag: {len(final)} x {rounds} rounds")
+        for label, directory in (("A2 (class 2)", args.data), ("A1 (class 1)", args.data_c1)):
+            ra = load(directory, ("report_a",), "report_a")
+            if ra is None:
+                continue
+            s = np.mean([ranker.predict(m, ra) for m in final], axis=0)
+            gr = ranker_eval.group_rr(ra, s, TAU, free=True)
+            m_rr = keyed(ra, gr)
+            b_rr = keyed(ra, ranker_eval.group_rr(ra, ra["formula_score"].to_numpy(np.float64), TAU))
+            libhit = formula_top_has_lib(ra).reindex(gr.index).to_numpy(bool)  # aligned with m_rr / b_rr rows
+            ra_rows += libhit_rows(m_rr, b_rr, libhit, label)
     report = pd.DataFrame(ra_rows)
     report.to_csv(out / "report_a.csv", index=False)
-    log("report A (single look):\n" + report.round(4).to_string(index=False))
+    log(f"report A ({'out-of-fold' if args.with_report_a else 'single look'}):\n" + report.round(4).to_string(index=False))
 
     reg = regimes.set_index("slice")
     a1 = report.set_index("slice")["mean"].get("A1 (class 1)", np.nan) if len(report) else np.nan
@@ -187,7 +216,7 @@ def main(argv=None):
     verdict["submit"] = all(verdict.values())
     log(f"filters: {verdict}")
 
-    if not args.no_save:
+    if not args.no_save and final:
         sample = load(args.data, ("report_a",), "report_a").head(500)
         for s, m in zip(seeds, final):
             path = ROOT / "models/ranker" / f"ranker_gatefree_s{s}.txt"
@@ -199,7 +228,8 @@ def main(argv=None):
     (out / "run.json").write_text(json.dumps({"features": features, "seeds": seeds, "rounds": rounds,
                                               "c1_share": args.c1_share, "oof_seeds": args.oof_seeds,
                                               "cv_iterations": iters,
-                                              "filters": verdict, "seconds": round(time.time() - t0)}))
+                                              "filters": verdict, "with_report_a": args.with_report_a,
+                                              "seconds": round(time.time() - t0)}))
 
 
 if __name__ == "__main__":
