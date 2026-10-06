@@ -207,12 +207,82 @@ pasa a referencia con ≥ 0.336.
 | v29 (referencia anterior) | fórmula + ISDB + FPNet entrenada con todo + PubChem | 0.336 |
 | v30 | ranker, Clase 1 al 80 %, FPNet `r1r2` | 0.333 |
 | v32 | igual que v30, Clase 1 al 90 % | 0.332 |
-| v33 | igual que v30, Clase 1 al 65 % | pendiente |
+| v33 | igual que v30, Clase 1 al 65 % | 0.326 |
 | **v31** | ranker al 80 % + FPNet entrenada con todo + PubChem, sin ISDB | **0.340** |
 
 - **v31 = nueva referencia** (≥ 0.336). Es +0.004 sobre la anterior, dentro del ruido: adoptada por el listón, no
   demostrada como mejora. Sobre el v30 son +0.007, lo mismo que esas dos piezas dieron a la fórmula (+0.006): el
   ranker entrenado con la FPNet `r1r2` aguanta el cambio a la FPNet entrenada con todo.
-- **Peso:** 80 % y 90 % empatan (0.333 / 0.332), como apuntaba la curva local.
+- **Peso:** 80 % y 90 % empatan (0.333 / 0.332), como apuntaba la curva local. El 65 % da 0.326: −0.007 respecto
+  al 80 %, justo por encima del listón de empate (0.006), así que pierde. La curva local preveía solo −0.003 entre
+  65 % y 80 %: acertó el sentido y se quedó corta en el tamaño. El peso se queda en 80 % y la línea de pesos se
+  cierra.
 - El ranker llega a 0.340 **sin ISDB**, la pieza que más dio a la fórmula (+0.013). Darle ISDB como variable es el
   siguiente paso natural; exige reconstruir las tablas.
+
+## ISDB con el ranker (2026-10-06, propuesta; código listo, nada lanzado)
+
+**Pregunta.** La referencia (v31, 0.340) es el ranker **sin** ISDB. ISDB son espectros simulados por ordenador
+(CFM-ID) para ~149.000 productos naturales: se compara el espectro medido con el simulado de cada candidato. ¿Le
+suma algo al ranker, como le sumó a la fórmula?
+
+**En qué se apoya (etiquetado).**
+
+- *Medición propia en el LB:* ISDB dio a la fórmula **+0.013** (0.317 → 0.327 → 0.330, kernels v22 y v23). En local
+  (report A) se había previsto +0.036: report A acertó el signo y exageró el tamaño unas 3 veces.
+- *Notebook público (no es ciencia revisada):* la receta de Özer no mete los simuladores dentro del ranker; los suma
+  a su salida: z(ranker) + 0.5 · z(simulador). Otro notebook público (skomuro) cifra ese reordenado en ~+0.03 con
+  simuladores más fuertes (ICEBERG/GLACIER) y avisa de que un simulador débil como término extra les dio nulo.
+- Ningún artículo respalda la cifra.
+
+**Corrección de coste.** Dije "~1 h" para reconstruir las tablas del ranker. Son tres tablas (63 + 62 + 130 min):
+**4,3 h de CPU**. Por eso hay un primer paso que no las necesita.
+
+**Paso 1: sumar ISDB a la salida del ranker, sin reentrenar.** Orden = z(puntuación del ranker) + a · z(similitud
+ISDB), con **a = 0.5** (el valor de la receta pública). Un candidato sin espectro simulado recibe 0, que es la media
+de los que sí lo tienen: estar en ISDB no da ventaja por sí mismo. Coste: reconstruir solo report A (dos comandos,
+~15–20 min cada uno, en tu terminal), 1 min de script, notebook 15 y 1 envío.
+
+**Paso 2: ISDB como variables del ranker.** Reconstruir las tres tablas (4,3 h, reanudable; los trozos de report A
+del paso 1 se reutilizan), reentrenar con y sin el bloque ISDB (~4 min cada uno), notebook y envío. Se decide
+contigo después de ver el paso 1.
+
+**Lectura fijada antes de ver ningún resultado.**
+
+- Decide a = 0.5. Los valores 0.25 y 1.0 se calculan solo para ver la forma; no se elige el mejor.
+- En local solo se mira si hace daño: Clase 1 de report A (A1) ≥ −0.005 respecto al ranker solo. La ganancia local
+  no decide, porque report A exagera el efecto de ISDB.
+- LB, kernel v34 = v31 + `ISDB_RANKER_U = 0.5`: **≥ 0.340 se adopta** (el mismo listón que v27, v29 y v31: igualar
+  la referencia); ≥ 0.346 sería mejora demostrada (por encima del ruido, 0.006); ≤ 0.334 es daño y el paso 1 cuenta
+  como fallo (máximo dos fallos en esta sublínea).
+- **Predicción:** entre +0.003 y +0.010 (0.343–0.350). A la fórmula le dio +0.013; el ranker ya exprime mejor el
+  resto de señales y CFM-ID es un simulador débil.
+
+**Hecho hasta ahora (2026-10-06).** `Channel2Params.ranker_u` y `simlib.zscore` (el kernel lo aplica solo con el
+ranker sin puerta; error si falta la librería); `build_ranker_dataset.py --isdb` guarda por candidato la similitud
+ISDB sin centrar (`isdb_sim`) y, de paso, la clave del candidato (`candidate`), que las tablas anteriores no
+guardaban; `scripts/isdb_ranker_posthoc.py` hace la comparación pareada; interruptor `ISDB_RANKER_U` en el kernel
+(apagado: el fichero sigue en la configuración de referencia). 409 tests en verde. Prueba de humo con 20 moléculas
+de report A y una puntuación de relleno en lugar del ranker: no adelanta el resultado. La tabla reconstruida sale
+idéntica a la anterior en todas las columnas compartidas, así que las puntuaciones del ranker ya guardadas se pueden
+emparejar fila a fila (el script lo comprueba y se para si no coinciden).
+
+### Resultado del paso 1: LB 0.354 (kernel v34, 2026-10-06) = nueva referencia
+
+- **Local (notebook `15_isdb_with_ranker`, ejecutado por el usuario):** con a = 0.5, Clase 2 de report A +0.048
+  [+0.026, +0.071] y Clase 1 +0.009 [−0.009, +0.029] respecto al ranker solo. Condición fijada (A1 ≥ −0.005):
+  cumplida.
+- **LB: 0.354**, +0.014 sobre el v31 (0.340). Supera el listón de adopción (≥ 0.340) y el de mejora demostrada
+  (≥ 0.346, más de dos veces el ruido de 0.006). **v34 = nueva referencia.**
+- **La predicción (0.343–0.350) se quedó corta.** ISDB le da al ranker lo mismo que le dio a la fórmula (+0.013).
+  Report A volvió a exagerar el tamaño (+0.048 en la Clase 2 local frente a +0.014 en total en el LB), esta vez
+  con el signo y el orden de magnitud habituales.
+- **Salvedad encontrada después de fijar la lectura:** la ganancia sale de las moléculas cuya estructura correcta
+  tiene espectro simulado (Clase 2 +0.067 con / −0.048 sin; Clase 1 +0.021 con / −0.072 sin). En report A la
+  cobertura es del 78 %, en report B del 42 %. Que el LB suba indica que la cobertura del test oculto no es baja,
+  pero el LB no la mide.
+- **Coste en el kernel:** 26 min sobre el test visible (v30: 13 min). No está separado cuánto es ISDB y cuánto la
+  máquina.
+- **Siguiente, a acordar con el usuario:** paso 2 (ISDB como variables del ranker, con una variable de cobertura
+  para que el ranker no penalice a las correctas sin espectro simulado; 4,3 h de CPU), o antes una sonda del peso
+  (0.25 / 1.0 son un cambio de un número en el kernel).

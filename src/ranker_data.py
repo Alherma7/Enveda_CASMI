@@ -35,7 +35,7 @@ def mass_chunks(masses: dict, size: int) -> list[list[str]]:
 
 
 def molecule_frame(arrays, truth: str, target_mass: float, n_spectra: int, params) -> pd.DataFrame | None:
-    """Feature rows of one (molecule, draw) plus `label`, `gated`, `mass_error_da`; None when the
+    """Feature rows of one (molecule, draw) plus `label`, `gated`, `mass_error_da`, `candidate`; None when the
     truth is not a candidate (the group then only appears in groups.parquet, RR 0)."""
     hit = arrays.keys == truth
     if not hit.any():
@@ -44,6 +44,7 @@ def molecule_frame(arrays, truth: str, target_mass: float, n_spectra: int, param
     out["label"] = hit.astype(np.int8)
     out["gated"] = arrays.lib >= params.gate_tau
     out["mass_error_da"] = arrays.mass_error
+    out["candidate"] = arrays.keys
     return out
 
 

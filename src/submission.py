@@ -190,7 +190,8 @@ def build_channel2_submission(
     the library, analog index and padding table, and their train-only pool rows are excluded (the
     Class-2 condition of `scripts/build_ranker_dataset.py`). `simlib_path`: the ISDB simulated library
     (`src.simlib`; a list of paths = several libraries, e.g. [M+H]+ and [M-H]-, `simlib.load`), required
-    when `params.u > 0` -- never a silent fall-back to the formula without it. `pubchem_dir`: the PubChem tier
+    when `params.u > 0` or `params.ranker_u > 0` (the gate-free ranker's ISDB term) -- never a silent fall-back
+    without it. `pubchem_dir`: the PubChem tier
     (`scripts/build_pubchem_tier.py`); PubChem-only structures ranked by FPNet enter each ungated molecule's list at
     the fixed slots of `pubchem_params` (`src.pubchem_channel`, default `PubChemParams()`); needs FPNet weights
     that carry their bit selection, and RDKit."""
@@ -198,8 +199,9 @@ def build_channel2_submission(
     if mist_checkpoint is not None and not Path(mist_checkpoint).exists():
         raise FileNotFoundError(mist_checkpoint)
     simlib_paths = [simlib_path] if isinstance(simlib_path, (str, Path)) else list(simlib_path or [])
-    if params.u and (not simlib_paths or not all(Path(p).exists() for p in simlib_paths)):
-        raise FileNotFoundError(f"params.u = {params.u} needs the ISDB library; got {simlib_path}")
+    if (params.u or params.ranker_u) and (not simlib_paths or not all(Path(p).exists() for p in simlib_paths)):
+        raise FileNotFoundError(f"params.u = {params.u} / ranker_u = {params.ranker_u} needs the ISDB library; "
+                                f"got {simlib_path}")
     ranker_model = None
     if ranker_path is not None:
         from src import ranker  # lightgbm only when a ranker is shipped
@@ -286,11 +288,11 @@ def build_channel2_submission(
 
         exclude = class2eval.pool_exclusions(set(held_out), pool)
     library_sim = None
-    if params.u:
+    if params.u or params.ranker_u:
         from src import simlib
 
         library_sim = simlib.load(simlib_paths)
-        log(f"isdb library: {len(library_sim):,} structures, u = {params.u}")
+        log(f"isdb library: {len(library_sim):,} structures, u = {params.u}, ranker_u = {params.ranker_u}")
     ranked = channel2.predict_channel2(test_df, pool, index, lib_predictions, params, exclude=exclude, fp_logits=fp_logits,
                                        fp_packed=fp_packed, model=ranker_model, mist_scorer=mist_scorer,
                                        fp_view_logits=view_logits or None,

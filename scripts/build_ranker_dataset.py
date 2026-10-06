@@ -37,7 +37,9 @@ SPEC_COLS = ["inchikey14", "precursor_mz", "adduct", "instrument_type", "ionizat
              "ms2_mzs", "ms2_normalized_intensities"]
 VIEWS = [(ROOT / "models/fpnet/s_ctr_aug/best.pt", "single"), (ROOT / "models/fpnet/m_ctr_aug/best.pt", "merged")]
 COHORT_ORDER = ("tuning", "report_b", "report_a", "internal_val_np", "class1_tims")
-PART_COLUMNS = [*ranker_features.FEATURES, "label", "gated", "mass_error_da", "group", "molecule", "draw"]
+PART_COLUMNS = [*ranker_features.FEATURES, "label", "gated", "mass_error_da", "candidate", "group", "molecule", "draw"]
+ISDB_LIBRARIES = [config.DATA_PROCESSED_DIR / "isdb" / "isdb_library.parquet",  # [M+H]+ and [M-H]-, as the kernel
+                  config.DATA_PROCESSED_DIR / "isdb_ext" / "isdb_library_neg.parquet"]
 GROUP_COLUMNS = ["group", "cohort", "molecule", "draw", "truth_in_candidates", "formula_rr", "n_candidates", "n_spectra",
                  "truth_lib"]
 
@@ -61,6 +63,9 @@ def main(argv=None):
                              "class1_tims: enveda-180 (timsTOF) queries vs other-instrument references (spec 2026-10-01)")
     parser.add_argument("--libagg", action="store_true",
                         help="per-spectrum library aggregates (gate-free ranker, spec 2026-10-01)")
+    parser.add_argument("--isdb", action="store_true",
+                        help="add isdb_sim, the uncentred ISDB similarity per candidate (NaN = uncovered); "
+                             "tables go to ranker_gfi* (second-engine sheet 2026-10-06)")
     parser.add_argument("--draws", type=int, default=5)
     parser.add_argument("--chunk", type=int, default=400)
     parser.add_argument("--limit", type=int, default=None, help="molecules per cohort (smoke test only)")
@@ -74,7 +79,8 @@ def main(argv=None):
     class1 = args.condition in ("class1", "class1_tims")
     if args.out is None:
         base = {"class2": "ranker", "class1": "ranker_c1", "class1_tims": "ranker_c1t"}[args.condition]
-        args.out = config.DATA_PROCESSED_DIR / (base.replace("ranker", "ranker_gf") if args.libagg else base)
+        prefix = "ranker_gfi" if args.isdb else "ranker_gf"
+        args.out = config.DATA_PROCESSED_DIR / (base.replace("ranker", prefix) if args.libagg else base)
     t0 = time.time()
     log = lambda msg: print(f"[{time.time() - t0:7.0f}s] {msg}", flush=True)  # noqa: E731
     args.out.mkdir(parents=True, exist_ok=True)
@@ -85,6 +91,11 @@ def main(argv=None):
     present = set(meta["inchikey14"])
     pool = pool_mod.load_pool()
     fp_packed = pool_mod.load_fpnet_fingerprints(name=pool_mod.FPNET_FP_FILE)
+    isdb_library = None
+    if args.isdb:
+        from src import simlib
+
+        isdb_library = simlib.load(ISDB_LIBRARIES)
     models = []
     for path, view in VIEWS:
         model, _bits = fpnet.load_checkpoint(path, "cpu")  # CPU = the submission kernel's device
@@ -133,7 +144,7 @@ def main(argv=None):
     log(f"analog index {len(index.inchikey14):,}; reference rows {len(ref_labels):,}")
 
     columns = (PART_COLUMNS + (list(ranker_features.EVIDENCE_FEATURES) if args.evidence else [])
-               + (list(ranker_features.LIBAGG_FEATURES) if args.libagg else []))
+               + (list(ranker_features.LIBAGG_FEATURES) if args.libagg else []) + (["isdb_sim"] if args.isdb else []))
     n_big = 0  # groups with a candidate too large for two-cut fragments (one-cut only; Review Focus)
     parts_dir = args.out / "parts"
     parts_dir.mkdir(exist_ok=True)
@@ -196,6 +207,8 @@ def main(argv=None):
                         local = len(group_rows)
                         truth_lib = float(arrays.lib[arrays.keys == mid].max()) if (arrays.keys == mid).any() else 0.0
                         if frame is not None:
+                            if isdb_library is not None:
+                                frame["isdb_sim"] = isdb_library.max_similarities(arrays.keys, isdb_library.queries(g))
                             if not class1:
                                 assert not frame.loc[frame["label"] == 1, "gated"].any(), f"gated truth {mid}"
                             frame["group"], frame["molecule"], frame["draw"] = local, mid, d
@@ -236,7 +249,7 @@ def main(argv=None):
              "molecules": {k: len(v) for k, v in sets.items()}, "held_out": len(held),
              "reference_rows": int(len(ref_labels)), "realized_spectra_per_molecule": realized,
              "test_spectra_per_molecule": float(counts.mean()),
-             "condition": args.condition, "libagg": args.libagg,
+             "condition": args.condition, "libagg": args.libagg, "isdb": args.isdb,
              "truth_lib_median": groups.groupby("cohort")["truth_lib"].median().round(4).to_dict(),
              "recall": groups.groupby("cohort")["truth_in_candidates"].mean().round(4).to_dict(),
              "truth_lib_positive": groups.groupby("cohort")["truth_lib"].apply(lambda x: (x > 0).mean()).round(4).to_dict(),

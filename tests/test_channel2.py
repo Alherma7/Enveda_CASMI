@@ -328,3 +328,23 @@ def test_model_without_libagg_keeps_the_gate(tmp_path):
     evidence = channel2.gather_evidence(query, pool, index, params)
     ranked = channel2.rank_evidence(evidence, pool, index, {"Y": 0.9}, params, model=_fp_model())
     assert ranked[0] == "Y"
+
+
+def test_ranker_u_adds_the_isdb_z_score_to_the_gate_free_ranker(tmp_path):
+    from src import channel1
+
+    pool, index, query = _setup(tmp_path)
+    evidence = channel2.gather_evidence(query, pool, index, channel2.Channel2Params())
+    detail = channel1.LibraryDetail(1, {"X": np.array([0.9])}, {"X": 0.9})
+    sims = lambda keys: np.array([{"X": 0.9, "Y": 0.1}[k] for k in keys])  # noqa: E731  ISDB prefers X
+    rank = lambda params, fn=None: channel2.rank_evidence(  # noqa: E731
+        evidence, pool, index, {"X": 0.9}, params, model=_LibaggStub(), lib_detail=detail, isdb_sims_fn=fn)
+    assert rank(channel2.Channel2Params()) == ["Y", "X"]                       # the stub alone
+    assert rank(channel2.Channel2Params(), sims) == ["Y", "X"]                 # ranker_u = 0: library ignored
+    assert rank(channel2.Channel2Params(ranker_u=0.5), sims) == ["Y", "X"]     # z(ranker) 1 vs -1; 0.5 * z(ISDB) -0.5 vs 0.5
+    assert rank(channel2.Channel2Params(ranker_u=2.0), sims) == ["X", "Y"]
+    with pytest.raises(ValueError):
+        rank(channel2.Channel2Params(ranker_u=0.5))                            # no library: never a silent fall-back
+    with pytest.raises(ValueError):                                            # gated ranker: not wired
+        channel2.rank_evidence(evidence, pool, index, {"Y": 0.9}, channel2.Channel2Params(ranker_u=0.5),
+                               model=_fp_model(), isdb_sims_fn=sims)

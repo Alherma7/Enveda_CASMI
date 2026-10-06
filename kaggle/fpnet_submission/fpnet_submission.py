@@ -52,12 +52,13 @@ RUNS = {  # name -> ([(checkpoint file, view), ...], pool fingerprint file); vie
     "r1r2_full": ([("fpnet_s_ctr_aug_full.pt", "single"), ("fpnet_m_ctr_aug_full.pt", "merged")], "fp_fpnet.npy"),
 }
 # bag4 LB probe (decision log 2026-09-30): report A mixed +0.008 [+0.001, +0.016]; adopt if LB >= 0.317, else back to r1r2
-# REFERENCE = v31, LB 0.340 (2026-10-06, >= 0.336: adopted): RUN "r1r2_full", RANKER = GATEFREE_BAG (Class 1 at 80 %),
-# ISDB_U None (the ranker has no ISDB feature), PUBCHEM_SLOTS (5, 10, 15, 20, 25).
+# REFERENCE = v34, LB 0.354 (2026-10-06, >= 0.346: demonstrated gain): v31 + ISDB_RANKER_U 0.5.
+# v31, LB 0.340: RUN "r1r2_full", RANKER = GATEFREE_BAG (Class 1 at 80 %), ISDB_U None, ISDB_RANKER_U None,
+# PUBCHEM_SLOTS (5, 10, 15, 20, 25).
 # Previous reference = v29, LB 0.336, the formula: RUN "r1r2_full", RANKER None, ISDB_U 8.0, same PUBCHEM_SLOTS.
 # Second-engine LB probes (docs/research/2026-10-06-second-engine-inventory-sheet.md), all with RUN "r1r2" (the FPNet
 # the ranker tables were built with), RANKER = GATEFREE_BAG, ISDB_U None, PUBCHEM_SLOTS None; like-for-like formula on
-# the LB = 0.317: v30 (weight 80 %) 0.333, v32 (90 %) 0.332, v33 (65 %) see the sheet.
+# the LB = 0.317: v30 (weight 80 %) 0.333, v32 (90 %) 0.332, v33 (65 %) 0.326.
 RUN, V_PROBE, FP_MAX_LIB, GATE_PROBE = "r1r2_full", None, None, None
 # Trained ranker for the ungated candidates (sub-project C, dataset alherma7/casmi2026-ranker); None = the formula.
 # LB: with-lib 0.247, no-lib 0.297 < formula 0.317 (README, 2026-09-28). c1w = mixed Class 1 + 2 with
@@ -81,6 +82,9 @@ MIST = False  # LB with MIST 0.279 < formula 0.317 (README, 2026-09-29)
 ISDB_U = None  # 8.0 with the formula (v29); the ranker path rejects the ISDB term
 # Libraries for the term: positive LOTUS (v22) [+ negative LOTUS: LB probe, decision log 4b; report A +0.015, B +0.0015]
 ISDB_FILES = ["isdb_library.parquet", "isdb_library_neg.parquet"]  # v23 LB 0.330, reference (decision log 4b)
+# ISDB on top of the gate-free ranker, no retraining (second-engine sheet 2026-10-06, "ISDB con el ranker", step 1):
+# order by z(ranker score) + ISDB_RANKER_U * z(ISDB similarity). 0.5 = reference v34, LB 0.354; None = v31, LB 0.340.
+ISDB_RANKER_U = 0.5
 # Weight probe (docs/research/2026-10-02-combination-experiment-sheet.md, Resultado): W_PROBE = 24.0 with ISDB_U = 16.0
 # gave report A mixed +0.027 [+0.016, +0.039], report B +0.006 [+0.000, +0.012]. None = shipped w = 16.
 W_PROBE = None  # w = 24 with ISDB_U = 16: LB 0.327 < 0.330 (v25, 2026-10-03), not adopted
@@ -99,6 +103,8 @@ if ISDB_U is not None:
     params = dataclasses.replace(params, u=ISDB_U)
 if W_PROBE is not None:
     params = dataclasses.replace(params, w=W_PROBE)
+if ISDB_RANKER_U is not None:
+    params = dataclasses.replace(params, ranker_u=ISDB_RANKER_U)
 print(f"FPNet run {RUN}: {VIEWS} + {FP_NAME}, {params}", flush=True)
 
 def ensure_rdkit():
@@ -182,7 +188,7 @@ frame = submission.build_channel2_submission(
     ranker_path=ranker_path,
     mist_checkpoint=mist_ckpt,
     mist_dir=mist_dir,
-    simlib_path=[find_one(name) for name in ISDB_FILES] if ISDB_U is not None else None,
+    simlib_path=[find_one(name) for name in ISDB_FILES] if ISDB_U is not None or ISDB_RANKER_U is not None else None,
     pubchem_dir=pubchem_dir,
     pubchem_params=pubchem_params,
 )

@@ -61,7 +61,15 @@ se decidió**; las cifras de LB son del leaderboard público.
      (`RUN = "r1r2_full"`) y el canal de PubChem (5, 10, 15, 20, 25), sin ISDB. Adoptada por el listón fijado antes
      (≥ 0.336); +0.004 sobre el v29 está dentro del ruido. El v29 (fórmula, 0.336) queda como alternativa para la
      selección final. Pruebas de peso de la Clase 1 a propuesta del usuario, misma configuración que el v30: 90 % →
-     0.332 (v32), empate con el 80 %; 65 % → v33, ver la hoja. Siguiente candidato: ISDB como variable del ranker.
+     0.332 (v32), empate con el 80 %; 65 % → 0.326 (v33), pierde (−0.007); el peso se queda en 80 %. Siguiente candidato: ISDB como variable del ranker.
+  7. **2026-10-06: NUEVA REFERENCIA = kernel v34, LB 0.354**: el v31 más ISDB sumado a la salida del ranker, sin
+     reentrenar: orden = z(puntuación del ranker) + 0.5 · z(similitud ISDB) (`Channel2Params.ranker_u`,
+     `ISDB_RANKER_U = 0.5` en el kernel; hoja del segundo modelo, sección "ISDB con el ranker"; notebook
+     `15_isdb_with_ranker`). **+0.014 sobre el v31, mejora demostrada** (listón fijado antes: ≥ 0.346). Local, report
+     A: Clase 2 +0.048 [+0.026, +0.071], Clase 1 +0.009. Apoyo: medición propia (ISDB dio +0.013 a la fórmula) y la
+     receta de un notebook público; ningún artículo. Salvedad: la ganancia depende de que la molécula correcta
+     tenga espectro simulado (78 % en report A, 42 % en report B). El v31 (0.340) y el v29 (fórmula, 0.336) quedan
+     como alternativas para la selección final. Pendiente de acordar: ISDB como variables del ranker (paso 2).
 - **Configuración anterior (2026-10-02): LB 0.330** = la de 0.317 + término ISDB positivo y negativo (u = 8,
   `ISDB_FILES` = positivo + negativo, kernel v23; ver 4b). v22 (solo positivo) 0.327. Antes: **0.317** — Canal 1 (búsqueda en librería, entropía) + Canal 2 (candidatos del pool
   COCONUT + train, propagación por análogos) + FPNet R1+R2 (vistas simple y fusionada promediadas), fórmula

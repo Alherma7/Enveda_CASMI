@@ -41,6 +41,7 @@ def test_molecule_frame():
     out = ranker_data.molecule_frame(arrays, "B", 300.0, 2, params)
     assert out["label"].tolist() == [0, 1] and out["gated"].tolist() == [True, False]
     assert out["mass_error_da"].tolist() == [0.001, 0.0]
+    assert out["candidate"].tolist() == ["A", "B"]
     assert list(out.columns[:16]) == list(ranker_features.FEATURES)
 
 

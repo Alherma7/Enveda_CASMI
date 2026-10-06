@@ -137,3 +137,22 @@ def test_simlib_fn_routes_queries_through_the_library(tmp_path):
     keys = np.array(["AAA", "BBB", "DDD"], dtype=object)
     expected = multi.term(keys, multi.queries(_mixed_rows()))
     assert np.array_equal(channel2._simlib_fn(multi, _mixed_rows())(keys), expected)
+
+
+def test_zscore_standardizes_covered_candidates_and_zeroes_the_rest():
+    z = simlib.zscore(np.array([0.2, np.nan, 0.6, 0.4]))
+    assert z[1] == 0.0 and abs(z[[0, 2, 3]].mean()) < 1e-12 and abs(z[[0, 2, 3]].std() - 1.0) < 1e-12
+    assert z[2] > z[3] > z[0]
+    assert (simlib.zscore(np.array([0.5, np.nan])) == 0).all()          # one covered candidate
+    assert (simlib.zscore(np.array([0.5, 0.5, np.nan])) == 0).all()     # no spread
+
+
+def test_max_similarities_are_the_uncentred_values_behind_the_term(tmp_path):
+    pos, neg = _both(tmp_path)
+    keys = np.array(["AAA", "BBB", "CCC", "DDD", "ZZZ"], dtype=object)
+    for library in (simlib.load(pos), simlib.load([pos, neg])):
+        queries = library.queries(_mixed_rows())
+        sims = library.max_similarities(keys, queries)
+        assert np.isnan(sims[4]) and np.array_equal(simlib.centre(sims), library.term(keys, queries))
+    assert np.isnan(simlib.load(pos).max_similarities(keys, simlib.load(pos).queries(_mixed_rows()))[3])
+    assert not np.isnan(simlib.load([pos, neg]).max_similarities(keys, simlib.load([pos, neg]).queries(_mixed_rows()))[3])

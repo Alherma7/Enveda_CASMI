@@ -425,3 +425,10 @@ def test_channel2_submission_pubchem_channel_needs_fpnet(tmp_path):
     with pytest.raises(ValueError):
         submission.build_channel2_submission(train, test, pool_dir, params=CHANNEL2_ONLY, topn=3, log=lambda _m: None,
                                              pubchem_dir=tier)
+
+
+def test_channel2_submission_with_ranker_u_requires_the_isdb_library(tmp_path):
+    train, test, pool_dir = _channel2_fixture(tmp_path)
+    params = dataclasses.replace(CHANNEL2_ONLY, ranker_u=0.5)
+    with pytest.raises(FileNotFoundError):
+        submission.build_channel2_submission(train, test, pool_dir, params=params, topn=3, log=lambda _m: None)

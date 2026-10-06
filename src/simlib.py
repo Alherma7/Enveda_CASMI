@@ -48,6 +48,17 @@ def centre(sims: np.ndarray) -> np.ndarray:
     return term
 
 
+def zscore(sims: np.ndarray) -> np.ndarray:
+    """NaN (uncovered) -> 0; the rest standardized over themselves; all 0 with < 2 covered or no spread."""
+    usable = ~np.isnan(sims)
+    out = np.zeros(len(sims))
+    if usable.sum() >= 2:
+        sd = sims[usable].std()
+        if sd > 1e-9:
+            out[usable] = (sims[usable] - sims[usable].mean()) / sd
+    return out
+
+
 @dataclass
 class SimLibrary:
     store: fastsim.PeakStore
@@ -89,6 +100,10 @@ class SimLibrary:
                                     for qm, qp in queries], axis=0)
         return sims, covered
 
+    def max_similarities(self, cand_keys, queries: list) -> np.ndarray:
+        """Uncentred similarity per candidate, NaN for uncovered ones or without queries."""
+        return self.similarities(cand_keys, queries)[0]
+
     def term(self, cand_keys, queries: list) -> np.ndarray:
         """Centred similarity per candidate (0 for uncovered ones; all 0 with < 2 covered or no query)."""
         return self.term_and_coverage(cand_keys, queries)[0]
@@ -113,14 +128,22 @@ class MultiLibrary:
     def term(self, cand_keys, queries: list) -> np.ndarray:
         return self.term_and_coverage(cand_keys, queries)[0]
 
-    def term_and_coverage(self, cand_keys, queries: list) -> tuple[np.ndarray, np.ndarray]:
-        """`queries`: one list per library, as `queries` returns. Coverage = in any library."""
+    def _similarities(self, cand_keys, queries: list) -> tuple[np.ndarray, np.ndarray]:
         parts = [lib.similarities(cand_keys, q) for lib, q in zip(self.libraries, queries)]
         stacked = np.vstack([p[0] for p in parts])
         usable = ~np.isnan(stacked).all(axis=0)
         sims = np.full(len(usable), np.nan)
         sims[usable] = np.nanmax(stacked[:, usable], axis=0)
-        return centre(sims), np.any([p[1] for p in parts], axis=0)
+        return sims, np.any([p[1] for p in parts], axis=0)
+
+    def max_similarities(self, cand_keys, queries: list) -> np.ndarray:
+        """Uncentred max over the libraries with queries; NaN where none of them covers the candidate."""
+        return self._similarities(cand_keys, queries)[0]
+
+    def term_and_coverage(self, cand_keys, queries: list) -> tuple[np.ndarray, np.ndarray]:
+        """`queries`: one list per library, as `queries` returns. Coverage = in any library."""
+        sims, covered = self._similarities(cand_keys, queries)
+        return centre(sims), covered
 
 
 def load(paths) -> "SimLibrary | MultiLibrary":
