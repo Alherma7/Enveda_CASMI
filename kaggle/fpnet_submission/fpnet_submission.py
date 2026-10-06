@@ -52,10 +52,12 @@ RUNS = {  # name -> ([(checkpoint file, view), ...], pool fingerprint file); vie
     "r1r2_full": ([("fpnet_s_ctr_aug_full.pt", "single"), ("fpnet_m_ctr_aug_full.pt", "merged")], "fp_fpnet.npy"),
 }
 # bag4 LB probe (decision log 2026-09-30): report A mixed +0.008 [+0.001, +0.016]; adopt if LB >= 0.317, else back to r1r2
-# Reference = v29: RUN "r1r2_full" (v27 LB 0.336 >= 0.330, adopted 2026-10-03), RANKER None, ISDB_U 8.0, PUBCHEM_SLOTS (5, 10, 15, 20, 25).
-# Second-engine LB probe (docs/research/2026-10-06-second-engine-inventory-sheet.md): RUN "r1r2" (the FPNet the ranker
-# tables were built with), RANKER = GATEFREE_BAG, ISDB_U None (the ranker has no ISDB feature), PUBCHEM_SLOTS None;
-# like-for-like formula on the LB = 0.317. v30 LB 0.333 (2026-10-06): beats like-for-like, below the reference, not adopted.
+# REFERENCE = v31, LB 0.340 (2026-10-06, >= 0.336: adopted): RUN "r1r2_full", RANKER = GATEFREE_BAG (Class 1 at 80 %),
+# ISDB_U None (the ranker has no ISDB feature), PUBCHEM_SLOTS (5, 10, 15, 20, 25).
+# Previous reference = v29, LB 0.336, the formula: RUN "r1r2_full", RANKER None, ISDB_U 8.0, same PUBCHEM_SLOTS.
+# Second-engine LB probes (docs/research/2026-10-06-second-engine-inventory-sheet.md), all with RUN "r1r2" (the FPNet
+# the ranker tables were built with), RANKER = GATEFREE_BAG, ISDB_U None, PUBCHEM_SLOTS None; like-for-like formula on
+# the LB = 0.317: v30 (weight 80 %) 0.333, v32 (90 %) 0.332, v33 (65 %) see the sheet.
 RUN, V_PROBE, FP_MAX_LIB, GATE_PROBE = "r1r2_full", None, None, None
 # Trained ranker for the ungated candidates (sub-project C, dataset alherma7/casmi2026-ranker); None = the formula.
 # LB: with-lib 0.247, no-lib 0.297 < formula 0.317 (README, 2026-09-28). c1w = mixed Class 1 + 2 with
@@ -64,8 +66,10 @@ RUN, V_PROBE, FP_MAX_LIB, GATE_PROBE = "r1r2_full", None, None, None
 # its self-check files are "<name>_check.parquet" and it needs RDKit (wheel from casmi2026-mist).
 # Gate-free bag (scripts/train_ranker_gatefree.py --with-report-a --c1-share 0.8 --final-bag): Class 1 at 80 % of the
 # group weight, trained on every group incl. report A; OOF report A: A1 -0.002, A2 +0.088 (no-lib-hit groups -0.004).
-GATEFREE_BAG = [f"ranker_gf_ra_c1_0.8_s{i}.txt" for i in range(5)]
-RANKER = None
+# Weight probes: GATEFREE_C1 "0.9" (v32) and "0.65" (v33); local curve in the sheet.
+GATEFREE_C1 = "0.8"
+GATEFREE_BAG = [f"ranker_gf_ra_c1_{GATEFREE_C1}_s{i}.txt" for i in range(5)]
+RANKER = GATEFREE_BAG  # None = the formula (then ISDB_U = 8.0: v29)
 RANKER_CHECKS = {"ranker_r1r2.txt": "ranker_check.parquet",  # self-check sample saved with each model
                  "ranker_r1r2_nolib.txt": "ranker_r1r2_nolib_check.parquet",
                  "ranker_r1r2_mixed.txt": "ranker_r1r2_mixed_check.parquet",
@@ -74,7 +78,7 @@ RANKER_CHECKS = {"ranker_r1r2.txt": "ranker_check.parquet",  # self-check sample
 MIST = False  # LB with MIST 0.279 < formula 0.317 (README, 2026-09-29)
 # ISDB simulated library (decision log section 5 item 4; dataset alherma7/casmi2026-isdb, isdb_library.parquet):
 # report A mixed +0.021 [+0.009, +0.033] and report B +0.0065 [+0.0017, +0.0122] at u = 8. None = shipped 0.317.
-ISDB_U = 8.0
+ISDB_U = None  # 8.0 with the formula (v29); the ranker path rejects the ISDB term
 # Libraries for the term: positive LOTUS (v22) [+ negative LOTUS: LB probe, decision log 4b; report A +0.015, B +0.0015]
 ISDB_FILES = ["isdb_library.parquet", "isdb_library_neg.parquet"]  # v23 LB 0.330, reference (decision log 4b)
 # Weight probe (docs/research/2026-10-02-combination-experiment-sheet.md, Resultado): W_PROBE = 24.0 with ISDB_U = 16.0

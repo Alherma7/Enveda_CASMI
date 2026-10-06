@@ -191,6 +191,28 @@ Decisión del usuario: enviar el ranker tal como está (38 variables, Clase 1 al
   Es un intercambio continuo: lo que gana una clase lo pierde la otra. Con la mezcla que encaja con el LB (Clase 1
   ~16 % del test y Clase 2 dentro del pool ~18 %, supuesto no verificable), 65 / 80 / 90 % darían +0.013 / +0.016 /
   +0.017: diferencias por debajo del ruido. El peso no es una palanca que merezca un envío.
+- **El usuario propuso comprobar el peso en el LB de todos modos** (es cambiar un parámetro y sobraban envíos):
+  ver la tabla de abajo.
 - Kernel: 13 min sobre el test visible, 1,5 s por molécula en la parte del ranker.
 - Siguiente, a acordar con el usuario: dar al ranker las piezas que la referencia ya tiene (ISDB como variable,
   FPNet entrenada con todo, PubChem) frente a las variables de la etapa 2.
+
+### Más envíos del mismo día: nueva referencia 0.340 (kernel v31)
+
+Lecturas fijadas antes de enviar: en las pruebas de peso, menos de 0.006 de diferencia con el v30 es empate; el v31
+pasa a referencia con ≥ 0.336.
+
+| Kernel | Configuración | LB |
+|---|---|---|
+| v29 (referencia anterior) | fórmula + ISDB + FPNet entrenada con todo + PubChem | 0.336 |
+| v30 | ranker, Clase 1 al 80 %, FPNet `r1r2` | 0.333 |
+| v32 | igual que v30, Clase 1 al 90 % | 0.332 |
+| v33 | igual que v30, Clase 1 al 65 % | pendiente |
+| **v31** | ranker al 80 % + FPNet entrenada con todo + PubChem, sin ISDB | **0.340** |
+
+- **v31 = nueva referencia** (≥ 0.336). Es +0.004 sobre la anterior, dentro del ruido: adoptada por el listón, no
+  demostrada como mejora. Sobre el v30 son +0.007, lo mismo que esas dos piezas dieron a la fórmula (+0.006): el
+  ranker entrenado con la FPNet `r1r2` aguanta el cambio a la FPNet entrenada con todo.
+- **Peso:** 80 % y 90 % empatan (0.333 / 0.332), como apuntaba la curva local.
+- El ranker llega a 0.340 **sin ISDB**, la pieza que más dio a la fórmula (+0.013). Darle ISDB como variable es el
+  siguiente paso natural; exige reconstruir las tablas.

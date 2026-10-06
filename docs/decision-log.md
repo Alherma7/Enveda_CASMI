@@ -57,6 +57,11 @@ se decidió**; las cifras de LB son del leaderboard público.
      de la Clase 1 (antes la estropeaban). Según la lectura fijada antes del envío, la etapa 2 sigue. No se adopta
      como referencia (0.333 < 0.336). La predicción de Claude (0.30–0.32) falló: la ganancia local en grupos con
      coincidencia de librería sí llegó al LB esta vez.
+  6. **2026-10-06: NUEVA REFERENCIA = kernel v31, LB 0.340**: el ranker del punto 5 con la FPNet entrenada con todo
+     (`RUN = "r1r2_full"`) y el canal de PubChem (5, 10, 15, 20, 25), sin ISDB. Adoptada por el listón fijado antes
+     (≥ 0.336); +0.004 sobre el v29 está dentro del ruido. El v29 (fórmula, 0.336) queda como alternativa para la
+     selección final. Pruebas de peso de la Clase 1 a propuesta del usuario, misma configuración que el v30: 90 % →
+     0.332 (v32), empate con el 80 %; 65 % → v33, ver la hoja. Siguiente candidato: ISDB como variable del ranker.
 - **Configuración anterior (2026-10-02): LB 0.330** = la de 0.317 + término ISDB positivo y negativo (u = 8,
   `ISDB_FILES` = positivo + negativo, kernel v23; ver 4b). v22 (solo positivo) 0.327. Antes: **0.317** — Canal 1 (búsqueda en librería, entropía) + Canal 2 (candidatos del pool
   COCONUT + train, propagación por análogos) + FPNet R1+R2 (vistas simple y fusionada promediadas), fórmula
