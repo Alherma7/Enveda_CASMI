@@ -190,8 +190,8 @@ def build_channel2_submission(
     the library, analog index and padding table, and their train-only pool rows are excluded (the
     Class-2 condition of `scripts/build_ranker_dataset.py`). `simlib_path`: the ISDB simulated library
     (`src.simlib`; a list of paths = several libraries, e.g. [M+H]+ and [M-H]-, `simlib.load`), required
-    when `params.u > 0` or `params.ranker_u > 0` (the gate-free ranker's ISDB term) -- never a silent fall-back
-    without it. `pubchem_dir`: the PubChem tier
+    when `params.u > 0`, `params.ranker_u > 0` (the gate-free ranker's ISDB term) or the ranker has ISDB features
+    -- never a silent fall-back without it. `pubchem_dir`: the PubChem tier
     (`scripts/build_pubchem_tier.py`); PubChem-only structures ranked by FPNet enter each ungated molecule's list at
     the fixed slots of `pubchem_params` (`src.pubchem_channel`, default `PubChemParams()`); needs FPNet weights
     that carry their bit selection, and RDKit."""
@@ -199,9 +199,6 @@ def build_channel2_submission(
     if mist_checkpoint is not None and not Path(mist_checkpoint).exists():
         raise FileNotFoundError(mist_checkpoint)
     simlib_paths = [simlib_path] if isinstance(simlib_path, (str, Path)) else list(simlib_path or [])
-    if (params.u or params.ranker_u) and (not simlib_paths or not all(Path(p).exists() for p in simlib_paths)):
-        raise FileNotFoundError(f"params.u = {params.u} / ranker_u = {params.ranker_u} needs the ISDB library; "
-                                f"got {simlib_path}")
     ranker_model = None
     if ranker_path is not None:
         from src import ranker  # lightgbm only when a ranker is shipped
@@ -213,6 +210,10 @@ def build_channel2_submission(
             ranker_model = ranker.load(ranker_path)
             names = Path(ranker_path).name
         log(f"ranker: {names}, {ranker_model.num_trees()} trees")
+    needs_isdb = bool(params.u or params.ranker_u) or (ranker_model is not None and ranker.uses_isdb(ranker_model))
+    if needs_isdb and (not simlib_paths or not all(Path(p).exists() for p in simlib_paths)):
+        raise FileNotFoundError(f"params.u = {params.u} / ranker_u = {params.ranker_u} / a ranker with ISDB features "
+                                f"needs the ISDB library; got {simlib_path}")
     test_df = pd.read_parquet(test_path)
     log(f"test: {len(test_df):,} spectra, {test_df['molecule_id'].nunique():,} molecules")
 
@@ -288,7 +289,7 @@ def build_channel2_submission(
 
         exclude = class2eval.pool_exclusions(set(held_out), pool)
     library_sim = None
-    if params.u or params.ranker_u:
+    if needs_isdb:
         from src import simlib
 
         library_sim = simlib.load(simlib_paths)

@@ -348,3 +348,29 @@ def test_ranker_u_adds_the_isdb_z_score_to_the_gate_free_ranker(tmp_path):
     with pytest.raises(ValueError):                                            # gated ranker: not wired
         channel2.rank_evidence(evidence, pool, index, {"Y": 0.9}, channel2.Channel2Params(ranker_u=0.5),
                                model=_fp_model(), isdb_sims_fn=sims)
+
+
+class _IsdbStub(_LibaggStub):
+    """Scores = isdb_score: a ranker trained with the ISDB block."""
+
+    def feature_name(self):
+        from src.ranker_features import ISDB_FEATURES
+
+        return super().feature_name() + list(ISDB_FEATURES)
+
+    def predict(self, x, num_iteration=None):
+        return x[:, self.feature_name().index("isdb_score")]
+
+
+def test_ranker_with_isdb_features_needs_and_uses_the_library(tmp_path):
+    from src import channel1
+
+    pool, index, query = _setup(tmp_path)
+    params = channel2.Channel2Params()
+    evidence = channel2.gather_evidence(query, pool, index, params)
+    detail = channel1.LibraryDetail(1, {"X": np.array([0.9])}, {"X": 0.9})
+    sims = lambda keys: np.array([{"X": 0.9, "Y": 0.1}[k] for k in keys])  # noqa: E731
+    kwargs = dict(model=_IsdbStub(), lib_detail=detail)
+    assert channel2.rank_evidence(evidence, pool, index, {"X": 0.9}, params, isdb_sims_fn=sims, **kwargs) == ["X", "Y"]
+    with pytest.raises(ValueError):
+        channel2.rank_evidence(evidence, pool, index, {"X": 0.9}, params, **kwargs)

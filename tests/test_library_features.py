@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from src import library_features
+from src import library_features, ranker_features
 from src.ranker_features import LIBAGG_FEATURES
 
 
@@ -57,3 +57,14 @@ def test_single_candidate():
     out = library_features.libagg_columns(np.array([0.5]), np.array([[0.5]]), np.array([0.5]), np.array([1.0]),
                                           np.array([0.0]), np.array([0.0]))
     assert out["lib_rank"][0] == 1.0 and out["lib_x_fz"][0] == pytest.approx(0.5)
+
+
+def test_isdb_columns_keep_uncovered_candidates_at_zero():
+    out = library_features.isdb_columns(np.array([0.2, np.nan, 0.6, 0.4]))
+    assert list(out) == list(ranker_features.ISDB_FEATURES)
+    assert out["isdb_covered"].tolist() == [1.0, 0.0, 1.0, 1.0] and out["isdb_score"].tolist() == [0.2, 0.0, 0.6, 0.4]
+    assert np.allclose(out["isdb_rank"], [1 / 3, 0.0, 1.0, 2 / 3]) and np.allclose(out["isdb_gap"], [-0.4, 0.0, 0.0, -0.2])
+    assert out["isdb_z"][1] == 0.0 and out["isdb_z"][2] > out["isdb_z"][3] > out["isdb_z"][0]
+    assert np.allclose(out["isdb_cov_share"], 0.75)
+    empty = library_features.isdb_columns(np.array([np.nan, np.nan]))
+    assert all((values == 0).all() for values in empty.values())

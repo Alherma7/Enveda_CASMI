@@ -9,7 +9,9 @@ import numpy as np
 import pandas as pd
 
 from src import config
-from src.ranker_features import EVIDENCE_FEATURES, FEATURES, LIBAGG_FEATURES
+from src.ranker_features import EVIDENCE_FEATURES, FEATURES, ISDB_FEATURES, LIBAGG_FEATURES
+
+ALL_FEATURES = FEATURES + EVIDENCE_FEATURES + LIBAGG_FEATURES + ISDB_FEATURES
 
 PARAMS = {
     "objective": "lambdarank",
@@ -123,7 +125,7 @@ class Bag:
                         for m in self.models], axis=0)
 
 
-def load_bag(paths, feature_names=FEATURES + EVIDENCE_FEATURES + LIBAGG_FEATURES) -> Bag:
+def load_bag(paths, feature_names=ALL_FEATURES) -> Bag:
     return Bag([load(p, feature_names) for p in paths])
 
 
@@ -137,6 +139,11 @@ def uses_libagg(model) -> bool:
     return any(name in LIBAGG_FEATURES for name in model.feature_name())
 
 
+def uses_isdb(model) -> bool:
+    """A model trained with any ISDB feature needs the simulated library at inference."""
+    return any(name in ISDB_FEATURES for name in model.feature_name())
+
+
 def uses_evidence(model) -> bool:
     """A model trained with any evidence feature needs the evidence block and the pinned ordering."""
     return any(name in EVIDENCE_FEATURES for name in model.feature_name())
@@ -148,7 +155,7 @@ def save(model: lgb.Booster, path) -> None:
     model.save_model(str(path))
 
 
-def load(path, feature_names=FEATURES + EVIDENCE_FEATURES + LIBAGG_FEATURES) -> lgb.Booster:
+def load(path, feature_names=ALL_FEATURES) -> lgb.Booster:
     path = Path(path)
     if not path.exists():
         raise FileNotFoundError(path)

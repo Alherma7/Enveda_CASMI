@@ -190,6 +190,8 @@ class CandidateArrays:
     """Evidence-ranker columns (`src.evidence.evidence_columns`), only when asked for."""
     libagg: dict | None = None
     """Gate-free ranker inputs: {"per_spectrum": (n, n_q), "same_adduct": (n,), "tan_zero_shift": (n,)}."""
+    isdb: np.ndarray | None = None
+    """Uncentred ISDB similarity per candidate (NaN = uncovered), only when asked for."""
 
 
 def candidate_arrays(
@@ -206,6 +208,7 @@ def candidate_arrays(
     with_evidence: bool = False,
     lib_detail=None,
     with_libagg: bool = False,
+    isdb_sims_fn=None,
 ) -> CandidateArrays:
     """`with_evidence`: also the evidence-ranker columns, from the molecule's `query_rows` and the per-view
     FPNet logits `z_views` ({"single": z, "merged": z}); RDKit is imported only then."""
@@ -252,6 +255,7 @@ def candidate_arrays(
         mass_error=np.abs(pool.neutral_mass[cand] - evidence.target_mass),
         evidence=columns,
         libagg=libagg,
+        isdb=None if isdb_sims_fn is None else np.asarray(isdb_sims_fn(keys), dtype=np.float64),
     )
 
 
@@ -286,9 +290,13 @@ def rank_evidence(
 
         with_evidence = ranker.uses_evidence(model)
         with_libagg = ranker.uses_libagg(model)
+        with_isdb = ranker.uses_isdb(model)
+        if with_isdb and isdb_sims_fn is None:
+            raise ValueError("the ranker has ISDB features: it needs the ISDB library")
         arrays = candidate_arrays(evidence, pool, index, lib_hits, params, exclude, z, fp_packed,
                                   z_views=z_views, query_rows=query_rows, with_evidence=with_evidence,
-                                  lib_detail=lib_detail, with_libagg=with_libagg)
+                                  lib_detail=lib_detail, with_libagg=with_libagg,
+                                  isdb_sims_fn=isdb_sims_fn if with_isdb else None)
         if len(arrays.keys) == 0:
             return []
         feats = ranker_features.candidate_features(arrays, evidence.target_mass, n_spectra, params)
@@ -298,7 +306,8 @@ def rank_evidence(
                 raise ValueError("params.ranker_u needs a gate-free ranker and the ISDB library")
             from src import simlib  # numba only on this path
 
-            scores = standardize(scores) + params.ranker_u * simlib.zscore(isdb_sims_fn(arrays.keys))
+            sims = arrays.isdb if arrays.isdb is not None else isdb_sims_fn(arrays.keys)
+            scores = standardize(scores) + params.ranker_u * simlib.zscore(sims)
         if with_libagg:
             order = ranker.order_candidates_free(scores, arrays.mass_error)
         elif with_evidence:
@@ -357,6 +366,11 @@ def predict_channel2(
     {molecule_id: channel1.LibraryDetail} for the gate-free ranker. `simlib`: a `simlib.SimLibrary` / `MultiLibrary`, the
     ISDB term (used when params.u > 0, or by a gate-free ranker when params.ranker_u > 0)."""
     ranked = {}
+    ranker_isdb = False
+    if model is not None and simlib is not None:
+        from src import ranker  # lightgbm only on the model path
+
+        ranker_isdb = bool(params.ranker_u) or ranker.uses_isdb(model)
     for molecule_id, molecule_rows in query_df.groupby("molecule_id", sort=False):
         evidence = gather_evidence(molecule_rows, pool, index, params)
         lib_hits = dict(lib_predictions.get(molecule_id, []))
@@ -368,7 +382,6 @@ def predict_channel2(
             query_rows=molecule_rows,
             lib_detail=None if lib_details is None else lib_details.get(molecule_id),
             simlib_fn=None if simlib is None or not params.u else _simlib_fn(simlib, molecule_rows),
-            isdb_sims_fn=(None if simlib is None or model is None or not params.ranker_u
-                          else _isdb_sims_fn(simlib, molecule_rows)),
+            isdb_sims_fn=_isdb_sims_fn(simlib, molecule_rows) if ranker_isdb else None,
         )
     return ranked

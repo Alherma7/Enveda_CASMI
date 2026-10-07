@@ -86,3 +86,22 @@ def test_class1_tims_keys_need_an_enveda180_spectrum_and_another_instrument():
 
 def test_query_libs_has_class1_tims():
     assert ranker_data.QUERY_LIBS["class1_tims"] == ("enveda-180",)
+
+
+def test_add_isdb_features_matches_the_per_molecule_block():
+    from src import library_features
+
+    frame = pd.DataFrame({"group": [0, 0, 0, 1, 1], "isdb_sim": [0.2, np.nan, 0.6, np.nan, 0.3]})
+    out = ranker_data.add_isdb_features(frame)
+    for start, stop in ((0, 3), (3, 5)):
+        block = library_features.isdb_columns(frame["isdb_sim"].to_numpy()[start:stop])
+        for name in ranker_features.ISDB_FEATURES:
+            assert np.allclose(out[name].to_numpy()[start:stop], block[name])
+
+
+def test_candidate_features_append_the_isdb_block_last():
+    arrays = CandidateArrays(np.array(["A", "B"], dtype=object), np.array([0.9, 0.0]), np.zeros((2, 0)),
+                             np.zeros(0), None, np.array([0.001, 0.0]), isdb=np.array([np.nan, 0.5]))
+    out = ranker_features.candidate_features(arrays, 300.0, 2, channel2.Channel2Params())
+    assert list(out.columns) == list(ranker_features.FEATURES + ranker_features.ISDB_FEATURES)
+    assert out["isdb_covered"].tolist() == [0.0, 1.0]

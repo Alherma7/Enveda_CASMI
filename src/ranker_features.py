@@ -27,6 +27,9 @@ LIBAGG_FEATURES = ("lib_mean", "lib_top3", "lib_nspec", "lib_same_adduct", "lib_
                    "lib_x_fz", "agree_lib", "agree_analog", "tan_zero_shift")
 """Gate-free ranker (spec 2026-10-01): per-spectrum library aggregates and FPNet/library agreement, appended after
 the evidence block when `arrays.libagg` is set. Idea from Özer's engine (library block), reimplemented."""
+ISDB_FEATURES = ("isdb_score", "isdb_covered", "isdb_z", "isdb_rank", "isdb_gap", "isdb_cov_share")
+"""ISDB simulated-library block (second-engine sheet 2026-10-06, ISDB step 2), appended last when `arrays.isdb` is
+set; `library_features.isdb_columns`. `isdb_covered` lets the ranker use the similarity only where there is one."""
 
 
 def candidate_features(arrays: channel2.CandidateArrays, target_mass: float, n_spectra: int,
@@ -87,4 +90,9 @@ def candidate_features(arrays: channel2.CandidateArrays, target_mass: float, n_s
             arrays.lib, arrays.libagg["per_spectrum"], arrays.libagg["same_adduct"],
             None if arrays.fp is None else fp_raw, analog, arrays.libagg["tan_zero_shift"]))
         names = names + LIBAGG_FEATURES
+    if arrays.isdb is not None:
+        from src import library_features
+
+        columns.update(library_features.isdb_columns(arrays.isdb))
+        names = names + ISDB_FEATURES
     return pd.DataFrame({name: np.asarray(columns[name], dtype=np.float32) for name in names})

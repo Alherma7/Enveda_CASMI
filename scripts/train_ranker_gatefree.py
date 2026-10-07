@@ -19,6 +19,10 @@ never saw it. Results go to results_with_ra/; report_a.csv is then that out-of-f
 holds the per-group RR of ranker and formula, and no model is saved (report A is no longer an independent judge).
 `--final-bag --save-as <stem>` then also trains the seed bag on every group, report A included, and saves it as
 models/ranker/<stem>_s<seed>.txt for an LB probe.
+
+`--isdb` (same sheet, ISDB step 2): tables built with `build_ranker_dataset.py --isdb` (default dirs ranker_gfi*); the
+ISDB block is derived from their `isdb_sim` column and joins the features. `--isdb-control` reads the same tables and
+leaves the block out (the like-for-like ranker, which must reproduce the ranker_gf numbers).
 """
 import argparse
 import json
@@ -31,8 +35,8 @@ import pandas as pd
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from src import config, ranker, ranker_eval  # noqa: E402
-from src.ranker_features import EVIDENCE_FEATURES, FEATURES, LIBAGG_FEATURES  # noqa: E402
+from src import config, ranker, ranker_data, ranker_eval  # noqa: E402
+from src.ranker_features import EVIDENCE_FEATURES, FEATURES, ISDB_FEATURES, LIBAGG_FEATURES  # noqa: E402
 
 TAU = 0.8
 PARAMS = {"num_leaves": 63, "learning_rate": 0.03, "feature_fraction": 0.7, "bagging_fraction": 0.8, "bagging_freq": 1,
@@ -122,9 +126,11 @@ def oof(frame, folds, features, seeds, log):
 
 def main(argv=None):
     parser = argparse.ArgumentParser()
-    parser.add_argument("--data", type=Path, default=config.DATA_PROCESSED_DIR / "ranker_gf")
-    parser.add_argument("--data-c1", type=Path, default=config.DATA_PROCESSED_DIR / "ranker_gf_c1")
-    parser.add_argument("--data-c1t", type=Path, default=config.DATA_PROCESSED_DIR / "ranker_gf_c1t")
+    parser.add_argument("--data", type=Path, default=None, help="default ranker_gf, or ranker_gfi with --isdb")
+    parser.add_argument("--data-c1", type=Path, default=None)
+    parser.add_argument("--data-c1t", type=Path, default=None)
+    parser.add_argument("--isdb", action="store_true", help="ISDB tables and the ISDB feature block")
+    parser.add_argument("--isdb-control", action="store_true", help="ISDB tables without the ISDB block")
     parser.add_argument("--c1-share", type=float, default=16 / 61, help="Class-1 share of total group weight (16:45)")
     parser.add_argument("--seeds", type=int, default=5, help="final bag size")
     parser.add_argument("--oof-seeds", type=int, default=2, help="seeds per fold in the OOF CV (time: ~3 M rows)")
@@ -137,7 +143,11 @@ def main(argv=None):
     args = parser.parse_args(argv)
     t0 = time.time()
     log = lambda msg: print(f"[{time.time() - t0:7.0f}s] {msg}", flush=True)  # noqa: E731
-    features = list(FEATURES + EVIDENCE_FEATURES + LIBAGG_FEATURES)
+    base = "ranker_gfi" if args.isdb or args.isdb_control else "ranker_gf"
+    args.data = args.data or config.DATA_PROCESSED_DIR / base
+    args.data_c1 = args.data_c1 or config.DATA_PROCESSED_DIR / f"{base}_c1"
+    args.data_c1t = args.data_c1t or config.DATA_PROCESSED_DIR / f"{base}_c1t"
+    features = list(FEATURES + EVIDENCE_FEATURES + LIBAGG_FEATURES + (ISDB_FEATURES if args.isdb else ()))
     seeds = list(range(args.seeds))
     out = args.data / f"results{args.tag or ('_with_ra' if args.with_report_a else '')}"
     out.mkdir(parents=True, exist_ok=True)
@@ -148,6 +158,8 @@ def main(argv=None):
     if args.with_report_a:
         parts += [load(args.data, ("report_a",), "class2_report_a"), load(args.data_c1, ("report_a",), "class1_report_a")]
     frame = add_weights(stack([p for p in parts if p is not None]), args.c1_share)
+    if args.isdb:
+        frame = ranker_data.add_isdb_features(frame)
     folds = ranker_eval.assign_folds(frame["molecule"])
     log(f"{len(frame):,} rows, {frame['group'].nunique():,} groups, {len(folds):,} molecules; "
         f"groups per regime {frame.groupby('regime')['group'].nunique().to_dict()}")
@@ -210,6 +222,8 @@ def main(argv=None):
             ra = load(directory, ("report_a",), "report_a")
             if ra is None:
                 continue
+            if args.isdb:
+                ra = ranker_data.add_isdb_features(ra)
             s = np.mean([ranker.predict(m, ra) for m in final], axis=0)
             gr = ranker_eval.group_rr(ra, s, TAU, free=True)
             m_rr = keyed(ra, gr)
@@ -231,6 +245,8 @@ def main(argv=None):
 
     if not args.no_save and final:
         sample = load(args.data, ("report_a",), "report_a").head(500)
+        if args.isdb:
+            sample = ranker_data.add_isdb_features(sample)
         for s, m in zip(seeds, final):
             path = ROOT / "models/ranker" / f"{args.save_as}_s{s}.txt"
             ranker.save(m, path)

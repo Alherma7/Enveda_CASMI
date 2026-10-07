@@ -48,6 +48,21 @@ def molecule_frame(arrays, truth: str, target_mass: float, n_spectra: int, param
     return out
 
 
+def add_isdb_features(frame: pd.DataFrame) -> pd.DataFrame:
+    """The ISDB block (`ranker_features.ISDB_FEATURES`) from the table's `isdb_sim` column, group by group (rows of a
+    group contiguous), through the same function as the submission (`library_features.isdb_columns`)."""
+    from src import library_features, ranker
+
+    sims = frame["isdb_sim"].to_numpy(np.float64)
+    columns = {name: np.empty(len(frame), dtype=np.float32) for name in ranker_features.ISDB_FEATURES}
+    start = 0
+    for size in ranker.group_sizes(frame["group"].to_numpy()):
+        for name, values in library_features.isdb_columns(sims[start:start + size]).items():
+            columns[name][start:start + size] = values
+        start += size
+    return frame.assign(**columns)
+
+
 def combine_parts(parts: list) -> tuple:
     """Concatenate per-chunk (frame, groups) pairs written with chunk-local group ids (0..n-1),
     shifting each chunk's ids by the groups before it, so ids are global and each group's rows

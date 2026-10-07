@@ -3,7 +3,7 @@
 library consistency, FPNet/library agreement) comes from Özer's public engine; this is our own implementation."""
 import numpy as np
 
-from src.ranker_features import LIBAGG_FEATURES
+from src.ranker_features import ISDB_FEATURES, LIBAGG_FEATURES
 
 
 def _rank(x: np.ndarray) -> np.ndarray:
@@ -41,3 +41,22 @@ def libagg_columns(lib, per_spectrum, same_adduct, fp_raw, analog, tan_zero_shif
         out.update(lib_x_fz=lib * (1.0 - mr), agree_lib=np.full(n, agree_lib), agree_analog=np.full(n, agree_analog))
     out["tan_zero_shift"] = np.asarray(tan_zero_shift, np.float64)
     return {name: out[name] for name in LIBAGG_FEATURES}
+
+
+def isdb_columns(sims) -> dict:
+    """ISDB block from one molecule's uncentred similarities (NaN = no simulated spectrum to compare with,
+    `simlib.max_similarities`). Uncovered candidates get 0 everywhere; rank 1 = the best covered one, down to 1 / n."""
+    from src import simlib  # numba only when the block is asked for
+
+    sims = np.asarray(sims, np.float64)
+    covered = ~np.isnan(sims)
+    n_covered = int(covered.sum())
+    score = np.where(covered, sims, 0.0)
+    rank, gap = np.zeros(len(sims)), np.zeros(len(sims))
+    if n_covered:
+        rank[covered] = 1.0 - (_rank(sims[covered]) - 1.0) / n_covered
+        gap[covered] = sims[covered] - sims[covered].max()
+    out = {"isdb_score": score, "isdb_covered": covered.astype(np.float64), "isdb_z": simlib.zscore(sims),
+           "isdb_rank": rank, "isdb_gap": gap,
+           "isdb_cov_share": np.full(len(sims), n_covered / len(sims) if len(sims) else 0.0)}
+    return {name: out[name] for name in ISDB_FEATURES}
