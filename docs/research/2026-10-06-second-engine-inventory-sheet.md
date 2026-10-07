@@ -286,3 +286,81 @@ emparejar fila a fila (el script lo comprueba y se para si no coinciden).
 - **Siguiente, a acordar con el usuario:** paso 2 (ISDB como variables del ranker, con una variable de cobertura
   para que el ranker no penalice a las correctas sin espectro simulado; 4,3 h de CPU), o antes una sonda del peso
   (0.25 / 1.0 son un cambio de un número en el kernel).
+
+## Sonda del peso 0.25 (2026-10-07, fijada antes del envío)
+
+**Qué es.** El mismo kernel v34 con `ISDB_RANKER_U = 0.25` en lugar de 0.5: ISDB pesa la mitad al reordenar la
+salida del ranker. Un número cambiado, sin reentrenar; 1 envío.
+
+**En qué se apoya (medición propia, notebook 15).** En local 0.25 y 0.5 empatan en la Clase 2 (+0.044 y +0.048) y
+0.25 sale algo mejor en la Clase 1 (+0.018 [+0.004, +0.033] frente a +0.009), porque castiga menos a las correctas
+sin espectro simulado (−0.031 frente a −0.072). 0.5 era el valor de la receta pública; no se eligió mirando esto.
+
+**Lectura fijada.** El mismo listón de todas las sondas sobre la referencia: **≥ 0.354 se adopta** 0.25; ≥ 0.360
+sería mejora demostrada; por debajo de 0.354 se queda 0.5. No cuenta como fallo de la sublínea (es una sonda de
+forma, no un experimento). **Predicción:** 0.350–0.357, empate dentro del ruido (0.006).
+
+### Resultado: LB 0.359 (kernel v35, 2026-10-07) = nueva referencia
+
+- **LB 0.359**, +0.005 sobre el v34 (0.354). Cumple el listón de adopción (≥ 0.354): **v35 (peso 0.25) = nueva
+  referencia**. No llega al de mejora demostrada (≥ 0.360): la diferencia está dentro del ruido (0.006), así que
+  0.25 y 0.5 son, con lo que sabemos, equivalentes; el v34 queda como alternativa para la selección final.
+- **La predicción (0.350–0.357) se quedó corta** por tercera vez seguida en esta línea.
+- El kernel tardó 24 min sobre el test visible. No se prueban más pesos: sería afinar un número contra el LB.
+- **Consecuencia para el paso 2 (fijada antes de entrenar nada):** la referencia local pasa a ser control + 0.25 ·
+  z(ISDB), y el listón del LB es 0.359 (≥ 0.359 se adopta, ≥ 0.365 mejora demostrada, ≤ 0.353 daño).
+
+## ISDB paso 2: ISDB como variables del ranker (2026-10-07, fijado antes de construir las tablas)
+
+**Pregunta.** En el paso 1 ISDB se suma por fuera, con el mismo peso para todas las moléculas. ¿Lo aprovecha mejor
+el ranker si lo recibe como variables propias y puede decidir cuándo fiarse?
+
+**Variables (6, por candidato).** Similitud con el espectro simulado (`isdb_score`), si el candidato tiene espectro
+simulado (`isdb_covered`), la similitud estandarizada dentro de la molécula (`isdb_z`), su puesto entre los
+cubiertos (`isdb_rank`), la distancia al mejor (`isdb_gap`) y qué parte de los candidatos de la molécula está
+cubierta (`isdb_cov_share`).
+
+**En qué se apoya (etiquetado).**
+
+- *Medición propia (notebook 15):* la ganancia del paso 1 sale solo de las moléculas cuya estructura correcta tiene
+  espectro simulado; las demás pierden (Clase 2 −0.048, Clase 1 −0.072 con a = 0.5). Una variable de cobertura es
+  la forma directa de que el ranker no trate "sin espectro simulado" como "mala similitud".
+- *En contra, notebook público (no es ciencia revisada):* la receta de Özer deja los simuladores fuera del ranker y
+  los suma a la salida. No sabemos si lo probó dentro.
+- Ningún artículo respalda una cifra.
+
+**Qué se compara (report A, fuera de pliegue, pareado por molécula; Clase 1 al 80 %).**
+
+1. *Control:* el ranker de siempre entrenado sobre las tablas nuevas, sin las variables ISDB. Debe reproducir lo de
+   ayer (Clase 2 +0.088 y Clase 1 −0.002 frente a la fórmula, ±0.002). Si no, se para: las tablas no son
+   comparables.
+2. *Referencia local:* control + 0.25 · z(ISDB) por fuera (lo que es el v35, referencia desde el 2026-10-07; al
+   escribir esta sección era 0.5, el v34; se muestran los dos).
+3. *Paso 2:* ranker con las 6 variables ISDB, sin nada por fuera.
+
+**Lectura fijada antes de ver ningún resultado.**
+
+- En local solo se mira si hace daño: Clase 1 de report A del paso 2 ≥ −0.005 **respecto a la referencia local**
+  (brazo 2). La ganancia local no decide: report A exagera ISDB unas 3 veces.
+- LB, un envío con el ranker del paso 2 (bolsa entrenada con todos los grupos) en la configuración del v34 sin el
+  término por fuera: **≥ la referencia vigente se adopta** (0.354, o lo que deje la sonda 0.25); +0.006 sobre ella
+  es mejora demostrada; −0.006 o peor es daño y cuenta como **fallo 1 de 2** de la sublínea ISDB-con-ranker.
+- **Predicción:** 0.350–0.358, lo más probable un empate. El ranker ya recibe la señal por fuera con buen
+  resultado; lo nuevo es solo dejar de castigar a las no cubiertas.
+
+**Riesgo que se mirará aparte (no decide).** El ranker puede aprender "estar en ISDB" como pista por sí misma: la
+estructura correcta está cubierta el 78 % de las veces en report A y solo el 42 % en report B, mientras que ISDB
+cubre ~20 % del pool. Si el test oculto se parece a report B, esa pista engaña. El notebook 16 separa el resultado
+por "correcta con / sin espectro simulado" y muestra cuánto pesan `isdb_covered` e `isdb_cov_share` en el modelo.
+
+**Coste.** 4,3 h de CPU en la terminal del usuario (tres tablas, reanudable; los trozos de report A ya existen),
+~4 min por entrenamiento, notebook 16, 1 envío. Sin GPU.
+
+**Estado.** Código en el commit 0ca92fc (413 tests en verde). Comandos de la reconstrucción entregados al usuario el 2026-10-07;
+nada entrenado todavía.
+
+**Dato de las tablas nuevas (2026-10-07, descripción de los datos, no resultado).** Parte de las estructuras
+correctas con espectro simulado frente a parte de los candidatos: tuning 40 % / 34 %, report B 42 % / 42 %,
+validación interna 43 % / 34 %, **report A 78 % / 39 %**. En los datos de entrenamiento "estar en ISDB" casi no
+distingue a la correcta, así que el riesgo de arriba es menor de lo temido; report A es la cohorte rara, lo que
+explica que exagere el efecto de ISDB.

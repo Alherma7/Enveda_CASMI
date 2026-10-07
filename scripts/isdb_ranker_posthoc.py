@@ -9,6 +9,10 @@ show the shape. Writes <out>/summary.csv and <out>/groups.parquet for notebook 1
 
     python scripts/isdb_ranker_posthoc.py
     python scripts/isdb_ranker_posthoc.py --oof <rows.parquet> --data <c2 dir> --data-c1 <c1 dir> --out <dir>   # smoke
+
+Step 2 (same sheet, "ISDB paso 2"): `--oof-features <rows.parquet>` adds the arm `features`, the out-of-fold scores of
+the ranker trained with the ISDB block (`train_ranker_gatefree.py --isdb`), compared with the ranker alone and with the
+local references isdb_0.25 (v35, the reference since 2026-10-07) and isdb_0.5 (v34); `--oof` is then the control run (`--isdb-control`) on the same tables.
 """
 import argparse
 import sys
@@ -66,11 +70,13 @@ def main(argv=None):
                         / "oof_rows_report_a.parquet")
     parser.add_argument("--data", type=Path, default=config.DATA_PROCESSED_DIR / "ranker_gfi")
     parser.add_argument("--data-c1", type=Path, default=config.DATA_PROCESSED_DIR / "ranker_gfi_c1")
+    parser.add_argument("--oof-features", type=Path, default=None, help="step 2: OOF rows of the ranker with ISDB features")
     parser.add_argument("--out", type=Path, default=None, help="default <data>/posthoc")
     args = parser.parse_args(argv)
     out = args.out or args.data / "posthoc"
     out.mkdir(parents=True, exist_ok=True)
     saved = pd.read_parquet(args.oof)
+    featured = None if args.oof_features is None else pd.read_parquet(args.oof_features)
 
     rows, per_group = [], []
     for label, regime, source in REGIMES:
@@ -84,6 +90,11 @@ def main(argv=None):
         groups["ranker"] = ranker_eval.group_rr(frame, frame["score"].to_numpy(np.float64), TAU, free=True)
         for weight in WEIGHTS:
             groups[f"isdb_{weight}"] = ranker_eval.group_rr(frame, with_isdb(frame, weight), TAU, free=True)
+        if featured is not None:
+            part = featured[featured["regime"] == regime]
+            if len(part) != len(frame) or not np.array_equal(part["molecule"].to_numpy(), frame["molecule"].to_numpy()):
+                raise ValueError(f"{label}: --oof-features does not have the rows of --oof")
+            groups["features"] = ranker_eval.group_rr(frame, part["score"].to_numpy(np.float64), TAU, free=True)
         per_group.append(groups.reset_index(names="group"))
 
         rows.append(delta(groups, "ranker", "formula", label))  # must reproduce the saved report_a.csv
@@ -95,6 +106,13 @@ def main(argv=None):
                 rows.append(delta(groups[covered], arm, "ranker", f"{label}, truth has an ISDB spectrum"))
             if (~covered).any():
                 rows.append(delta(groups[~covered], arm, "ranker", f"{label}, truth without ISDB spectrum"))
+        if featured is not None:
+            for base in ("ranker", "isdb_0.25", f"isdb_{DECIDES}"):
+                rows.append(delta(groups, "features", base, label))
+                if covered.any():
+                    rows.append(delta(groups[covered], "features", base, f"{label}, truth has an ISDB spectrum"))
+                if (~covered).any():
+                    rows.append(delta(groups[~covered], "features", base, f"{label}, truth without ISDB spectrum"))
         print(f"{label}: {len(groups):,} groups, truth with an ISDB spectrum {covered.mean():.1%}, "
               f"candidates with one {groups['candidates_covered'].mean():.1%}", flush=True)
 

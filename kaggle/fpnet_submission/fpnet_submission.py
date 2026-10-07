@@ -52,7 +52,8 @@ RUNS = {  # name -> ([(checkpoint file, view), ...], pool fingerprint file); vie
     "r1r2_full": ([("fpnet_s_ctr_aug_full.pt", "single"), ("fpnet_m_ctr_aug_full.pt", "merged")], "fp_fpnet.npy"),
 }
 # bag4 LB probe (decision log 2026-09-30): report A mixed +0.008 [+0.001, +0.016]; adopt if LB >= 0.317, else back to r1r2
-# REFERENCE = v34, LB 0.354 (2026-10-06, >= 0.346: demonstrated gain): v31 + ISDB_RANKER_U 0.5.
+# REFERENCE = v35, LB 0.359 (2026-10-07, adopted by the pre-fixed bar >= 0.354; +0.005 is inside noise): v34 with
+# ISDB_RANKER_U 0.25. v34, LB 0.354 (2026-10-06, >= 0.346: demonstrated gain): v31 + ISDB_RANKER_U 0.5.
 # v31, LB 0.340: RUN "r1r2_full", RANKER = GATEFREE_BAG (Class 1 at 80 %), ISDB_U None, ISDB_RANKER_U None,
 # PUBCHEM_SLOTS (5, 10, 15, 20, 25).
 # Previous reference = v29, LB 0.336, the formula: RUN "r1r2_full", RANKER None, ISDB_U 8.0, same PUBCHEM_SLOTS.
@@ -83,8 +84,12 @@ ISDB_U = None  # 8.0 with the formula (v29); the ranker path rejects the ISDB te
 # Libraries for the term: positive LOTUS (v22) [+ negative LOTUS: LB probe, decision log 4b; report A +0.015, B +0.0015]
 ISDB_FILES = ["isdb_library.parquet", "isdb_library_neg.parquet"]  # v23 LB 0.330, reference (decision log 4b)
 # ISDB on top of the gate-free ranker, no retraining (second-engine sheet 2026-10-06, "ISDB con el ranker", step 1):
-# order by z(ranker score) + ISDB_RANKER_U * z(ISDB similarity). 0.5 = reference v34, LB 0.354; None = v31, LB 0.340.
-ISDB_RANKER_U = 0.5
+# order by z(ranker score) + ISDB_RANKER_U * z(ISDB similarity). 0.25 = reference v35, LB 0.359 (sheet, "Sonda del
+# peso 0.25"); 0.5 = v34, LB 0.354; None = v31, LB 0.340.
+ISDB_RANKER_U = 0.25
+# ISDB step 2: True when RANKER was trained with the ISDB block (train_ranker_gatefree.py --isdb), so the library is
+# loaded even with both ISDB weights at None.
+RANKER_HAS_ISDB = False
 # Weight probe (docs/research/2026-10-02-combination-experiment-sheet.md, Resultado): W_PROBE = 24.0 with ISDB_U = 16.0
 # gave report A mixed +0.027 [+0.016, +0.039], report B +0.006 [+0.000, +0.012]. None = shipped w = 16.
 W_PROBE = None  # w = 24 with ISDB_U = 16: LB 0.327 < 0.330 (v25, 2026-10-03), not adopted
@@ -188,7 +193,8 @@ frame = submission.build_channel2_submission(
     ranker_path=ranker_path,
     mist_checkpoint=mist_ckpt,
     mist_dir=mist_dir,
-    simlib_path=[find_one(name) for name in ISDB_FILES] if ISDB_U is not None or ISDB_RANKER_U is not None else None,
+    simlib_path=([find_one(name) for name in ISDB_FILES]
+                 if ISDB_U is not None or ISDB_RANKER_U is not None or RANKER_HAS_ISDB else None),
     pubchem_dir=pubchem_dir,
     pubchem_params=pubchem_params,
 )
