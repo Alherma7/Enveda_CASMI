@@ -364,3 +364,28 @@ correctas con espectro simulado frente a parte de los candidatos: tuning 40 % / 
 validación interna 43 % / 34 %, **report A 78 % / 39 %**. En los datos de entrenamiento "estar en ISDB" casi no
 distingue a la correcta, así que el riesgo de arriba es menor de lo temido; report A es la cohorte rara, lo que
 explica que exagere el efecto de ISDB.
+
+### Resultado del paso 2: LB 0.353 (kernel v37, 2026-10-07) = daño, no se adopta (fallo 1 de 2)
+
+- **Comprobación:** el control sobre las tablas nuevas reproduce exactamente lo anterior (A2 +0.0882, A1 −0.0019
+  frente a la fórmula). Las tablas tardaron 3,9 h (84 + 43 + 108 min).
+- **Local (notebook `16_isdb_as_ranker_features`, ejecutado por el usuario), paso 2 − referencia local (0.25 por
+  fuera):** Clase 2 +0.014 [−0.002, +0.029], Clase 1 +0.004 [−0.011, +0.019]. Condición fijada (A1 ≥ −0.005):
+  cumplida, sin veto.
+- **El defecto que se quería corregir no se corrige.** Ganancia sobre el control con la correcta cubierta: A2
+  +0.078, A1 +0.043 (por fuera: +0.060, +0.029); sin cubrir: A2 −0.021, **A1 −0.071** (por fuera: −0.033, −0.031).
+  Revisión de errores a petición del usuario: variables recalculadas desde cero, 0 discrepancias en 211.912 filas;
+  el bloque ISDB es el 2,0 % de la ganancia del modelo y las dos variables de cobertura el 0,4 %. No es un fallo
+  de código: un candidato sin espectro simulado no puede recibir puntos de ISDB, lo sepa o no el ranker. La
+  hipótesis del paso 2 estaba mal planteada.
+- **LB: 0.353**, −0.006 respecto al v35 (0.359). Por el listón fijado (≤ 0.353) es **daño: no se adopta y cuenta
+  como fallo 1 de 2** de la sublínea ISDB-con-ranker. La predicción (0.352–0.360, riesgo a la baja) acertó el
+  sentido. Report A volvió a equivocarse de signo en un cambio de ISDB (+0.014 / +0.004 local, −0.006 en el LB):
+  coherente con que el test oculto tenga menos correctas cubiertas que report A (78 %).
+- **Incidencia:** el v36 (mismo fichero) falló a los 2 min con el log vacío, lanzado justo después de reversionar
+  los datasets; el v37, idéntico, corrió bien en 13 min. Esperar unos minutos tras reversionar antes de subir el
+  kernel.
+- **Qué queda:** la referencia sigue siendo el v35 (ranker + 0.25 · z(ISDB) por fuera). Tres envíos seguidos dicen
+  lo mismo: menos peso de ISDB va igual o mejor (0.5 → 0.354, 0.25 → 0.359, dentro del ranker → 0.353). Lo
+  sencillo ya saca lo que este simulador puede dar; para sacar más haría falta un simulador que cubra a todos los
+  candidatos (ICEBERG, medido el 10-05: señal insuficiente) y no otra forma de combinar el mismo.

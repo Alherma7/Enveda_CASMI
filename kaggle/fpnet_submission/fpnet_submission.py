@@ -71,7 +71,11 @@ RUN, V_PROBE, FP_MAX_LIB, GATE_PROBE = "r1r2_full", None, None, None
 # Weight probes: GATEFREE_C1 "0.9" (v32) and "0.65" (v33); local curve in the sheet.
 GATEFREE_C1 = "0.8"
 GATEFREE_BAG = [f"ranker_gf_ra_c1_{GATEFREE_C1}_s{i}.txt" for i in range(5)]
-RANKER = GATEFREE_BAG  # None = the formula (then ISDB_U = 8.0: v29)
+# ISDB step 2 probe (v36; sheet, "ISDB paso 2"): the same ranker retrained with the ISDB block (--isdb), no term on top.
+# OOF report A vs the v35 arm: A2 +0.014 [-0.002, +0.029], A1 +0.004 [-0.011, +0.019]. LB 0.353 (v37, 2026-10-07) <= 0.353:
+# harm by the pre-fixed bar, NOT adopted (v36 = same file, failed at start with an empty log right after the dataset re-version).
+GATEFREE_ISDB_BAG = [f"ranker_gfi_ra_c1_0.8_s{i}.txt" for i in range(5)]
+RANKER = GATEFREE_BAG  # None = the formula (then ISDB_U = 8.0: v29); GATEFREE_ISDB_BAG = v37 probe (0.353)
 RANKER_CHECKS = {"ranker_r1r2.txt": "ranker_check.parquet",  # self-check sample saved with each model
                  "ranker_r1r2_nolib.txt": "ranker_r1r2_nolib_check.parquet",
                  "ranker_r1r2_mixed.txt": "ranker_r1r2_mixed_check.parquet",
@@ -86,10 +90,10 @@ ISDB_FILES = ["isdb_library.parquet", "isdb_library_neg.parquet"]  # v23 LB 0.33
 # ISDB on top of the gate-free ranker, no retraining (second-engine sheet 2026-10-06, "ISDB con el ranker", step 1):
 # order by z(ranker score) + ISDB_RANKER_U * z(ISDB similarity). 0.25 = reference v35, LB 0.359 (sheet, "Sonda del
 # peso 0.25"); 0.5 = v34, LB 0.354; None = v31, LB 0.340.
-ISDB_RANKER_U = 0.25
+ISDB_RANKER_U = 0.25  # None with GATEFREE_ISDB_BAG (v37 probe)
 # ISDB step 2: True when RANKER was trained with the ISDB block (train_ranker_gatefree.py --isdb), so the library is
 # loaded even with both ISDB weights at None.
-RANKER_HAS_ISDB = False
+RANKER_HAS_ISDB = False  # True with GATEFREE_ISDB_BAG (v37 probe)
 # Weight probe (docs/research/2026-10-02-combination-experiment-sheet.md, Resultado): W_PROBE = 24.0 with ISDB_U = 16.0
 # gave report A mixed +0.027 [+0.016, +0.039], report B +0.006 [+0.000, +0.012]. None = shipped w = 16.
 W_PROBE = None  # w = 24 with ISDB_U = 16: LB 0.327 < 0.330 (v25, 2026-10-03), not adopted

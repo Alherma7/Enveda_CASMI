@@ -76,6 +76,13 @@ se decidió**; las cifras de LB son del leaderboard público.
      (notebook 15): Clase 2 +0.044, Clase 1 +0.018 sobre el ranker solo; castiga menos a las correctas sin espectro
      simulado (−0.031 / −0.033 frente a −0.072 / −0.048 con 0.5). El v34 (0.354) queda como alternativa para la
      selección final. En curso: ISDB como variables del ranker (paso 2; hoja del segundo modelo).
+  9. **2026-10-07: ISDB como variables del ranker (paso 2) → LB 0.353 (kernel v37), NO se adopta; fallo 1 de 2**
+     de la sublínea ISDB-con-ranker. Ranker reentrenado con 6 variables ISDB (incluida la de cobertura), sin
+     término por fuera. Local frente a la referencia: Clase 2 +0.014 [−0.002, +0.029], Clase 1 +0.004 (sin veto);
+     LB −0.006 respecto al v35, daño por el listón fijado antes (≤ 0.353). No corrige la pérdida de las correctas
+     sin espectro simulado (Clase 1 −0.071 frente a −0.031 por fuera); sin error de código (variables
+     recalculadas), es un límite de la señal. Apoyo: solo medición propia; la receta pública deja los simuladores
+     fuera del ranker. Notebook `16_isdb_as_ranker_features`. La referencia sigue siendo el v35 (0.359).
 - **Configuración anterior (2026-10-02): LB 0.330** = la de 0.317 + término ISDB positivo y negativo (u = 8,
   `ISDB_FILES` = positivo + negativo, kernel v23; ver 4b). v22 (solo positivo) 0.327. Antes: **0.317** — Canal 1 (búsqueda en librería, entropía) + Canal 2 (candidatos del pool
   COCONUT + train, propagación por análogos) + FPNet R1+R2 (vistas simple y fusionada promediadas), fórmula
