@@ -146,3 +146,39 @@ reentrenamiento reproduce A2 +0,0882 y A1 −0,0019; los modelos por pliegue rep
 ranker entrenado con señuelos de PubChem y diseños con menos competidores (5 o 10 en vez de 50).
 
 Tablas en `data/processed/pubchem_join/posthoc/`; notebook `19_pubchem_join.ipynb`.
+
+## Diagnóstico posterior (2026-10-08, exploratorio: hecho después de ver el resultado)
+
+Pedido por el usuario como análisis de cómo continuar. **No cambia el veredicto de la hoja** (la premisa no pasa);
+deja una hipótesis para una hoja nueva. Script `scripts/pubchem_join_anchored.py`, tablas en
+`data/processed/pubchem_join/anchored/`, notebook `20_pubchem_join_anchored.ipynb`.
+
+**Por qué costaba tanto.** Las tablas con PubChem recalculan las variables relativas a la lista (puesto según la red
+de huellas, distancia al mejor, tamaño de la lista…) de todos los candidatos, también los del pool. Como las 50 de
+PubChem se eligieron por gustarle a la red de huellas, la correcta pasa de ser de media la 8.ª a la 32.ª en esa
+señal, y su puntuación del ranker cae de 0,86 a −0,41 (A2) y de −0,07 a −0,85 (B2) sin que ella haya cambiado. La
+mejor de PubChem puntúa alrededor de 0.
+
+**Variante "anclada"** (los candidatos del pool conservan la puntuación de hoy; solo las de PubChem toman la suya de
+la lista conjunta), 50 compitiendo:
+
+| | Coste A2 | Coste A1 | Coste B2 | Beneficio A / B | Equilibrio A / B |
+|---|---|---|---|---|---|
+| Lista conjunta (lo medido en la hoja) | −0,183 | −0,017 | −0,186 | 0,32 / 0,28 | 27 % / 35 % |
+| Anclado, sin rebaja | −0,023 | −0,014 | −0,057 | 0,27 / 0,26 | 4 % / 11 % |
+| Anclado, rebaja 0,5 a las de PubChem | −0,010 | −0,005 | −0,021 | 0,20 / 0,22 | 2 % / 4 % |
+
+- El diseño más cercano al de la hoja (anclado, condición de librería 0,7, sin rebaja) da frente a los puestos fijos,
+  con f = 10 %: +0,011 [+0,005, +0,017] en report A y −0,001 [−0,007, +0,003] en report B; Clase 1 −0,007.
+  **Tampoco pasa la regla de la hoja.**
+- Con una rebaja fija a las de PubChem (elegida mirando estos datos): con 10 o más competidores y rebaja entre 0,5 y
+  1,5, el neto frente a los puestos fijos queda entre +0,005 y +0,011 en las dos cohortes, intervalo por encima de 0
+  en todas esas casillas, Clase 1 ≥ −0,003, equilibrio por debajo del 4 %. Con f = 5 %: +0,002 a +0,007.
+- Tamaño esperado en el LB: como mucho +0,01, menos si el beneficio simulado está exagerado. Del orden del ruido de
+  un envío.
+
+**Lección general:** el ranker es frágil a cambios en la composición de la lista; cualquier idea que añada candidatos
+paga este coste lateral si no se anclan las variables de los que ya estaban.
+
+**Sin medir:** un ranker entrenado con señuelos de PubChem; el coste en el kernel de calcular las variables de 50
+candidatos más por espectro.
