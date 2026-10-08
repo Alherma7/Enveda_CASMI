@@ -66,6 +66,9 @@ def main(argv=None):
     parser.add_argument("--isdb", action="store_true",
                         help="add isdb_sim, the uncentred ISDB similarity per candidate (NaN = uncovered); "
                              "tables go to ranker_gfi* (second-engine sheet 2026-10-06)")
+    parser.add_argument("--extra", type=Path, default=None,
+                        help="directory of scripts/pubchem_join_select.py: its structures join the candidates of the "
+                             "(molecule, draw) they were selected for; tables go to <default>_pj (sheet 2026-10-08)")
     parser.add_argument("--draws", type=int, default=5)
     parser.add_argument("--chunk", type=int, default=400)
     parser.add_argument("--limit", type=int, default=None, help="molecules per cohort (smoke test only)")
@@ -80,7 +83,8 @@ def main(argv=None):
     if args.out is None:
         base = {"class2": "ranker", "class1": "ranker_c1", "class1_tims": "ranker_c1t"}[args.condition]
         prefix = "ranker_gfi" if args.isdb else "ranker_gf"
-        args.out = config.DATA_PROCESSED_DIR / (base.replace("ranker", prefix) if args.libagg else base)
+        name = (base.replace("ranker", prefix) if args.libagg else base) + ("_pj" if args.extra else "")
+        args.out = config.DATA_PROCESSED_DIR / name
     t0 = time.time()
     log = lambda msg: print(f"[{time.time() - t0:7.0f}s] {msg}", flush=True)  # noqa: E731
     args.out.mkdir(parents=True, exist_ok=True)
@@ -91,6 +95,13 @@ def main(argv=None):
     present = set(meta["inchikey14"])
     pool = pool_mod.load_pool()
     fp_packed = pool_mod.load_fpnet_fingerprints(name=pool_mod.FPNET_FP_FILE)
+    not_for_group = {}  # --extra: per (molecule, draw), the extra structures selected for other groups
+    if args.extra:
+        extra = pd.read_parquet(args.extra / "extra_pool.parquet")
+        pool, fp_packed = ranker_data.augmented_pool(pool, fp_packed, extra, np.load(args.extra / "extra_morgan.npy"),
+                                                     np.load(args.extra / "extra_fpnet.npy"))
+        not_for_group = ranker_data.extra_exclusions(pd.read_parquet(args.extra / "selection.parquet"), extra["inchikey14"])
+        all_extra = frozenset(extra["inchikey14"])
     isdb_library = None
     if args.isdb:
         from src import simlib
@@ -193,15 +204,16 @@ def main(argv=None):
                     z, z_views = molecule_z(models, q)
                     for mid, g in q.groupby("molecule_id", sort=True):
                         ev = channel2.gather_evidence(g, pool, index, params)
+                        group_exclude = exclude | not_for_group.get((mid, d), all_extra) if args.extra else exclude
                         arrays = channel2.candidate_arrays(ev, pool, index, dict(lib_pred.get(mid, [])), params,
-                                                           exclude, z.get(mid), fp_packed,
+                                                           group_exclude, z.get(mid), fp_packed,
                                                            z_views={v: lg.get(mid) for v, lg in z_views.items()},
                                                            query_rows=g, with_evidence=args.evidence,
                                                            lib_detail=details.get(mid), with_libagg=args.libagg)
                         if args.evidence:
                             n_big += int(any(_n_bonds(pool.smiles[pool.row_of[k]]) > fragments.MAX_BONDS_FOR_PAIRS
                                              for k in arrays.keys))
-                        prep = class2eval.prepare_molecules({mid: ev}, lib_pred, pool, index, exclude, z, fp_packed)
+                        prep = class2eval.prepare_molecules({mid: ev}, lib_pred, pool, index, group_exclude, z, fp_packed)
                         formula_rr = float(class2eval.channel2_rr(prep, params)[0])
                         frame = ranker_data.molecule_frame(arrays, mid, ev.target_mass, len(g), params)
                         local = len(group_rows)
@@ -250,6 +262,7 @@ def main(argv=None):
              "reference_rows": int(len(ref_labels)), "realized_spectra_per_molecule": realized,
              "test_spectra_per_molecule": float(counts.mean()),
              "condition": args.condition, "libagg": args.libagg, "isdb": args.isdb,
+             "extra": None if args.extra is None else str(args.extra),
              "truth_lib_median": groups.groupby("cohort")["truth_lib"].median().round(4).to_dict(),
              "recall": groups.groupby("cohort")["truth_in_candidates"].mean().round(4).to_dict(),
              "truth_lib_positive": groups.groupby("cohort")["truth_lib"].apply(lambda x: (x > 0).mean()).round(4).to_dict(),

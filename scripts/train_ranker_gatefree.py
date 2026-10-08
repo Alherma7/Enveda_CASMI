@@ -17,12 +17,16 @@ Model order = score only (`group_rr(free=True)`); formula baseline = the shipped
 frame as regimes class2_report_a / class1_report_a, so each report-A molecule is scored only by the fold models that
 never saw it. Results go to results_with_ra/; report_a.csv is then that out-of-fold reading (same slices), oof_groups.parquet
 holds the per-group RR of ranker and formula, and no model is saved (report A is no longer an independent judge).
+oof_rows_report_{a,b}.parquet hold the candidate rows of those cohorts with their out-of-fold score.
 `--final-bag --save-as <stem>` then also trains the seed bag on every group, report A included, and saves it as
 models/ranker/<stem>_s<seed>.txt for an LB probe.
 
 `--isdb` (same sheet, ISDB step 2): tables built with `build_ranker_dataset.py --isdb` (default dirs ranker_gfi*); the
 ISDB block is derived from their `isdb_sim` column and joins the features. `--isdb-control` reads the same tables and
 leaves the block out (the like-for-like ranker, which must reproduce the ranker_gf numbers).
+
+`--save-folds` (PubChem join sheet 2026-10-08): also writes <results>/fold_models/fold<k>_s<seed>.txt and folds.json
+(molecule -> fold), so other candidate lists of the same molecules can be scored by models that never saw them.
 """
 import argparse
 import json
@@ -49,7 +53,8 @@ def seed_params(seed: int) -> dict:
 
 
 def load(directory: Path, cohorts, regime: str) -> pd.DataFrame | None:
-    parts = [pd.read_parquet(directory / f"{c}.parquet") for c in cohorts if (directory / f"{c}.parquet").exists()]
+    parts = [pd.read_parquet(directory / f"{c}.parquet").assign(cohort=c) for c in cohorts
+             if (directory / f"{c}.parquet").exists()]
     if not parts:
         return None
     frame = pd.concat(parts, ignore_index=True)
@@ -109,7 +114,7 @@ def libhit_rows(m_rr, b_rr, libhit, label: str) -> list:
     return rows
 
 
-def oof(frame, folds, features, seeds, log):
+def oof(frame, folds, features, seeds, log, save_dir=None):
     fold = frame["molecule"].map(folds).to_numpy()
     scores = np.zeros(len(frame))
     iters = []
@@ -119,6 +124,9 @@ def oof(frame, folds, features, seeds, log):
         tr, va, te = (fold != k) & (fold != v), fold == v, fold == k
         ms = [ranker.train(frame[tr], features, valid=frame[va], params=seed_params(s), weight_col="w") for s in seeds]
         iters += [int(m.best_iteration) for m in ms]
+        if save_dir is not None:
+            for s, m in zip(seeds, ms):
+                ranker.save(m, save_dir / f"fold{k}_s{s}.txt")
         scores[te] = np.mean([ranker.predict(m, frame[te]) for m in ms], axis=0)
         log(f"fold {k}: iterations {iters[-len(seeds):]}")
     return scores, iters
@@ -139,6 +147,7 @@ def main(argv=None):
     parser.add_argument("--with-report-a", action="store_true", help="report A inside the folds, read out-of-fold")
     parser.add_argument("--final-bag", action="store_true",
                         help="with --with-report-a: also train and save the bag on every group (LB probe, no local judge)")
+    parser.add_argument("--save-folds", action="store_true", help="keep the fold models and the fold of each molecule")
     parser.add_argument("--save-as", default="ranker_gatefree", help="file stem of the saved bag in models/ranker/")
     args = parser.parse_args(argv)
     t0 = time.time()
@@ -174,7 +183,12 @@ def main(argv=None):
     (out / "plumbing.json").write_text(json.dumps(plumbing))
     log(f"plumbing: {plumbing} (differing_without_gated must be 0)")
 
-    scores, iters = oof(frame, folds, features, list(range(args.oof_seeds)), log)
+    fold_dir = None
+    if args.save_folds:
+        fold_dir = out / "fold_models"
+        fold_dir.mkdir(exist_ok=True)
+        (out / "folds.json").write_text(json.dumps(folds))
+    scores, iters = oof(frame, folds, features, list(range(args.oof_seeds)), log, fold_dir)
     model_rr = keyed(frame, ranker_eval.group_rr(frame, scores, TAU, free=True))
     base_rr = keyed(frame, rr_formula)
     rows = [delta(model_rr, base_rr, "all")]
@@ -211,6 +225,10 @@ def main(argv=None):
         rows = frame.loc[in_ra, ["group", "molecule", "regime", "label", "gated", "mass_error_da", *features]].copy()
         rows["score"] = scores[in_ra]
         rows.to_parquet(out / "oof_rows_report_a.parquet", index=False)  # candidate level, to read the failures
+        in_rb = ((frame["regime"] == "class2") & (frame["cohort"] == "report_b")).to_numpy()
+        rows = frame.loc[in_rb, ["group", "molecule", "regime", "label", "gated", "mass_error_da", *features]].copy()
+        rows["score"] = scores[in_rb]
+        rows.to_parquet(out / "oof_rows_report_b.parquet", index=False)  # ICEBERG sheet 2026-10-08, step 0
         if args.final_bag:
             final = [ranker.train(frame, features, num_boost_round=rounds, params=seed_params(s), weight_col="w")
                      for s in seeds]

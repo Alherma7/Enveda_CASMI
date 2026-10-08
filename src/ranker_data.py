@@ -4,6 +4,7 @@ import numpy as np
 import pandas as pd
 
 from src import class2eval, ranker_features
+from src import pool as pool_mod
 
 QUERY_LIBS = {
     "tuning": class2eval.TUNING_LIBS,
@@ -46,6 +47,33 @@ def molecule_frame(arrays, truth: str, target_mass: float, n_spectra: int, param
     out["mass_error_da"] = arrays.mass_error
     out["candidate"] = arrays.keys
     return out
+
+
+def augmented_pool(pool, fp_packed, extra: pd.DataFrame, extra_morgan, extra_fpnet) -> tuple:
+    """(pool, FPNet fingerprints) with the `extra` structures added (inchikey14, smiles, neutral_mass, source; none
+    already in the pool), re-sorted by neutral mass as every pool lookup assumes."""
+    if any(key in pool.row_of for key in extra["inchikey14"]):
+        raise ValueError("an extra structure is already in the pool")
+    if not len(extra) == len(extra_morgan) == len(extra_fpnet) or extra_fpnet.shape[1] != fp_packed.shape[1]:
+        raise ValueError("extra fingerprints do not match the extra structures or the pool's FPNet fingerprints")
+    mass = np.concatenate([pool.neutral_mass, extra["neutral_mass"].to_numpy(np.float64)])
+    order = np.argsort(mass, kind="stable")
+    joined = pool_mod.CandidatePool(
+        inchikey14=np.concatenate([pool.inchikey14, extra["inchikey14"].to_numpy(dtype=object)])[order],
+        smiles=np.concatenate([pool.smiles, extra["smiles"].to_numpy(dtype=object)])[order],
+        neutral_mass=mass[order],
+        source=np.concatenate([pool.source, extra["source"].to_numpy(dtype=object)])[order],
+        fingerprints=np.concatenate([pool.fingerprints, np.asarray(extra_morgan, dtype=np.uint8)])[order],
+    )
+    return joined, np.concatenate([np.asarray(fp_packed), np.asarray(extra_fpnet, dtype=np.uint8)])[order]
+
+
+def extra_exclusions(selection: pd.DataFrame, extra_keys) -> dict:
+    """{(molecule, draw): the extra structures that are NOT candidates of that group}: each group competes only with
+    the extras selected for it, not with those of other molecules or draws of similar mass."""
+    everything = frozenset(extra_keys)
+    return {group: everything - set(keys)
+            for group, keys in selection.groupby(["molecule", "draw"])["inchikey14"]}
 
 
 def add_isdb_features(frame: pd.DataFrame) -> pd.DataFrame:

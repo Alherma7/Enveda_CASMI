@@ -1,5 +1,6 @@
 import numpy as np
 import pandas as pd
+import pytest
 
 from src import channel2, class2eval, ranker_data, ranker_features
 from src import pool as pool_mod
@@ -105,3 +106,23 @@ def test_candidate_features_append_the_isdb_block_last():
     out = ranker_features.candidate_features(arrays, 300.0, 2, channel2.Channel2Params())
     assert list(out.columns) == list(ranker_features.FEATURES + ranker_features.ISDB_FEATURES)
     assert out["isdb_covered"].tolist() == [0.0, 1.0]
+
+
+def test_augmented_pool_keeps_mass_order_and_fingerprints_aligned():
+    pool = pool_mod.CandidatePool(inchikey14=np.array(["A", "C"], dtype=object), smiles=np.array(["a", "c"], dtype=object),
+                                  neutral_mass=np.array([100.0, 300.0]), source=np.array(["coconut", "train"], dtype=object),
+                                  fingerprints=np.array([[1] * 256, [3] * 256], dtype=np.uint8))
+    fp_packed = np.array([[10, 10], [30, 30]], dtype=np.uint8)
+    extra = pd.DataFrame({"inchikey14": ["B"], "smiles": ["b"], "neutral_mass": [200.0], "source": ["pubchem"]})
+    joined, fp = ranker_data.augmented_pool(pool, fp_packed, extra, np.full((1, 256), 2, np.uint8), np.array([[20, 20]], np.uint8))
+    assert joined.inchikey14.tolist() == ["A", "B", "C"] and joined.row_of["B"] == 1
+    assert joined.neutral_mass.tolist() == [100.0, 200.0, 300.0] and joined.source.tolist() == ["coconut", "pubchem", "train"]
+    assert joined.fingerprints[:, 0].tolist() == [1, 2, 3] and fp[:, 0].tolist() == [10, 20, 30]
+    with pytest.raises(ValueError):
+        ranker_data.augmented_pool(joined, fp, extra, np.full((1, 256), 2, np.uint8), np.array([[20, 20]], np.uint8))
+
+
+def test_extra_exclusions_leave_each_group_only_its_own_extras():
+    selection = pd.DataFrame({"molecule": ["M", "M", "M", "N"], "draw": [0, 0, 1, 0], "inchikey14": ["X", "Y", "Y", "Z"]})
+    out = ranker_data.extra_exclusions(selection, ["X", "Y", "Z"])
+    assert out[("M", 0)] == {"Z"} and out[("M", 1)] == {"X", "Z"} and out[("N", 0)] == {"X", "Y"}
