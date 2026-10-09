@@ -182,3 +182,25 @@ paga este coste lateral si no se anclan las variables de los que ya estaban.
 
 **Sin medir:** un ranker entrenado con señuelos de PubChem; el coste en el kernel de calcular las variables de 50
 candidatos más por espectro.
+
+## Sonda de calibración "solo PubChem" (aprobada por el usuario el 2026-10-08; se envía tras el recálculo del LB)
+
+**Qué es.** Un envío de diagnóstico, no un candidato: la lista de cada molécula del test contiene **solo** sus 25
+mejores estructuras de solo-PubChem según la red de huellas (sin candidatos del pool, sin relleno, sin compuerta de
+librería). Kernel: `PUBCHEM_ONLY = True` (`PubChemParams.only`), resto igual que la referencia.
+
+**Qué mide.** Su nota S es (parte del test fuera del pool y dentro de PubChem) × (acierto real de esa lista). En
+local, con la correcta simulada fuera del pool, esa misma lista acierta 0,21 (report A) y 0,24 (report B). S / 0,23
+es por tanto la "f efectiva" con la que leer las tablas de neto de esta hoja, ya descontada la exageración de la
+simulación. Referencia pública: la lista equivalente de otro participante dio 0,037 (f efectiva ≈ 16 % si su orden
+es tan bueno como el nuestro).
+
+**Lectura fijada antes de enviar:**
+
+- S ≥ 0,025 (f efectiva ≥ 11 %): se escribe la hoja de "competir anclado" y se construye para el paquete.
+- S < 0,015 (f efectiva < 7 %): la línea de alcance por PubChem se cierra del todo; se quedan los puestos fijos.
+- Entre medias: entra en el paquete solo si su coste en el kernel es bajo.
+- Aviso: con una nota tan baja el error típico es de alrededor de 0,008–0,010; la sonda distingue "casi nada" de
+  "como la pública", no matices.
+
+**Resultado:** _(pendiente)_

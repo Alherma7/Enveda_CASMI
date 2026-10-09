@@ -300,7 +300,7 @@ def build_channel2_submission(
                                        lib_details=lib_details, simlib=library_sim)
     log(f"channel 2 done with {params}")
     masses = molecule_masses(test_df)
-    pubchem_smiles = {}
+    pubchem_smiles, pubchem_only = {}, False
     if pubchem_dir is not None:
         from src import pubchem_channel  # RDKit only on this path
 
@@ -311,7 +311,7 @@ def build_channel2_submission(
         tasks, pool_best = [], {}
         for molecule_id, z in fp_logits.items():
             mass = masses.get(molecule_id, np.nan)
-            if z is None or np.isnan(mass) or lib_max.get(molecule_id, 0.0) >= pc_params.lib_tau:
+            if z is None or np.isnan(mass) or (not pc_params.only and lib_max.get(molecule_id, 0.0) >= pc_params.lib_tau):
                 continue
             rows = pool_mod.window(pool, mass, pc_params.ppm_window, exclude)
             pool_best[molecule_id] = float(pool_mod.fp_dot(fp_packed[rows], z).max()) if len(rows) else float("nan")
@@ -319,6 +319,7 @@ def build_channel2_submission(
         lists = pubchem_channel.pubchem_lists(tasks, pubchem_dir, first_bits, pc_params, pubchem_workers, log)
         ranked, pubchem_smiles, stats = pubchem_channel.apply_channel(ranked, lists, lib_max, pool_best, pc_params, topn)
         log(f"pubchem channel done with {pc_params}: {stats}")
+        pubchem_only = pc_params.only
 
     structure_table = structure_mass_table(meta)
     ranked_keys = {
@@ -327,6 +328,8 @@ def build_channel2_submission(
         )
         for molecule_id in test_df["molecule_id"].unique()
     }
+    if pubchem_only:  # diagnostic probe: no padding with train structures, the list is PubChem-only or empty
+        ranked_keys = {molecule_id: list(ranked.get(molecule_id, []))[:topn] for molecule_id in ranked_keys}
     # Train's own SMILES win over the pool's for shared keys: the pool keeps COCONUT's
     # form, and the metric's tautomer canonicalization maps the two forms to different
     # keys for 0.7% of the 26,262 train structures also in COCONUT (2,000-sample check).

@@ -141,3 +141,32 @@ Tablas: `data/processed/iceberg/ranker_posthoc/{summary.csv, groups.parquet}`. N
   Elegir ahora a = 0.25 o el apagado con librería porque salen mejor aquí sería afinar contra report A; si se usan
   en el paso 1 debe ser por una razón fijada antes (la receta pública apaga los simuladores con librería ≥ 0.9; a
   ISDB el LB le sentó igual o mejor con 0.25 que con 0.5).
+
+## Paso 1a — Prueba de instalación sin internet (aprobada por el usuario el 2026-10-08)
+
+Es el riesgo que puede tumbar el paso 1, así que se comprueba antes de invertir las 10–15 h.
+
+- `kaggle/iceberg_env_build` (con internet, sin GPU): construye el entorno de ICEBERG (clon de `ms-pred`, su entorno
+  de `uv` y el Python 3.11 de `uv`) bajo `/tmp/iceberg_env` y lo empaqueta en `iceberg_env.tar`.
+- `kaggle/iceberg_offline_test` (**sin internet**, con GPU, unos minutos): monta la salida del anterior, desempaqueta
+  en la misma ruta (así no hay que reescribir ninguna ruta interna), y simula 300 estructuras × 6 espectros con el
+  Python del entorno en un subproceso, como haría el kernel de envío. Para con error si falta cualquier pieza.
+- **Pasa si** el segundo kernel termina sin error y escribe `offline_test.json`. Se anotan el tiempo de desempaquetar
+  y los espectros por segundo, que deciden si cabe en las 9 h del envío.
+
+**Resultado (2026-10-09): PASA.** Los dos kernels terminaron sin error (`casmi2026-iceberg-env-build`, 3 min, tar de
+7.5 GB, `ms-pred` fijado en el commit 708148c; `casmi2026-iceberg-offline-test` v1) y el segundo escribió
+`offline_test.json`:
+
+| Medida | Valor |
+|---|---|
+| Espectros simulados sin internet | 1.800 de 1.800 (0 fallos), torch 2.6.0+cu124, una Tesla T4 |
+| Desempaquetar el entorno | 172 s |
+| Cargar el modelo | 1,8 s |
+| Simular | 55 s → **32,7 espectros/s con una GPU** |
+| Total del kernel | 250 s |
+
+Lectura: el riesgo de instalación queda resuelto. Con una sola GPU, las ~25.000 simulaciones del test visible (400
+moléculas × ~60 candidatos) serían unos 13 min, más 3 min de desempaquetar; cabe con mucho margen en las 9 h. Lo que
+esta prueba no mide: el kernel de envío completo (ranker + simulador en el mismo proceso de puntuación) ni si la
+ejecución de puntuación con GPU gasta cuota semanal. El paso 1 sigue pendiente de la decisión del usuario.

@@ -39,6 +39,23 @@ def test_training_rows_filters_keys_libraries_and_empty_spectra():
     assert rows.tolist() == [0] and targets.tolist() == [7]
 
 
+def test_training_rows_take_simulated_spectra_only_for_the_listed_structures():
+    # A = training molecule, E = evaluation molecule (not in `keys`), C = another molecule with a simulated spectrum
+    rows_frame = pd.DataFrame({"inchikey14": ["A", "A", "E", "E", "C"], "ingest_lib": ["riken", "iceberg", "riken", "iceberg", "iceberg"]})
+    n_peaks = np.full(5, 3)
+    targets = {"A": 1, "E": 2, "C": 3}
+    rows, got = fpnet_train.training_rows(rows_frame, n_peaks, {"A"}, targets, sim_keys={"A", "E"}, sim_libs=("iceberg",))
+    assert rows.tolist() == [0, 1, 3] and got.tolist() == [1, 1, 2]  # E's real spectrum and C's simulated one stay out
+    rows, _ = fpnet_train.training_rows(rows_frame, n_peaks, {"A"}, targets, sim_libs=("iceberg",))
+    assert rows.tolist() == [0]  # a simulated library without a list contributes nothing, even for training molecules
+
+
+def test_validation_rows_never_query_with_simulated_spectra():
+    rows_frame = pd.DataFrame({"inchikey14": ["A", "A", "B"], "ingest_lib": ["riken", "iceberg", "iceberg"]})
+    rows, ids = fpnet_train.validation_rows(rows_frame, np.ones(3, np.uint8), {"A", "B"}, exclude_libs=("iceberg",))
+    assert rows.tolist() == [0] and ids.tolist() == ["A"]
+
+
 def test_validation_rows_caps_molecules_and_spectra():
     rows_frame = pd.DataFrame({"inchikey14": ["A"] * 5 + ["B"] * 2 + ["C"], "ingest_lib": ["x"] * 8})
     rows, ids = fpnet_train.validation_rows(rows_frame, np.ones(8, np.uint8), {"A", "B"}, max_molecules=10, per_molecule=3)
@@ -373,6 +390,38 @@ def test_main_extra_keys_add_training_spectra_and_are_leak_checked(tmp_path, cap
     (tmp_path / "leak.json").write_text(json.dumps(["Y"]))  # an evaluation structure (report_a)
     with pytest.raises(AssertionError):
         fpnet_train.main(["--out", str(tmp_path / "l"), *base, "--extra-keys", str(tmp_path / "leak.json")])
+
+
+def test_main_sim_keys_train_on_an_evaluation_molecule_through_its_simulated_spectra_only(tmp_path, capsys):
+    import json
+    import re
+    rows = []
+    for key, peaks in {"A": [50.0, 70.0], "B": [60.0, 90.0], "C": [55.0, 95.0], "Y": [52.0, 80.0]}.items():
+        for lib, n in (("riken", 4), ("iceberg", 2)):  # Y = report_a: 4 real spectra (must stay out) + 2 simulated
+            rows += [{"inchikey14": key, "ingest_lib": lib, "precursor_mz": 101.0, "adduct": "[M+H]+",
+                      "ms2_mzs": peaks, "ms2_normalized_intensities": [1.0, 0.5]}] * n
+    pd.DataFrame(rows).to_parquet(tmp_path / "train.parquet")
+    ss.build_store(tmp_path / "train.parquet", tmp_path / "store", log=lambda _m: None)
+    pool_frame = pd.DataFrame({"inchikey14": ["A", "B", "C", "Y"], "smiles": ["a", "b", "c", "y"],
+                               "neutral_mass": [100.0, 100.0002, 100.0004, 100.0006], "source": ["train"] * 4})
+    pool_mod.save_pool(pool_frame, np.zeros((4, 256), np.uint8), tmp_path / "pool")
+    np.save(tmp_path / "fp.npy", np.packbits(np.eye(4, 16, dtype=np.uint8), axis=1))
+    np.save(tmp_path / "bits.npy", np.arange(16))
+    from src import fpnet_data
+    fpnet_data.save_cohorts(tmp_path / "cohorts.json", {"tuning": ["X"], "report_a": ["Y"], "report_b": ["Z"],
+                                                        "train": ["A", "B"], "internal_val": ["C"]})
+    base = ["--out", str(tmp_path / "run"), "--epochs", "1", "--batch-size", "4", "--d", "32", "--layers", "1",
+            "--cohorts", str(tmp_path / "cohorts.json"), "--bits", str(tmp_path / "bits.npy"),
+            "--pool-dir", str(tmp_path / "pool"), "--fp-path", str(tmp_path / "fp.npy"),
+            "--store-dir", str(tmp_path / "store"), "--max-hours", "1"]
+    (tmp_path / "sim.json").write_text(json.dumps(["A", "Y"]))
+    fpnet_train.main([*base, "--sim-keys", str(tmp_path / "sim.json"), "--sim-lib", "iceberg"])
+    out = capsys.readouterr().out
+    # A, B x 4 real + A, Y x 2 simulated; validation = C's 3 of 4 real spectra, never its simulated ones
+    assert re.search(r"training spectra 12; validation spectra 3 ", out)
+    assert "simulated training spectra 4 of 12" in out and "'report_a': 1" in out
+    with pytest.raises(ValueError):
+        fpnet_train.main([*base, "--sim-lib", "iceberg"])
 
 
 def test_merged_batch_marks_merged_inputs_for_v2():

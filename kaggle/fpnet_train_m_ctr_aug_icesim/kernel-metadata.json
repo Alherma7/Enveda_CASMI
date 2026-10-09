@@ -1,0 +1,21 @@
+{
+  "id": "alherma7/casmi2026-fpnet-train-m-ctr-aug-icesim",
+  "title": "casmi2026-fpnet-train-m-ctr-aug-icesim",
+  "code_file": "fpnet_train_kernel.py",
+  "language": "python",
+  "kernel_type": "script",
+  "is_private": true,
+  "enable_gpu": true,
+  "enable_tpu": false,
+  "enable_internet": false,
+  "dataset_sources": [
+    "alherma7/casmi2026-src",
+    "alherma7/casmi2026-pool",
+    "alherma7/casmi2026-fpnet-inputs",
+    "alherma7/casmi2026-iceberg-sim"
+  ],
+  "competition_sources": [
+    "enveda-CASMI26-molecule-id-mass-spectra"
+  ],
+  "kernel_sources": []
+}

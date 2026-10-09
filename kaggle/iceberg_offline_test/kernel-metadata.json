@@ -1,0 +1,14 @@
+{
+  "id": "alherma7/casmi2026-iceberg-offline-test",
+  "title": "casmi2026-iceberg-offline-test",
+  "code_file": "iceberg_offline_test_kernel.py",
+  "language": "python",
+  "kernel_type": "script",
+  "is_private": true,
+  "enable_gpu": true,
+  "enable_tpu": false,
+  "enable_internet": false,
+  "dataset_sources": ["alherma7/casmi2026-iceberg-inputs"],
+  "competition_sources": [],
+  "kernel_sources": ["alherma7/casmi2026-iceberg-env-build"]
+}

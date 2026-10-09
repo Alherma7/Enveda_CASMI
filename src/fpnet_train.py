@@ -55,13 +55,16 @@ class TrainConfig:
     """Public recipe's input noise on every training batch (Task 3.2): peak dropout, intensity and m/z jitter."""
 
 
-def training_rows(rows_frame, n_peaks, keys: set, pool_row_of: dict, exclude_libs=()):
-    """Store rows usable for training on `keys`, and each row's pool row (target)."""
-    exclude = set(exclude_libs)
+def training_rows(rows_frame, n_peaks, keys: set, pool_row_of: dict, exclude_libs=(), sim_keys=frozenset(), sim_libs=()):
+    """Store rows usable for training on `keys`, and each row's pool row (target). Rows of the simulated libraries
+    `sim_libs` follow their own list instead: they are used for the structures in `sim_keys` (whatever cohort those
+    belong to) and for no other, so an evaluation molecule can contribute its simulated spectra and never a real one."""
+    exclude, simulated = set(exclude_libs), set(sim_libs)
     rows, targets = [], []
     for i, (key, lib) in enumerate(zip(rows_frame["inchikey14"].to_numpy(dtype=object),
                                        rows_frame["ingest_lib"].to_numpy(dtype=object))):
-        if key in keys and lib not in exclude and n_peaks[i] > 0:
+        wanted = key in sim_keys if lib in simulated else key in keys and lib not in exclude
+        if wanted and n_peaks[i] > 0:
             target = pool_row_of.get(key)
             if target is not None:
                 rows.append(i)
@@ -70,16 +73,17 @@ def training_rows(rows_frame, n_peaks, keys: set, pool_row_of: dict, exclude_lib
 
 
 def validation_rows(rows_frame, n_peaks, keys: set, max_molecules: int = 2000, per_molecule: int = 3,
-                    seed: int = config.RANDOM_STATE, exclude_only_libs=()):
+                    seed: int = config.RANDOM_STATE, exclude_only_libs=(), exclude_libs=()):
     """Up to `per_molecule` spectra of up to `max_molecules` molecules; a molecule whose every
     usable spectrum comes from `exclude_only_libs` is dropped (e.g. enveda-180's drug-like
-    chemistry, so selection is not dominated by it -- plan 2026-09-26 Task 3.4)."""
+    chemistry, so selection is not dominated by it -- plan 2026-09-26 Task 3.4). Rows from `exclude_libs`
+    (simulated spectra) are never validation queries."""
     rng = np.random.default_rng(seed)
-    only = set(exclude_only_libs)
+    only, never = set(exclude_only_libs), set(exclude_libs)
     by_key, libs_of = {}, {}
     for i, (key, lib) in enumerate(zip(rows_frame["inchikey14"].to_numpy(dtype=object),
                                        rows_frame["ingest_lib"].to_numpy(dtype=object))):
-        if key in keys and n_peaks[i] > 0:
+        if key in keys and lib not in never and n_peaks[i] > 0:
             by_key.setdefault(key, []).append(i)
             libs_of.setdefault(key, set()).add(lib)
     if only:
@@ -469,6 +473,12 @@ def main(argv=None) -> list:
     parser.add_argument("--val-exclude-only-lib", action="append", default=[])
     parser.add_argument("--extra-keys", type=Path, default=None,
                         help="JSON list of extra training structures (e.g. ISDB in-silico spectra); leak-asserted")
+    parser.add_argument("--sim-keys", type=Path, default=None,
+                        help="JSON list of structures whose SIMULATED spectra (rows of --sim-lib) are training data, "
+                             "evaluation molecules included on purpose (simulated-training sheet 2026-10-05, arm T); "
+                             "their real spectra stay out unless the structure is a training one")
+    parser.add_argument("--sim-lib", action="append", default=[],
+                        help="ingest_lib of simulated spectra: used only for --sim-keys, never as validation queries")
     parser.add_argument("--stop-step", type=int, default=None,
                         help="stop after this many steps; the schedule keeps its horizon (--max-steps or epochs)")
     parser.add_argument("--full-train", action="store_true",
@@ -495,9 +505,18 @@ def main(argv=None) -> list:
     pool = pool_mod.load_pool(args.pool_dir)
     fp_packed = np.load(args.fp_path, mmap_mode="r")
     bits = np.load(args.bits)
-    rows, targets = training_rows(rows_frame, enc.n_peaks, train_keys, pool.row_of, args.exclude_lib)
+    if (args.sim_keys is None) != (not args.sim_lib):
+        raise ValueError("--sim-keys and --sim-lib go together")
+    sim_keys = frozenset() if args.sim_keys is None else frozenset(json.loads(Path(args.sim_keys).read_text()))
+    rows, targets = training_rows(rows_frame, enc.n_peaks, train_keys, pool.row_of, args.exclude_lib, sim_keys, args.sim_lib)
     val_rows, val_ids = validation_rows(rows_frame, enc.n_peaks, set(cohorts["internal_val"]),
-                                        exclude_only_libs=args.val_exclude_only_lib)
+                                        exclude_only_libs=args.val_exclude_only_lib, exclude_libs=args.sim_lib)
+    if sim_keys:
+        libs = rows_frame["ingest_lib"].to_numpy(dtype=object)[rows]
+        n_sim = int(np.isin(libs, args.sim_lib).sum())
+        held = {name: len(sim_keys & set(keys)) for name, keys in {**evaluation, "internal_val": cohorts["internal_val"]}.items()}
+        print(f"simulated training spectra {n_sim:,} of {len(rows):,} ({n_sim / max(len(rows), 1):.1%}), {len(sim_keys):,} structures; "
+              f"held-out structures trained on through simulated spectra only: {held}", flush=True)
     print(f"training spectra {len(rows):,}; validation spectra {len(val_rows):,} "
           f"({len(set(val_ids)):,} molecules); bits {len(bits):,}", flush=True)
     if args.full_train:
@@ -519,7 +538,7 @@ def main(argv=None) -> list:
     fpnet.check_compatible(model, fp_packed)
     metric = "hardneg_top1" if cfg.val_every else "window_mrr"
     best = {metric: -1.0}
-    extra = {"config": asdict(cfg), "exclude_libs": args.exclude_lib}
+    extra = {"config": asdict(cfg), "exclude_libs": args.exclude_lib, "sim_libs": args.sim_lib, "n_sim_keys": len(sim_keys)}
     validate = make_validator(enc, val_rows, val_ids, pool, fp_packed,
                               view="merged" if cfg.merge_p > 0 else "single")
 

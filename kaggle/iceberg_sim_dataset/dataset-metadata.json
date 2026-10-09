@@ -1,0 +1,6 @@
+{
+  "title": "casmi2026-iceberg-sim",
+  "id": "alherma7/casmi2026-iceberg-sim",
+  "licenses": [{"name": "other"}],
+  "description": "ICEBERG 2.1 (MassSpecGym checkpoint, github.com/coleygroup/ms-pred, MIT) simulated MS/MS spectra of the candidate structures of the CASMI 2026 local cohorts, as train-like rows for FPNet (scripts/build_iceberg_training.py; sheet 2026-10-05-fpnet-simulated-training). The structures derive from the competition's candidate pool, so this dataset stays private."
+}

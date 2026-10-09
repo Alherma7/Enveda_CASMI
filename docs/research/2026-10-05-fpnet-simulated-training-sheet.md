@@ -1,6 +1,21 @@
 # Hoja de experimento: FPNet entrenada con espectros simulados por ICEBERG (2026-10-05)
 
-**Estado (2026-10-06, más tarde): APARCADA SIN EJECUTAR por decisión del usuario.** Motivo: aun saliendo bien, la
+**Estado (2026-10-09): MEDIDA, LA PREMISA NO PASA. Hoja cerrada.** Detalle en "Resultado" al final.
+
+**Estado anterior (2026-10-08): REABIERTA por el usuario, solo el brazo T (3–4 h de GPU).** Motivo: dos alternativas
+baratas se cerraron el 10-08 (comparación pico a pico, PubChem compitiendo tal como se midió), el mapa de pérdidas
+dice que en el 30–43 % de los fallos ninguna señal propia prefiere a la correcta, y los cambios en la red de huellas
+son los únicos en los que el local ha acertado siempre el signo. Las reglas de abajo no cambian. Preparado y con
+tests: `fpnet_train --sim-keys/--sim-lib` (las moléculas de evaluación solo aportan espectros simulados; la
+validación interna nunca consulta con simulados), `scripts/build_iceberg_training.py` (327.372 espectros de 54.562
+estructuras; 246 correctas de report A y 434 de report B entre ellas; 12 % de simulados), kernel
+`kaggle/fpnet_train_m_ctr_aug_icesim` y dataset privado `casmi2026-iceberg-sim`. Los simulados se etiquetan como
+aparato QTOF con energía conocida (20/40/60 eV). **Precisión sobre la regla 3 (lectura de Claude, a confirmar):** un
+fallo aquí cierra esta hoja (entrenar la red con simulados), no el uso de ICEBERG en la inferencia, que se reabrió
+el 10-08 con su propia hoja y su paso 0 ya pasó. Falta: subir el dataset y lanzar el kernel (lo ejecuta el usuario),
+y después la comparación en report A y B y el notebook 14.
+
+**Estado anterior (2026-10-06, más tarde): APARCADA SIN EJECUTAR por decisión del usuario.** Motivo: aun saliendo bien, la
 mejora esperada en el LB es pequeña (el informe local llega al LB reducido a la mitad o menos) y usarla en el envío
 cuesta unas 25 h de GPU. No cuenta como fallo de la línea del simulador (no se midió). El diseño de abajo queda
 listo por si se reabre.
@@ -125,3 +140,34 @@ fallo es "la red no aprende de los simulados" o "aprende pero la fórmula no lo 
 Hacer solo la premisa, con los dos brazos. Es barata porque los espectros ya existen, y es la última pregunta
 abierta de la línea que salió de la revisión de literatura. Si no pasa, la línea queda cerrada con evidencia propia
 y toca volver a la revisión: los modelos que generan la molécula para la Clase 3, que siguen sin tocar.
+
+## Resultado (2026-10-09)
+
+Kernel `casmi2026-fpnet-train-m-ctr-aug-icesim` v1 (3,7 h de GPU; el log confirma 327.372 espectros simulados,
+12,4 % del total). Pesos en `models/fpnet/m_ctr_aug_icesim_seed1/`. Tablas de
+`scripts/compare_fpnet_simtrain.py` en `data/processed/iceberg/simtrain/`. Notebook
+`notebooks/21_fpnet_simulated_training.ipynb` (la hoja lo llamaba "14", número ya ocupado), pendiente de que lo
+ejecute el usuario; los hallazgos se rellenan después.
+
+**Lo que decide (nueva − control, fórmula completa, 5 sorteos):**
+
+| Corte | Diferencia | Condición |
+|---|---|---|
+| B2 no vistas (274) | **−0.007** [−0.019, +0.004] | ≥ +0.02 con intervalo > 0: **no cumple** |
+| A1, las 250 | +0.002 [−0.005, +0.008] | ≥ −0.005: cumple |
+
+**La premisa no pasa.** Por la regla 4 no se ajusta nada (ni mezcla, ni pasos, ni peso).
+
+- **Resto de cortes:** B2 vistas (209) +0.011 [+0.002, +0.022]; B2 todas +0.001; A2 todas +0.001; A2 no vistas (36)
+  −0.000; A1 no vistas (36) +0.005. Todo dentro del ruido entre dos entrenamientos iguales (~0.01) salvo B2 vistas.
+- **Validación interna** (moléculas reales, sin sus candidatos simulados): igual que el control (0.743 frente a
+  0.748; aciertos frente a competidores difíciles 0.660 frente a 0.669). Los simulados no estropean la red.
+- **La red sola** (sin la fórmula) pone primera a la correcta algo más a menudo en las moléculas que el simulador
+  vio (A: 32 % → 35 %; B: 23 % → 25 %) y casi igual en las no vistas (B: 32,2 % → 33,5 %; A: 33 % → 32 %, n = 36).
+- **Lectura:** la red aprende algo de los simulados solo cuando el espectro simulado es casi una copia del real
+  (moléculas con las que ICEBERG entrenó). En las moléculas tipo test no hay ganancia. Coincide con la prueba de
+  ISDB del 10-01 (+0.0004) y con lo que avisaba la hoja: la cifra grande del artículo no era una comparación limpia.
+- **Qué se cierra:** entrenar la red de huellas con espectros simulados. No se intenta en el envío (habría costado
+  ~25 h de GPU). Según la lectura de Claude de la regla 3 (pendiente de confirmar por el usuario), esto no cierra
+  el uso de ICEBERG en la inferencia sobre el ranker, que tiene su propia hoja (`2026-10-08-iceberg-with-ranker-sheet.md`:
+  paso 0 pasado por poco, paso 1a pasado).

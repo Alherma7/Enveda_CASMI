@@ -102,6 +102,10 @@ W_PROBE = None  # w = 24 with ISDB_U = 16: LB 0.327 < 0.330 (v25, 2026-10-03), n
 # the library does not recognise. None = off (reference v23). Needs RDKit (wheel from casmi2026-mist).
 PUBCHEM_CHECK_N = 12  # molecules of the commit-run self-check (see below)
 PUBCHEM_SLOTS = (5, 10, 15, 20, 25)  # v29, 2026-10-03: LB 0.336 = v27 (tie), adopted by the pre-registered bar (>= 0.336); None = v27
+# Diagnostic probe (docs/research/2026-10-08-pubchem-join-premise-sheet.md, "Sonda de calibración"): True = every
+# list is ONLY the molecule's 25 best PubChem-only structures. Not a candidate submission: its LB score measures the
+# share of the test outside the pool and inside PubChem times how well FPNet ranks it. False = reference.
+PUBCHEM_ONLY = False
 VIEWS, FP_NAME = RUNS[RUN]
 params = channel2.SHIPPED_PARAMS if V_PROBE is None else dataclasses.replace(channel2.SHIPPED_PARAMS, v=V_PROBE)
 if FP_MAX_LIB is not None:
@@ -163,6 +167,8 @@ if PUBCHEM_SLOTS is not None:
 
     pubchem_dir = find_one("pc_mass.npy").parent
     pubchem_params = pubchem_channel.PubChemParams(slots_gentle=tuple(PUBCHEM_SLOTS))
+    if PUBCHEM_ONLY:
+        pubchem_params = dataclasses.replace(pubchem_params, only=True, n_keep=25)
     print(f"PubChem channel: {pubchem_dir}, {pubchem_params}", flush=True)
     # Self-check: the visible test is drawn from train, so every molecule has a library hit and the channel never
     # runs on a commit. Rank PUBCHEM_CHECK_N windows with random logits here (result discarded) so the RDKit wheel,

@@ -419,6 +419,24 @@ def test_channel2_submission_inserts_pubchem_only_structures_for_ungated_molecul
     assert result.loc[2, "smiles"] == submission.FALLBACK_SMILES
 
 
+def test_channel2_submission_pubchem_only_probe_lists_nothing_but_pubchem_structures(tmp_path):
+    pytest.importorskip("rdkit")
+    from src import pubchem_channel
+
+    train, test, pool_dir = _channel2_fixture(tmp_path)
+    fpnet.save_checkpoint(tmp_path / "w.pt", fpnet.FPNet(8, d=16, layers=1, heads=2), np.arange(8))
+    np.save(pool_dir / pool_mod.FPNET_FP_FILE, np.zeros((3, 1), np.uint8))
+    tier = _pubchem_tier(tmp_path / "tier", [100.0, 200.0, 200.0], ["CCN", "CCCCN", "CCCCCN"])
+    result = submission.build_channel2_submission(
+        train, test, pool_dir, params=dataclasses.replace(channel2.SHIPPED_PARAMS, v=1.0), topn=3, log=lambda _m: None,
+        fpnet_checkpoint=tmp_path / "w.pt", pubchem_dir=tier, pubchem_workers=1,
+        pubchem_params=pubchem_channel.PubChemParams(only=True, n_keep=3))
+
+    assert result.loc[0, "smiles"] == "CCN"  # m1 has a library match: the gate is ignored, its pool answer is gone
+    assert set(result.loc[1, "smiles"].split(";")) == {"CCCCN", "CCCCCN"}  # no pool candidate, no padding
+    assert result.loc[2, "smiles"] == submission.FALLBACK_SMILES
+
+
 def test_channel2_submission_pubchem_channel_needs_fpnet(tmp_path):
     train, test, pool_dir = _channel2_fixture(tmp_path)
     tier = _pubchem_tier(tmp_path / "tier", [200.0], ["CCCCN"])

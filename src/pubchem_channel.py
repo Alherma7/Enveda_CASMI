@@ -32,6 +32,10 @@ class PubChemParams:
     """Windows larger than this are first cut to the best `n_pass1` by the Morgan radius-2 bits alone."""
     n_keep: int = 12
     """PubChem-only structures kept per molecule (distinct by InChIKey first block), best first."""
+    only: bool = False
+    """Diagnostic LB probe: every molecule's list is ONLY its PubChem-only structures (library gate ignored, no pool
+    candidates, no padding), so the score is the share of the test outside the pool and inside PubChem times how
+    well FPNet ranks those molecules. Set `n_keep` to the list length."""
 
 
 class PubChemTier:
@@ -205,6 +209,11 @@ def apply_channel(ranked: dict, lists: dict, lib_max: dict, pool_best: dict, par
     merged, smiles, stats = {}, {}, {"untouched": 0, "gentle": 0, "aggressive": 0, "empty": 0}
     for molecule_id, base in ranked.items():
         listed = lists.get(molecule_id) or []
+        if params.only:
+            stats["only" if listed else "empty"] = stats.get("only" if listed else "empty", 0) + 1
+            merged[molecule_id] = [key for key, _, _ in listed][:topn]
+            smiles.update({key: smi for key, smi, _ in listed})
+            continue
         if lib_max.get(molecule_id, 0.0) >= params.lib_tau:
             stats["untouched"] += 1
             merged[molecule_id] = base
