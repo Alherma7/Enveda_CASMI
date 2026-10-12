@@ -427,7 +427,7 @@ a 9 se dejan como se escribieron salvo las frases marcadas "corregido"; lo que s
 | Sonda | Configuración | Kernel | Predicción anotada antes de la nota | LB |
 |---|---|---|---|---|
 | 1.1 | v35 + `TOP_K = 1` | v38 | 0,28–0,31 | **0,299** |
-| 1.2 | v35 + `PUBCHEM_ONLY = True` | v39 | 0,00–0,03 | _(pendiente)_ |
+| 1.2 | v35 + `PUBCHEM_ONLY = True` | v39 | 0,00–0,03 | **0,011** |
 | 1.3 | v35 + `TOP_K = 2` | v40 | sonda 1.1 + 0,02 a 0,04 | _(pendiente)_ |
 | 1.4 | v35 + `TOP_K = 4` | v41 | sonda 1.3 + 0,01 a 0,02 | _(pendiente)_ |
 
@@ -438,3 +438,21 @@ cohortes, puestos 3–4 0,02–0,04), rebajado por la parte del test cuya respue
 puesto aporta 0,299 de los 0,359 de la referencia (el 83 %); los puestos 2 a 25 aportan 0,060 en conjunto. Con unas
 130 moléculas públicas, acertamos a la primera en torno a 39 (el 30 %). Las sondas 1.3 y 1.4 dirán cuánto de ese
 0,060 es el segundo puesto y cuánto los puestos 3–4.
+
+**Resultado de la sonda 1.2 (2026-10-12, ~10:20 UTC): 0,011**, dentro de lo predicho (0,00–0,03, más probable por
+debajo de 0,02). Por la lectura fijada el 10-08 (< 0,015), **la línea de alcance por PubChem se cierra del todo** y se
+quedan los puestos fijos.
+
+- Qué mide: (parte del test fuera de nuestro pool y dentro de PubChem) × (lo bien que nuestra red de huellas ordena
+  esos candidatos). En local esa lista acierta 0,21–0,24 cuando la correcta está ahí, así que la "f efectiva" es
+  0,011 / 0,23 ≈ 5 %. En moléculas: 0,011 × 130 ≈ 1,4, es decir, el equivalente a una o dos respuestas en primera
+  posición, o unas pocas más abajo en la lista.
+- Límites de la lectura: el error de una nota tan baja es ~0,008–0,010, así que distingue "casi nada" de "como la
+  pública", no matices. La lista equivalente de otro participante dio 0,037: o su red ordena los candidatos de
+  PubChem unas tres veces mejor que la nuestra, o la diferencia es ruido de una o dos moléculas. La sonda no separa
+  "hay pocas respuestas en PubChem fuera del pool" de "las hay pero no sabemos ordenarlas entre ~8.000 candidatos".
+- Consecuencias: (1) los puestos fijos de PubChem (5, 10, 15, 20, 25) aportan como mucho ~0,002 a la referencia;
+  se quedan porque no cuestan, no porque sumen. (2) El "join anclado" no se construye: su beneficio dependía de una
+  f de ~10 % y la medida es ~5 %. (3) La rama de la fase 4 "ordenar bien candidatos de PubChem" queda descartada
+  salvo que aparezca una forma mucho mejor de ordenarlos. (4) La pérdida grande está dentro de la lista que ya
+  tenemos: 0,359 de un máximo de 1, con el primer puesto acertado en torno al 30 % de las moléculas.

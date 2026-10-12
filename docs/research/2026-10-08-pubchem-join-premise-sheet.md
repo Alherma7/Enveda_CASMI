@@ -203,4 +203,8 @@ es tan bueno como el nuestro).
 - Aviso: con una nota tan baja el error típico es de alrededor de 0,008–0,010; la sonda distingue "casi nada" de
   "como la pública", no matices.
 
-**Resultado:** _(pendiente)_
+**Resultado (2026-10-12): S = 0,011** (kernel v39, envío 57102831). Por debajo de 0,015: **la línea de alcance por
+PubChem se cierra del todo; se quedan los puestos fijos.** f efectiva ≈ 0,011 / 0,23 ≈ 5 %. Predicción escrita antes
+de la nota: 0,00–0,03. La lista equivalente pública dio 0,037; con un error de ~0,008–0,010 la sonda no distingue
+entre "pocas respuestas en PubChem fuera del pool" y "no sabemos ordenarlas". El "competir anclado" no se construye.
+Detalle en `2026-10-12-status-and-plan.md`, sección 11.5.
