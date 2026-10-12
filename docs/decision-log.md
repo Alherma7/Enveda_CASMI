@@ -1,8 +1,54 @@
-# CASMI 2026 — estado, decisiones y opciones (a 2026-09-30)
+# CASMI 2026 — estado, decisiones y opciones (a 2026-10-12)
 
 Documento vivo para no perder nada entre sesiones. Detalle numérico completo en `README.md` (sección "Next steps"),
 specs y planes en `docs/superpowers/`, estudios en `docs/research/`. Cada entrada dice **qué se probó, qué salió y qué
 se decidió**; las cifras de LB son del leaderboard público.
+
+## 0. Resumen vigente (2026-10-12)
+
+Este bloque manda sobre lo que sigue cuando haya contradicción; las secciones de abajo conservan el historial tal
+como se escribió. El estado y el plan completos están en `docs/research/2026-10-12-status-and-plan.md`.
+
+- **Referencia: kernel v35, LB 0,359** (ranker sin compuerta con la Clase 1 al 80 %, red de huellas entrenada con
+  todo `train`, ISDB sumado a la salida del ranker con peso 0,25, PubChem en los puestos 5, 10, 15, 20 y 25). Puesto
+  1.320 de 3.111 el 2026-10-12; 1.º 0,491; mejor notebook público 0,438 declarado (su base, 0,433–0,435 comprobado).
+  Alternativas guardadas para la selección final: v34 (0,354) y v29 (fórmula, 0,336). La competición cierra el
+  2026-12-14.
+- **Anticuado más abajo:** el primer punto de la sección 1 (0,336 como configuración adoptada), "En curso (Kaggle
+  GPU…)", "todo integrado en `master`… no queda ninguna rama abierta" (hoy todo está en `reach-channels`, sin fusionar
+  y sin copia remota), el kernel "en v20 con `bag4`" (secciones 1 y 6), la última fila de la cronología y el punto 7
+  de la sección 5 sobre la fecha límite. Las prerregistraciones ya no van al `README.md` (congelado el 09-30) sino a
+  las hojas de `docs/research/`.
+- **Vara de ruido única (aprobada el 2026-10-12): 0,013.** Una diferencia de LB menor es "no se sabe": ni mejora ni
+  fallo. Los cambios pequeños se juzgan en paquete. Un paquete se adopta solo si supera a la referencia en ≥ 0,013.
+  Sustituye a las cifras 0,006, 0,013, 0,014 y "≥ 0,03" que conviven más abajo. Con esta vara, de los pasos desde
+  0,317 solo el ranker en igualdad de condiciones (+0,016) e ISDB sobre el ranker (+0,014) cuentan como
+  demostrados; ISDB dentro del ranker (−0,006) pasa de "daño" a "no se sabe".
+- **Métrica v14 (recálculo del LB del 2026-10-09):** quita la estereoquímica antes de canonicalizar tautómeros.
+  Nuestras notas no cambiaron. `src/evaluate.py` la reproduce desde el 2026-10-12; las tablas locales guardadas
+  llevan la clave anterior (difiere en ~0,3 % de las estructuras).
+- **Resultados posteriores al 2026-10-08:**
+  1. **2026-10-09, red de huellas entrenada con espectros simulados por ICEBERG (brazo T): NO pasa.** B2 no vistas
+     −0,007 [−0,019, +0,004] (listón ≥ +0,02 con IC > 0); A1 +0,002. Solo gana en moléculas que el simulador vio al
+     entrenar (B2 vistas +0,011). Hoja `2026-10-05-fpnet-simulated-training-sheet.md` cerrada; notebook 21. Por la
+     regla aprobada el 10-06 era el fallo 2 de 2 de la línea de simuladores.
+  2. **2026-10-09, instalación de ICEBERG sin internet: pasa** (32,7 espectros por segundo en una T4).
+  3. **2026-10-12, quitar duplicados de la lista enviada por la clave de la métrica:** implementado y apagado
+     (`METRIC_DEDUP`); en la última salida real, 8 de 400 listas con repetidos, ninguno por encima del puesto 5.
+     Ganancia esperada ~0.
+  4. **2026-10-12, fusión por posiciones de la fórmula y el ranker: NO pasa.** B2 −0,003 [−0,008, +0,002] (listón
+     ≥ +0,005), A1 −0,008 [−0,017, −0,001] (listón ≥ −0,005); empeora de forma monótona con el peso. Reproducido por
+     una revisión independiente. La fórmula casi no sabe nada que el ranker no sepa. Notebook 22.
+  5. **2026-10-12, línea de simuladores reabierta por el usuario**, condicionada: primero los envíos de diagnóstico;
+     después, si procede, una medida barata de GLACIER en local. Contador a cero. No incluye entrenar la red con
+     simulados.
+  6. **2026-10-12, cuatro envíos de diagnóstico** (no candidatos): la referencia recortada a 1, 2 y 4 candidatos y
+     la lista "solo PubChem". Predicciones y notas en la sección 11.5 del plan.
+- **Reglas del foro nuevas (2026-10-12):** permitidos por nombre GNPS-NIST14-MATCHES, versiones nuevas de GNPS,
+  MassBank y MoNA, Enveda-180 de Zenodo, GLACIER, DreaMS, ChEBI y LIPID MAPS. Sin respuesta: los recuentos de
+  artículos de PubChem ("popularidad") como variable. Hilos en `discussion/CLARIFICATIONS/`.
+- **Pendiente del usuario:** el objetivo (pipeline propio o piezas públicas), ejecutar los notebooks 20, 21 y 22, la
+  columna "origen" de la tabla de descartes del notebook 12, y una copia remota del repositorio (aplazada).
 
 ## 1. Dónde estamos
 
@@ -256,6 +302,8 @@ se decidió**; las cifras de LB son del leaderboard público.
 | Paneles de isómeros como métrica principal | en report A son casi la lista completa | — |
 | Bolsa de semillas FPNet `bag4` (4 vistas) | report A mezcla +0.008 [+0.001, +0.016], LB 0.310 < 0.317 (2026-10-01) | muchas más semillas/vistas a la vez (ganancia esperada mayor que el ruido del LB) |
 | Rankers basados en librería (C, c1w, evidencia, sin compuerta) — **línea cerrada 2026-10-01** | toda su ganancia es la regla de librería (+0.34 grupos con coincidencia vs +0.03 resto); LB 0.247-0.316; sin compuerta A1 −0.40 | **reabierta 2026-10-06**: el ranker sin compuerta con la Clase 1 al 80 % del peso dio LB 0.333 frente a 0.317 de la fórmula en igualdad de condiciones (sección 1, punto 5) |
+| Red de huellas entrenada con espectros simulados por ICEBERG de los candidatos (brazo T) — **cerrada 2026-10-09** | B2 no vistas −0,007 [−0,019, +0,004] frente a un listón de +0,02; solo gana en moléculas vistas por el simulador; segundo intento nulo con simulados | un simulador que no haya visto las librerías públicas, o una fracción de simulados mucho mayor (~20 h de GPU) |
+| Fusión por posiciones de la fórmula y el ranker — **cerrada 2026-10-12** | B2 −0,003, A1 −0,008, monótona a peor con el peso; no son motores independientes | exista un segundo motor con candidatos o evidencia que el ranker no use |
 | ISDB (CFM-ID) como datos extra de entrenamiento de FPNet (R2) | report A mezcla +0.0004 [−0.008, +0.008] vs R2 s1 (2026-10-01) | otro simulador mucho mejor que CFM-ID, o un FPNet cuyo cuello sea la cobertura de estructuras |
 | Candidatos de PubChem compitiendo por puntuación con el ranker ("PubChem join") — **línea cerrada 2026-10-08** | con 50 de solo-PubChem como candidatos normales (solo si la mejor coincidencia de librería < 0.7) la Clase 2 dentro del pool pierde −0.145 (A) y −0.173 (B) y la Clase 1 de report A −0.019; el beneficio simulado (0.26 por molécula que solo está en PubChem, frente a 0.04–0.06 con puestos fijos) solo compensa si más del 27 % (A) / 37 % (B) del test está fuera del pool; hoja `2026-10-08-pubchem-join-premise-sheet.md`, notebook 19 | **hipótesis abierta (diagnóstico del mismo día, exploratorio, notebook 20):** casi todo el coste venía de recalcular las variables relativas de los candidatos del pool; con el pool "anclado" (conserva su puntuación de hoy) y una rebaja de 0.5–1.5 a las de PubChem, neto frente a puestos fijos +0.005 a +0.011 con f = 10 % en A y B. Reabrir con hoja nueva y sonda de LB si se decide; o con un ranker entrenado con señuelos de PubChem |
 
