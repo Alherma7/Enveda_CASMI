@@ -299,3 +299,16 @@ candidatos; no toca el orden). El dataset `casmi2026-src` de Kaggle es idéntico
 |---|---|---|---|
 | 1.1 Primer puesto | referencia v35 + `TOP_K = 1` | _(pendiente)_ | _(pendiente)_ |
 | 1.2 Solo PubChem | referencia v35 + `PUBCHEM_ONLY = True` | _(pendiente)_ | _(pendiente)_ |
+
+**Fase 2.1, fusión por posiciones de la fórmula y el ranker — medida el 2026-10-12: NO pasa, no entra en el paquete.**
+`scripts/rank_fusion_premise.py` → `data/processed/ranker_gfi/fusion/`; notebook `22_rank_fusion` (construido y con
+hallazgos; pendiente de que lo ejecute el usuario). Con a = 0,6 (el que decide), fusión − referencia: B2 −0,003
+[−0,008, +0,002] (listón ≥ +0,005), A1 −0,008 [−0,017, −0,001] (listón ≥ −0,005), A2 −0,003. Empeora de forma
+monótona con el peso (a = 1,0: −0,011 / −0,013 / −0,013). Motivo: en la Clase 2 la fórmula casi no sabe nada que el
+ranker no sepa (la correcta es primera en alguno de los dos en el 54,1 % de los grupos de A2 frente al 51,7 % de la
+referencia sola; 42,6 % frente a 38,9 % en B2). No son motores independientes. No cuenta como fallo de línea; tampoco
+contradice la fusión pública, que junta motores de autores distintos. Queda anotado un dato: en la Clase 1 sí hay
+complementariedad (alguno 86,0 % frente a 77,7 %), el mismo techo de "confusión con la librería" del mapa del 10-08,
+que una fusión por posiciones no sabe aprovechar.
+
+Consecuencia para el paquete de la fase 2: hoy solo contiene la higiene de la fase 0, que no justifica un envío.
