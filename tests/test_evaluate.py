@@ -152,6 +152,11 @@ ENONE_STEREO = "C=C(C)[C@@H]1CCC2CCC(=O)C=C2C1"
 def test_canonicalize_strips_stereo_before_the_tautomer_step():
     evaluate.canonicalize_to_inchikey14.cache_clear()
     assert evaluate.canonicalize_to_inchikey14(ENONE_STEREO) == evaluate.canonicalize_to_inchikey14(ENONE_FLAT)
+    assert evaluate.canonicalize_to_inchikey14(ENONE_STEREO) == "UMCVTKGFWFSNGJ"  # the key the official doctest names
+
+
+def test_canonicalize_non_string_is_a_non_match():
+    assert evaluate.canonicalize_to_inchikey14(float("nan")) is None
 
 
 def test_reciprocal_rank_matches_a_stereo_form_that_pins_a_tautomer():

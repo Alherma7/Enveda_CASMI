@@ -48,6 +48,8 @@ def canonicalize_to_inchikey14(smiles: str) -> str | None:
     `canonicalize_to_inchikey14.cache_clear()` if RDKit is ever reconfigured
     mid-process.
     """
+    if not isinstance(smiles, str):  # a NaN cell of a dataframe is a non-match, as in the official metric
+        return None
     mol = Chem.MolFromSmiles(smiles)
     if mol is None:
         return None

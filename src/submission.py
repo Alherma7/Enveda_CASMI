@@ -332,6 +332,7 @@ def build_channel2_submission(
                                        lib_details=lib_details, simlib=library_sim)
     log(f"channel 2 done with {params}")
     masses = molecule_masses(test_df)
+    keep = topn + DEDUP_SPARE if metric_dedup else topn  # spare candidates refill the slots the de-duplication frees
     pubchem_smiles, pubchem_only = {}, False
     if pubchem_dir is not None:
         from src import pubchem_channel  # RDKit only on this path
@@ -349,12 +350,11 @@ def build_channel2_submission(
             pool_best[molecule_id] = float(pool_mod.fp_dot(fp_packed[rows], z).max()) if len(rows) else float("nan")
             tasks.append((molecule_id, mass, z, frozenset(ranked.get(molecule_id, [])[:topn])))
         lists = pubchem_channel.pubchem_lists(tasks, pubchem_dir, first_bits, pc_params, pubchem_workers, log)
-        ranked, pubchem_smiles, stats = pubchem_channel.apply_channel(ranked, lists, lib_max, pool_best, pc_params, topn)
+        ranked, pubchem_smiles, stats = pubchem_channel.apply_channel(ranked, lists, lib_max, pool_best, pc_params, keep)
         log(f"pubchem channel done with {pc_params}: {stats}")
         pubchem_only = pc_params.only
 
     structure_table = structure_mass_table(meta)
-    keep = topn + DEDUP_SPARE if metric_dedup else topn  # spare candidates refill the slots the de-duplication frees
     ranked_keys = {
         molecule_id: pad_with_nearest_mass(
             ranked.get(molecule_id, []), masses.get(molecule_id, np.nan), structure_table, keep

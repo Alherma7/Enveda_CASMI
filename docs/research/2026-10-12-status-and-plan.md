@@ -13,7 +13,7 @@ Vocabulario mínimo:
 
 - **Clase 1 / 2 / 3:** la molécula del test tiene espectros publicados / existe en una base de estructuras pero sin
   espectro / no existe en ninguna base.
-- **Pool:** nuestra lista de estructuras candidatas (las de `train` más COCONUT, unas 710.000).
+- **Pool:** nuestra lista de estructuras candidatas (las de `train` más COCONUT, unas 727.000).
 - **Red de huellas (FPNet):** nuestro modelo que, a partir de un espectro, predice rasgos de la estructura.
 - **Ranker:** modelo que ordena los candidatos de cada molécula combinando todas las señales.
 - **Simulador (ISDB, ICEBERG, GLACIER):** predice el espectro que daría cada candidato para compararlo con el medido.
@@ -24,13 +24,13 @@ Vocabulario mínimo:
 ## 1. En una página
 
 - **Dónde estamos:** 0,359 en el LB (kernel v35), puesto 1.320 de 3.111. Quedan 63 días (cierre el 2026-12-14).
-- **Dónde están los demás:** 1.º 0,491; mejor notebook público 0,438 (0,433–0,435 comprobado al re-ejecutarlo); la
+- **Dónde están los demás:** 1.º 0,491; mejor notebook público 0,438 declarado por su autor y sin re-ejecutar (su base sí está comprobada: 0,433–0,435); la
   línea del 10 % mejor (medalla de bronce) está hoy en 0,44, es decir, en el nivel del notebook público; el 25 % mejor
   empieza en 0,421; la mediana es 0,335.
 - **Qué explica la distancia:** no es una idea grande que nos falte, es una suma de cinco o seis piezas de +0,005 a
-  +0,016 cada una. Nosotros tenemos aproximadamente la mitad.
+  +0,016 cada una. Nosotros tenemos pocas de ellas (corregido tras la auditoría, sección 11).
 - **Qué propongo:** cinco fases, de barato a caro. Las tres primeras no necesitan GPU y caben en una o dos semanas.
-  Con las fases 0–3 mi estimación es llegar a 0,38–0,40. Pasar de ahí depende de una apuesta mayor (fase 4) cuyo
+  Con las fases 0–3 la estimación defendible es 0,36–0,37 (la primera versión decía 0,38–0,40; corregido en la sección 11). Pasar de ahí depende de una apuesta mayor (fase 4) cuyo
   sentido se decide con dos envíos de diagnóstico de la fase 1.
 - **Lo que tienes que decidir tú** está en la sección 8. La más importante es el objetivo: aprender con un pipeline
   propio (lo acordado hasta ahora) o subir puestos usando piezas públicas ya hechas.
@@ -70,7 +70,7 @@ comparación pico a pico contra la librería.
 | Sonda "solo PubChem" (un envío de diagnóstico, aprobado el 10-08, lectura ya fijada) | **Preparada y sin enviar** (`PUBCHEM_ONLY = True`) |
 | ICEBERG en la inferencia, paso 1 (10–15 h de trabajo, kernel con GPU) | En pausa. El riesgo de instalación sin internet quedó resuelto el 10-09 (32,7 espectros/s en una T4) |
 | Confirmar la lectura de la regla 3 de la hoja de espectros simulados | Sin contestar |
-| Notebooks 17, 18, 19, 20 y 21 | Construidos y con hallazgos; **tú no los has ejecutado** |
+| Notebooks 17, 18, 19, 20 y 21 | Corregido tras la auditoría: 19 está completo; 17 y 18 están ejecutados pero con los hallazgos **sin rellenar**; 20 tiene hallazgos y está sin ejecutar; 21 está sin ejecutar y sin rellenar |
 | Aprobar las reglas de medida del mapa de mejora (una sola vara de ruido) | Sin aprobar |
 | Columna "origen" de la tabla de descartes (notebook 12) | Sin revisar |
 
@@ -216,7 +216,7 @@ Retomar el paso 1 de ICEBERG con lo aprendido hoy, en lugar de como estaba esboz
 
 ### Fase 4 — Una apuesta mayor, elegida con los datos de la fase 1 (dos a tres semanas)
 
-Con las fases 0–3 no se pasa de ~0,40. Para ir más allá hace falta una señal nueva, y cuál depende de la sonda 1.2:
+Con las fases 0–3 no se pasa de ~0,37 (corregido, sección 11). Para ir más allá hace falta una señal nueva, y cuál depende de la sonda 1.2:
 
 - **Si la sonda da ≥ 0,025 (mucho test fuera del pool):** el trabajo es ordenar bien candidatos de PubChem. Dos
   piezas: la variante "anclada" del join que ya diagnosticamos el 10-08 (los candidatos del pool conservan su
@@ -247,7 +247,7 @@ mejoras demostradas y una alternativa conservadora (hoy serían v35 y v29).
 
 ## 8. Decisiones que necesito de ti
 
-1. **Objetivo.** (a) Seguir con un pipeline propio y aprender: realista 0,38–0,40 con las fases 0–3, más lo que dé la
+1. **Objetivo.** (a) Seguir con un pipeline propio y aprender: realista 0,36–0,37 con las fases 0–3 (corregido, sección 11), más lo que dé la
    fase 4; hoy eso es el puesto ~1.100. (b) Usar además piezas públicas ya hechas (pesos, datasets o el segundo motor
    de otros): se llegaría antes a ~0,43, que es donde están hoy 450 equipos y la línea de bronce, a costa de aprender
    menos y de depender de un linaje sin validar. Este plan está escrito para (a).
@@ -312,3 +312,104 @@ complementariedad (alguno 86,0 % frente a 77,7 %), el mismo techo de "confusión
 que una fusión por posiciones no sabe aprovechar.
 
 Consecuencia para el paquete de la fase 2: hoy solo contiene la higiene de la fase 0, que no justifica un envío.
+
+## 11. Correcciones tras la revisión independiente (2026-10-12)
+
+Tres agentes revisaron en modo solo lectura el código de hoy, este plan y el estado del repositorio. Sus puntos
+principales se comprobaron por muestreo contra las tablas y los documentos antes de anotarlos aquí. Las secciones 1
+a 9 se dejan como se escribieron salvo las frases marcadas "corregido"; lo que sigue manda sobre ellas.
+
+### 11.1 Errores de este plan
+
+1. **La estimación "0,38–0,40 con las fases 0–3" no tenía apoyo.** Sumando lo que hay: fase 0 ~0,001; fase 2.1
+   fallida; popularidad bloqueada; fase 3 "entre 0 y +0,02". Eso es 0,359–0,379, y el extremo alto solo si la fase 3
+   da su máximo. Estimación defendible: **0,36–0,37**.
+2. **"Tenemos aproximadamente la mitad de las piezas públicas" era generoso.** Con pipeline propio, la fusión exige un
+   segundo motor independiente que no tenemos, la popularidad sigue sin respuesta y el join está cerrado. De las
+   piezas públicas solo quedan a nuestro alcance los simuladores.
+3. **La tabla de la sección 2 etiquetaba de forma incoherente.** Con la vara de 0,013 que este mismo plan propone,
+   los pasos de +0,010, +0,003, +0,006 y +0,005 son todos "no se sabe", no "probable". Demostrados quedan: librería,
+   análogos, encender la red de huellas, el ranker en igualdad de condiciones (+0,016) y, por una milésima, ISDB
+   sobre el ranker (+0,014).
+4. **Varias líneas no están "cerradas con medida propia".** PubChemLite en el pool está aparcada y nunca se probó en
+   el LB; la red v2 y MIST figuran en el mapa del 10-08 como cerradas con evidencia débil; ISDB dentro del ranker dio
+   −0,006, que con la vara nueva es "no se sabe".
+5. **Evidencia pública contada con más fuerza de la que tiene** (sección 4.2):
+   - GLACIER: los "tres notebooks" son tres versiones de uno solo; hay otra línea independiente (+0,004) y un
+     resultado nulo sobre la misma base. Queda en "+0,004 a +0,007 en dos líneas, un nulo; menos de una molécula".
+     El apagado con librería ≥ 0,9 midió exactamente cero en su única prueba.
+   - Popularidad: se mezclaron notebooks distintos. A peso 0,15 da entre +0,002 y +0,010 según el notebook; subir a
+     0,25 da +0,005 en uno y −0,001 en otro. Solidez débil y contradictoria, no media.
+   - Quitar duplicados: el +0,008 no está aislado (ese paso cambió tres cosas y reparó un fallo); su techo es ~0,001,
+     que es lo que medimos nosotros.
+   - Reglas de promoción: el −0,012 mezclaba dos cambios. Aisladas dan entre −0,002 y +0,004 frente a +0,20 en su
+     validación. La conclusión (no hacerlo) se mantiene.
+   - DreaMS: un nulo medido (−0,001) y una mención de segunda mano sin cifra, no dos negativos medidos.
+   - ICEBERG: donde se puede separar, la evidencia pública favorece a GLACIER solo (0,417) frente a ICEBERG más
+     GLACIER (0,402).
+   - MarvinTMB dio un consejo ("no necesitas datos adicionales"), no describió su pipeline.
+6. **"Casi toda la nota es el primer puesto" no vale para nosotros.** Es el comentario de un participante sobre un
+   pipeline de 0,43. En nuestras tablas (brazo de referencia) el primer puesto es el 91 % del acierto en la Clase 1,
+   el 78 % en A2 y el 73 % en B2; el segundo puesto aporta 0,05–0,10 y los puestos 5–25, 0,007–0,027.
+7. **"Solo ~18 % de las respuestas de Clase 2/3 están en nuestro pool" es incompatible con nuestra nota.** Con ese
+   18 %, la Clase 2 dentro del pool no podría aportar más de 0,15 aun ordenando perfecto, y le atribuimos ~0,22. Lo
+   que mide la sonda 1.2 (fuera del pool **y** dentro de PubChem) sale, con nuestros propios números, entre 0 y 11 %
+   del test. El reparto 0,14 / 0,22 es una estimación de la hoja de alcance, no una medida.
+8. **Fase 3, dos errores de hecho.** ICEBERG público puntúa `[M+H]+` y `[M+Na]+`; solo-`[M+H]+` es la restricción de
+   GLACIER, y el notebook de 0,438 usa ICEBERG justo para las moléculas sin `[M+H]+`. Y se omitió el aviso de la
+   propia hoja: en las moléculas de report A que ICEBERG no vio (las más parecidas al test) el efecto es negativo
+   (A1 −0,024 con el intervalo fuera del 0, n = 36; A2 −0,025, n = 34).
+9. **Estado de los notebooks** (sección 3): corregido en la tabla.
+
+### 11.2 Lo que cambia en el plan
+
+- **Fase 3 no puede salir adelante tal como está escrita.**
+  - Por la regla aprobada el 10-06, el fallo del 10-09 era el "fallo 2 de 2" de la línea del simulador y la cerraba.
+    Que no la cierre es una lectura de Claude pendiente de confirmación del usuario (decisión 5), y además la fase 3
+    reiniciaba el contador sin decirlo.
+  - El listón propuesto (B no vistas ≥ +0,010) es una moneda al aire: el paso 0 ya midió +0,0104 con la variante con
+    compuerta, error típico 0,009. Se fijó igual a la cifra observada después de verla.
+  - Queda **retirada del plan hasta que el usuario decida** si la línea se reabre. Si se reabre, primero GLACIER (en
+    CPU cabe: unas 9 predicciones por segundo según un notebook público) y con un listón fijado sobre una medida
+    nueva.
+- **Sonda 1.1, lectura corregida antes de conocer su nota** (en el momento de escribir esto sigue sin puntuar).
+  Predicción: 0,28–0,31 (0,14 × 0,91 + 0,22 × 0,75 ≈ 0,29). Por tanto "< 0,31" es lo esperado y **no** significa que
+  haya que revisar el relleno de los puestos 5–25: la diferencia con 0,359 vendría sobre todo del segundo puesto. Las
+  lecturas "≥ 0,33" y "< 0,31" de la sección 6 quedan sustituidas por: la nota es la parte del LB que viene del
+  primer puesto, sin más.
+- **Dos sondas más, baratas, para repartir la nota por puestos:** la referencia recortada a 2 y a 4 candidatos
+  (`TOP_K = 2`, `TOP_K = 4`). Con las tres se sabe cuánto vale el puesto 1, el 2, los 3–4 y los 5–25 en el LB real,
+  que es lo que distingue "la correcta está segunda" de "la correcta no está". Pendiente del visto bueno del usuario.
+- **Sonda 1.2:** los cortes 0,015 / 0,025 están a una molécula de distancia y el error es ~0,008–0,010. Predicción
+  anotada antes de conocer la nota: 0,00–0,03, más probable por debajo de 0,02. Una nota baja no demuestra que "todo
+  lo recuperable está en el pool": es alcance × calidad del orden.
+- **Fase 4:** las dos ramas propuestas tienen antecedentes en contra (la red de huellas lleva un fallo de
+  arquitectura y dos de entrenamiento simulado; el join anclado se estimó en "como mucho +0,01", por debajo de la
+  vara). No hay hoy una apuesta mayor identificada. Se decide con las sondas.
+- **Regla de adopción:** "se adopta si ≥ 0,359" repetía lo que la auditoría del 10-08 criticó (adoptar con igual o
+  mejor acumula ruido). El paquete se adopta solo si ≥ referencia + 0,013; por debajo, "no se sabe" y la referencia
+  no cambia.
+
+### 11.3 Código (corregido el mismo día)
+
+- La revisión reprodujo el resultado negativo de la fusión con una implementación independiente (0 grupos de
+  diferencia): **no es un artefacto de un fallo.** Alcance del negativo: fusionar el ranker con nuestra propia
+  fórmula, que es más débil y además es una variable del ranker; no dice nada de un motor independiente.
+- Fallo real encontrado y corregido: con el canal de PubChem activo, el relleno tras quitar duplicados usaba
+  estructuras vecinas en masa en vez de los siguientes candidatos ordenados (`apply_channel` cortaba a 25 antes).
+  Test nuevo. También: la métrica local devuelve "no coincide" ante un valor que no es texto, y el kernel comprueba la
+  versión de RDKit al principio en vez de al final cuando `METRIC_DEDUP` está activo.
+
+### 11.4 Estado del repositorio
+
+1. **No hay copia remota.** El repositorio no tiene `remote`; todo el trabajo desde el 10-02 (23 commits en
+   `reach-channels`, sin fusionar en `master`) existe solo en este ordenador.
+2. El registro de decisiones se para en el 10-08: le faltan el fallo del 10-09, la métrica nueva, la vara de 0,013 y
+   la fusión; su título, su primer punto y su sección 6 están anticuados.
+3. `README.md` está congelado en el 09-30 (presenta 0,317 como lo enviado).
+4. Notebooks: 17 y 18 ejecutados y sin hallazgos; 21 sin ejecutar ni rellenar; 05 nunca ejecutado.
+5. Seis hojas tienen la cabecera en "pendiente" con el resultado escrito más abajo.
+6. La referencia v35 no está definida en un solo sitio (constantes del kernel más `SHIPPED_PARAMS`, cuyo comentario
+   describe 0,303); todas sus piezas existen en local, pero la tabla de PubChem (5,8 GB) y el ISDB negativo solo en
+   carpetas ignoradas por git.
+7. Las tablas locales ya guardadas llevan la clave antigua de la métrica (difiere en ~0,3 % de las estructuras).

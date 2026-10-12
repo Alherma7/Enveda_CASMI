@@ -454,6 +454,30 @@ def test_channel2_submission_inserts_pubchem_only_structures_for_ungated_molecul
     assert result.loc[2, "smiles"] == submission.FALLBACK_SMILES
 
 
+def test_channel2_submission_metric_dedup_with_the_pubchem_channel(tmp_path):
+    """A PubChem-only structure that is the pool answer under another SMILES ("OCCCC" = "CCCCO") must not take a
+    second slot, and the list is still full afterwards."""
+    pytest.importorskip("rdkit")
+    from src import evaluate, pubchem_channel
+
+    train, test, pool_dir = _channel2_fixture(tmp_path)
+    model = fpnet.FPNet(8, d=16, layers=1, heads=2)
+    fpnet.save_checkpoint(tmp_path / "w.pt", model, np.arange(8))
+    np.save(pool_dir / pool_mod.FPNET_FP_FILE, np.zeros((3, 1), np.uint8))
+    tier = _pubchem_tier(tmp_path / "tier", [200.0, 200.0, 200.0], ["OCCCC", "CCCCN", "CCCCCN"])
+    kwargs = dict(params=dataclasses.replace(channel2.SHIPPED_PARAMS, v=1.0), topn=3, log=lambda _m: None,
+                  fpnet_checkpoint=tmp_path / "w.pt", pubchem_dir=tier, pubchem_workers=1,
+                  pubchem_params=pubchem_channel.PubChemParams(slots_gentle=(2, 3)))
+
+    plain = submission.build_channel2_submission(train, test, pool_dir, **kwargs).loc[1, "smiles"].split(";")
+    deduped = submission.build_channel2_submission(train, test, pool_dir, metric_dedup=True, **kwargs).loc[1, "smiles"].split(";")
+
+    keys = [evaluate.canonicalize_to_inchikey14(smiles) for smiles in deduped]
+    assert deduped[0] == plain[0] == "CCCCO"
+    assert len(deduped) == 3 and len(set(keys)) == 3
+    assert "OCCCC" not in deduped
+
+
 def test_channel2_submission_pubchem_only_probe_lists_nothing_but_pubchem_structures(tmp_path):
     pytest.importorskip("rdkit")
     from src import pubchem_channel
