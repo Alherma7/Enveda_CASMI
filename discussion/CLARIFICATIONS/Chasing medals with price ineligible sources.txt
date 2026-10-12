@@ -1,30 +1,76 @@
-greySnow · 48th · Posted 7 hours ago (exported 2026-09-30, pasted by the user)
+greySnow · 51st · Posted 12 days ago (first exported 2026-09-30, re-exported 2026-10-12, pasted by the user)
 Chasing medals with price ineligible sources
 
 Well, pretty much this. Is using NIST dataset, gated weights etc. is going to be enforced somehow on gold medals? My Claude agent insist we need the NIST based model for better score. Since I don't care about the money, I might as well go and do it if I can (?) Who knows maybe this is what top teams do already.
 
 ---------------------------------------------------------------------------------------------
-David Healey · Competition Host · Posted 7 hours ago
+MarvinTMB · 2nd · Posted 3 days ago
+
+You do not need NIST or any additional data for a better score.
+
+---------------------------------------------------------------------------------------------
+David Healey · Competition Host · Posted 12 days ago
 
 I'm sorry, the NIST dataset is not permitted for solutions, any solution using or trained on NIST will be disqualified. It is not freely available and its license has restrictions on redistribution of itself or derivatives, including model weights.
 
+    M Sato · 250th · Posted 12 days ago
+
+    I understand that prize-eligible teams are required to disclose their methods, which should make it possible to review their data sources. However, is there any way to verify compliance for participants who are not eligible for prizes and are therefore not required to disclose their methods?
+
+    greySnow · Topic Author · Posted 12 days ago
+
+    How do you exactly plan to enforce this rule? We as participants don't have to disclose our solutions. In this sense, un-enforceable limitation actually put all the undisclosed results in question (=every solution except those that disclose for price- and even 1st place don't have to disclose afaik he can just forgo the price, keeping his place and medal)
+
+    In LEAP there was a similar situation with a limitation that was enforceable only for disclosed solution, and after the competition ended the host said he want to enforce it for all gold range at the very least but turn out that by kaggle rule he cannot force non-price participants to disclose their solutions and so it was enforced only for price-receiving participants, putting the legitimacy of all non-price medals in question.
+
+    This is not a theoretical question, when this competition finish every rule-abiding participant may very well ask himself if all the people above him did not use some NIST or similar source.
+
+    Well this is not the first time a competition is in such a situation... IDK I just don't like this uncertainty when its so easy to 'cheat'. All the people chasing medals should be aware to the situation (unless they are here mainly for price, then it's not a problem)
+
+    nofreewill42 · 321st · Posted 11 days ago
+
+    So if I understand it correctly (I'm new here), there is a possibility to cheat from inside kaggle's submission framework? How severe is it? If someone is just here for a medal, and they cheat, and they dont want to get caught and earn a medal, they wanna aim for landing outside the prize pool so their cheating wont be detected and keep the medal?
+
+    nofreewill42 · 321st · Posted 11 days ago
+
+    Is this "cheat" that severe?
+
+    nofreewill42 · 321st · Posted 11 days ago
+
+    if yes its that severe then how'bout hyperparam tuning and covering it up? lol, dont do that. if your medals are mainly from "cheatable" competitions, thats suss af
+
+    yuanzhe zhou · Posted 11 days ago
+
+    How would the host review solutions? Restricting data usage is very hard.
+
+    hengck23 · 2831st · Posted 10 days ago
+
+    Another Kaggle competition called "Detect illegal use of forbidden training data (e.g., inducing poison data in hidden test data)". I think some papers claim to "detect" training data, maybe it is possible
+
 ---------------------------------------------------------------------------------------------
-M Sato · 965th · Posted 5 hours ago
-
-I understand that prize-eligible teams are required to disclose their methods, which should make it possible to review their data sources. However, is there any way to verify compliance for participants who are not eligible for prizes and are therefore not required to disclose their methods?
-
----------------------------------------------------------------------------------------------
-greySnow · Topic Author · Posted 19 minutes ago
-
-How do you exactly plan to enforce this rule? We as participants don't have to disclose our solutions. In this sense, un-enforceable limitation actually put all the undisclosed results in question (=every solution except those that disclose for price- and even 1st place don't have to disclose afaik he can just forgo the price, keeping his place and medal)
-
-In LEAP there was a similar situation with a limitation that was enforceable only for disclosed solution, and after the competition ended the host said he want to enforce it for all gold range at the very least but turn out that by kaggle rule he cannot force non-price participants to disclose their solutions and so it was enforced only for price-receiving participants, putting the legitimacy of all non-price medals in question.
-
-This is not a theoretical question, when this competition finish every rule-abiding participant may very well ask himself if all the people above him did not use some NIST or similar source.
-
-Well this is not the first time a competition is in such a situation... IDK I just don't like this uncertainty when its so easy to 'cheat'. All the people chasing medals should be aware to the situation (unless they are here mainly for price, then it's not a problem)
-
----------------------------------------------------------------------------------------------
-Yan Zhou · Posted 10 minutes ago
+Yan Zhou · Posted 12 days ago
 
 This brings back some bad memories from the NeurIPS - Open Polymer Prediction 2025 competition.
+
+    greySnow · Topic Author · Posted 12 days ago
+
+    It was the same there too? How the situation enfolded?
+
+    Yan Zhou · Posted 12 days ago
+
+    Yeah, it was pretty similar. There were the same concerns about external data and whether non-prize medalists would actually be checked.
+
+    In the end, I don't remember anyone being disqualified over external data. Though honestly, that became a pretty minor issue compared to everything else that went wrong in that competition.
+
+    greySnow · Topic Author · Posted 12 days ago
+
+    This is what I don't like with bio competitions..sigh
+
+---------------------------------------------------------------------------------------------
+PC Jimmmy · 1302nd · Posted 12 days ago
+
+When I was looking for additional data it seemed like the NIST price was outrageous. Am I thinking of the wrong data set?
+
+    greySnow · Topic Author · Posted 11 days ago
+
+    Well a lot of people already would have access to it through lab/work/friends in a lab/work

@@ -23,4 +23,28 @@ React
 
 Posted 11 hours ago
 
-i think it is not just a complexity, learning from top can make better world progress 
+i think it is not just a complexity, learning from top can make better world progress
+
+---------------------------------------------------------------------------------------------
+New comments, re-exported 2026-10-12 (pasted by the user; the thread is now 24 days old)
+
+David Healey
+Competition Host
+
+Posted a day ago
+
+Yes, submitting subsets of PubChem is fine for prize-eligible solutions.
+
+Mazzutti · 1909th
+
+Posted a day ago
+
+Follow-up on PubChem use, for a yes/no from the hosts.
+
+You confirmed above that PubChem structures are acceptable for retrieval. Does the same hold for PubChem's literature links, used as a ranking feature?
+
+Concretely: for each candidate structure we count the distinct PubMed IDs that PubChem links to it (the public CID-PMID file on the PubChem FTP site), and use that count as one term when ranking candidates. No text from the papers is used, only the count. The file is free, public, and equally available to all participants.
+
+Is a solution that uses these counts prize-eligible? Several public notebooks use a similar popularity prior, so a clear answer would help many teams before final selection.
+
+(no host answer as of 2026-10-12)

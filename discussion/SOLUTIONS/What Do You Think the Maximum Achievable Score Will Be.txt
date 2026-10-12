@@ -1,0 +1,27 @@
+Zorojuro · 1015th · Posted 5 days ago (exported 2026-10-12, pasted by the user)
+What Do You Think the Maximum Achievable Score Will Be?
+
+Hey guys i hope ur doing well , What do you think the maximum achievable scorewill be in this competition? I'm curious what people think the practical ceiling for the leaderboard might be
+
+---------------------------------------------------------------------------------------------
+MarvinTMB · 2nd · Posted 3 days ago
+
+My analytical estimate is around 0.76,with a more realistic maximum probably around 0.55
+
+    Shehab Alshehabi · 21st · Posted 3 days ago
+
+    Congratulations on topping the leaderboard! Can I ask how you came up with your analytical estimate? Did you break it down by class?
+
+    MarvinTMB · 2nd · Posted 2 days ago
+
+    Thank you. I broke it down by class and did some extrapolations from my model's accuracies.
+
+---------------------------------------------------------------------------------------------
+Mohit · Posted 5 days ago
+
+Probably 9.5 almost
+
+---------------------------------------------------------------------------------------------
+Mintu Kumar · 656th · Posted 5 days ago
+
+I'd be interested in a breakdown of candidate coverage versus ranking accuracy. On a held-out set, how often is the correct structure in the candidate list, and how often does it get ranked first? That seems like a useful starting point for estimating the ceiling. Has anyone checked those two numbers for their retrieval baseline?
