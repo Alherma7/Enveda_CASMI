@@ -168,6 +168,7 @@ if MIST:
 
 if METRIC_DEDUP:
     ensure_rdkit()
+    from src import evaluate  # noqa: F401  fail now, not after the whole run, if the RDKit version is not the grader's
 
 pubchem_dir = pubchem_params = None
 if PUBCHEM_SLOTS is not None:
