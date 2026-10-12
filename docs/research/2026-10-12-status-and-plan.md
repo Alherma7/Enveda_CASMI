@@ -426,10 +426,15 @@ a 9 se dejan como se escribieron salvo las frases marcadas "corregido"; lo que s
 
 | Sonda | Configuración | Kernel | Predicción anotada antes de la nota | LB |
 |---|---|---|---|---|
-| 1.1 | v35 + `TOP_K = 1` | v38 | 0,28–0,31 | _(pendiente)_ |
+| 1.1 | v35 + `TOP_K = 1` | v38 | 0,28–0,31 | **0,299** |
 | 1.2 | v35 + `PUBCHEM_ONLY = True` | v39 | 0,00–0,03 | _(pendiente)_ |
 | 1.3 | v35 + `TOP_K = 2` | v40 | sonda 1.1 + 0,02 a 0,04 | _(pendiente)_ |
 | 1.4 | v35 + `TOP_K = 4` | v41 | sonda 1.3 + 0,01 a 0,02 | _(pendiente)_ |
 
 Las predicciones de 1.3 y 1.4 salen del reparto local por puestos (segundo puesto 0,05–0,10 de acierto en las
 cohortes, puestos 3–4 0,02–0,04), rebajado por la parte del test cuya respuesta no está en la lista.
+
+**Resultado de la sonda 1.1 (2026-10-12, 09:18 UTC): 0,299**, dentro de lo predicho (0,28–0,31). Lectura: el primer
+puesto aporta 0,299 de los 0,359 de la referencia (el 83 %); los puestos 2 a 25 aportan 0,060 en conjunto. Con unas
+130 moléculas públicas, acertamos a la primera en torno a 39 (el 30 %). Las sondas 1.3 y 1.4 dirán cuánto de ese
+0,060 es el segundo puesto y cuánto los puestos 3–4.
