@@ -81,23 +81,52 @@ def pad_with_nearest_mass(
     return keys
 
 
+DEDUP_SPARE = 10
+"""Extra candidates kept past `topn` when the list is de-duplicated by the
+metric identity, so the slots freed by repeats can be refilled."""
+
+
+def dedup_by_metric_key(smiles: list[str]) -> list[str]:
+    """Keep the first SMILES of each metric identity (stereo-free,
+    tautomer-canonical InChIKey14, `evaluate.canonicalize_to_inchikey14`), in
+    order. The metric only scores the first guess that matches, so a repeat
+    is a wasted slot; removing it can only move later candidates up. SMILES
+    the metric cannot parse are left where they are."""
+    from src import evaluate  # RDKit only on this path
+
+    seen, kept = set(), []
+    for candidate in smiles:
+        key = evaluate.canonicalize_to_inchikey14(candidate)
+        if key is not None:
+            if key in seen:
+                continue
+            seen.add(key)
+        kept.append(candidate)
+    return kept
+
+
 def format_submission(
     molecule_ids,
     ranked_keys_by_molecule: dict[str, list[str]],
     smiles_lookup: dict[str, str],
     topn: int = config.TOPN,
+    metric_dedup: bool = False,
 ) -> pd.DataFrame:
     """One row per unique `molecule_id` (in first-seen order), SMILES joined
     by ';'. Keys missing from `smiles_lookup` are dropped; a molecule left
     with nothing gets `FALLBACK_SMILES`, so the file never has an empty
-    cell."""
+    cell. `metric_dedup`: drop repeats of one metric identity before the cut
+    to `topn` (`dedup_by_metric_key`); off = every submission up to v37."""
     rows = []
     for molecule_id in dict.fromkeys(molecule_ids):
         smiles = [
             smiles_lookup[key]
             for key in ranked_keys_by_molecule.get(molecule_id, [])
             if key in smiles_lookup
-        ][:topn]
+        ]
+        if metric_dedup:
+            smiles = dedup_by_metric_key(smiles)
+        smiles = smiles[:topn]
         rows.append({"molecule_id": molecule_id, "smiles": ";".join(smiles or [FALLBACK_SMILES])})
     return pd.DataFrame(rows, columns=["molecule_id", "smiles"])
 
@@ -168,6 +197,7 @@ def build_channel2_submission(
     pubchem_dir: Path | None = None,
     pubchem_params=None,
     pubchem_workers: int = 4,
+    metric_dedup: bool = False,
 ) -> pd.DataFrame:
     """Channel 1 + Channel 2 (Channel 2 spec, Section 3.2): the same Channel 1
     steps as `build_channel1_submission`, then pool candidates (plus every
@@ -194,7 +224,9 @@ def build_channel2_submission(
     -- never a silent fall-back without it. `pubchem_dir`: the PubChem tier
     (`scripts/build_pubchem_tier.py`); PubChem-only structures ranked by FPNet enter each ungated molecule's list at
     the fixed slots of `pubchem_params` (`src.pubchem_channel`, default `PubChemParams()`); needs FPNet weights
-    that carry their bit selection, and RDKit."""
+    that carry their bit selection, and RDKit.`metric_dedup`: the final list drops repeats of one metric identity (`dedup_by_metric_key`) and
+    refills from `DEDUP_SPARE` extra ranked candidates; needs RDKit at the grader's pinned version.
+    """
     params = params or channel2.SHIPPED_PARAMS
     if mist_checkpoint is not None and not Path(mist_checkpoint).exists():
         raise FileNotFoundError(mist_checkpoint)
@@ -322,18 +354,19 @@ def build_channel2_submission(
         pubchem_only = pc_params.only
 
     structure_table = structure_mass_table(meta)
+    keep = topn + DEDUP_SPARE if metric_dedup else topn  # spare candidates refill the slots the de-duplication frees
     ranked_keys = {
         molecule_id: pad_with_nearest_mass(
-            ranked.get(molecule_id, []), masses.get(molecule_id, np.nan), structure_table, topn
+            ranked.get(molecule_id, []), masses.get(molecule_id, np.nan), structure_table, keep
         )
         for molecule_id in test_df["molecule_id"].unique()
     }
     if pubchem_only:  # diagnostic probe: no padding with train structures, the list is PubChem-only or empty
-        ranked_keys = {molecule_id: list(ranked.get(molecule_id, []))[:topn] for molecule_id in ranked_keys}
+        ranked_keys = {molecule_id: list(ranked.get(molecule_id, []))[:keep] for molecule_id in ranked_keys}
     # Train's own SMILES win over the pool's for shared keys: the pool keeps COCONUT's
     # form, and the metric's tautomer canonicalization maps the two forms to different
     # keys for 0.7% of the 26,262 train structures also in COCONUT (2,000-sample check).
     smiles_lookup = dict(pubchem_smiles)
     smiles_lookup.update(zip(pool.inchikey14, pool.smiles))
     smiles_lookup.update(channel1.inchikey14_to_smiles(meta))
-    return format_submission(test_df["molecule_id"], ranked_keys, smiles_lookup, topn)
+    return format_submission(test_df["molecule_id"], ranked_keys, smiles_lookup, topn, metric_dedup=metric_dedup)

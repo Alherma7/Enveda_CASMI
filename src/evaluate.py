@@ -5,6 +5,13 @@ and the answer are passed through RDKit's tautomer canonicalization then
 reduced to the first block of their InChIKey (InChIKey14); a prediction is
 correct when the two InChIKey14s match. This means stereocenters and
 tautomer form are never penalized.
+
+Since metric v14 (LB rerun of 2026-10-09) stereochemistry is removed BEFORE
+the tautomer canonicalization: a stereocentre can pin a double bond, so the
+same skeleton with and without it could land on two different canonical
+tautomers and therefore two different InChIKey14s. Mirrors
+`canonicalize_smiles_to_ik14` of the official metric notebook (copy in
+discussion/SOLUTIONS/2026-10-12/metric/).
 """
 from functools import lru_cache
 
@@ -28,8 +35,8 @@ _TAUTOMER_ENUMERATOR = rdMolStandardize.TautomerEnumerator()
 
 @lru_cache(maxsize=500_000)
 def canonicalize_to_inchikey14(smiles: str) -> str | None:
-    """Reduce a SMILES string to its tautomer-canonical InChIKey14, or None
-    if the SMILES doesn't parse.
+    """Reduce a SMILES string to its stereo-free, tautomer-canonical
+    InChIKey14, or None if the SMILES doesn't parse.
 
     Memoized: the function is pure (same SMILES -> same key), and a single
     MRR@25 evaluation calls it repeatedly on the same strings -- the same
@@ -45,6 +52,7 @@ def canonicalize_to_inchikey14(smiles: str) -> str | None:
     if mol is None:
         return None
     try:
+        Chem.RemoveStereochemistry(mol)
         canonical = _TAUTOMER_ENUMERATOR.Canonicalize(mol)
         inchikey = Chem.MolToInchiKey(canonical)
     except Exception:

@@ -140,3 +140,20 @@ def test_canonicalize_to_inchikey14_is_memoized():
 
 def test_canonicalize_to_inchikey14_still_returns_none_for_unparseable_smiles():
     assert evaluate.canonicalize_to_inchikey14("not-a-smiles") is None
+
+
+# Metric v14 (2026-10-09): stereochemistry is stripped BEFORE the tautomer canonicalization. This pair is the
+# regression case of the official metric's own doctest: one stereocentre pins the enone double bond, so without
+# the strip the two forms land on different tautomers (UMCVTKGFWFSNGJ vs PUSIBJUZNMNGHT).
+ENONE_FLAT = "C=C(C)C1CCC2CCC(=O)C=C2C1"
+ENONE_STEREO = "C=C(C)[C@@H]1CCC2CCC(=O)C=C2C1"
+
+
+def test_canonicalize_strips_stereo_before_the_tautomer_step():
+    evaluate.canonicalize_to_inchikey14.cache_clear()
+    assert evaluate.canonicalize_to_inchikey14(ENONE_STEREO) == evaluate.canonicalize_to_inchikey14(ENONE_FLAT)
+
+
+def test_reciprocal_rank_matches_a_stereo_form_that_pins_a_tautomer():
+    evaluate.canonicalize_to_inchikey14.cache_clear()
+    assert evaluate.reciprocal_rank([ENONE_STEREO], ENONE_FLAT) == 1.0

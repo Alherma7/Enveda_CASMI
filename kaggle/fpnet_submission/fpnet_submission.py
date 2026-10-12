@@ -106,6 +106,12 @@ PUBCHEM_SLOTS = (5, 10, 15, 20, 25)  # v29, 2026-10-03: LB 0.336 = v27 (tie), ad
 # list is ONLY the molecule's 25 best PubChem-only structures. Not a candidate submission: its LB score measures the
 # share of the test outside the pool and inside PubChem times how well FPNet ranks it. False = reference.
 PUBCHEM_ONLY = False
+# De-duplicate the final list by the metric identity (stereo-free tautomer-canonical InChIKey14, metric v14) and refill
+# the freed slots (docs/research/2026-10-12-status-and-plan.md, phase 0.2). False = every submission up to v37.
+METRIC_DEDUP = False
+# Diagnostic probe (same plan, phase 1.1): keep only the first TOP_K guesses of every list. TOP_K = 1 on the reference
+# measures how much of the LB score comes from rank 1. Not a candidate submission. None = reference.
+TOP_K = None
 VIEWS, FP_NAME = RUNS[RUN]
 params = channel2.SHIPPED_PARAMS if V_PROBE is None else dataclasses.replace(channel2.SHIPPED_PARAMS, v=V_PROBE)
 if FP_MAX_LIB is not None:
@@ -160,6 +166,9 @@ if MIST:
     mist_dir = find_one(mist_view.MORGAN_FILE).parent
     print(f"MIST self-check ok (max diff {worst:.1e}); assets in {mist_dir}", flush=True)
 
+if METRIC_DEDUP:
+    ensure_rdkit()
+
 pubchem_dir = pubchem_params = None
 if PUBCHEM_SLOTS is not None:
     ensure_rdkit()
@@ -207,7 +216,11 @@ frame = submission.build_channel2_submission(
                  if ISDB_U is not None or ISDB_RANKER_U is not None or RANKER_HAS_ISDB else None),
     pubchem_dir=pubchem_dir,
     pubchem_params=pubchem_params,
+    **({"metric_dedup": True} if METRIC_DEDUP else {}),  # the argument exists only in src versions after 2026-10-12
 )
+if TOP_K is not None:
+    frame["smiles"] = frame["smiles"].str.split(";").str[:TOP_K].str.join(";")
+    print(f"TOP_K = {TOP_K}: every list cut to its first {TOP_K} guess(es)", flush=True)
 frame.to_csv("/kaggle/working/submission.csv", index=False)
 
 guesses = frame["smiles"].str.count(";") + 1

@@ -45,6 +45,31 @@ def test_format_submission_one_row_per_molecule_and_never_empty():
     assert frame["smiles"].tolist() == ["CC;CCC", submission.FALLBACK_SMILES, submission.FALLBACK_SMILES]
 
 
+# Two SMILES of one metric identity (official metric v14 doctest pair: same skeleton, one stereocentre).
+ENONE_STEREO = "C=C(C)[C@@H]1CCC2CCC(=O)C=C2C1"
+ENONE_FLAT = "C=C(C)C1CCC2CCC(=O)C=C2C1"
+
+
+def test_format_submission_metric_dedup_drops_repeated_identities_and_refills():
+    keys = {"m1": ["A", "B", "C", "D"]}
+    lookup = {"A": ENONE_STEREO, "B": ENONE_FLAT, "C": "CCO", "D": "CCC"}
+
+    plain = submission.format_submission(["m1"], keys, lookup, topn=3)
+    deduped = submission.format_submission(["m1"], keys, lookup, topn=3, metric_dedup=True)
+
+    assert plain["smiles"].tolist() == [f"{ENONE_STEREO};{ENONE_FLAT};CCO"]  # default: unchanged
+    assert deduped["smiles"].tolist() == [f"{ENONE_STEREO};CCO;CCC"]
+
+
+def test_metric_dedup_never_moves_a_surviving_candidate_down():
+    smiles = ["CCO", ENONE_FLAT, "OCC", "CCC", ENONE_STEREO, "not a smiles", "CCCC", "not a smiles"]
+
+    kept = submission.dedup_by_metric_key(smiles)
+
+    assert kept == ["CCO", ENONE_FLAT, "CCC", "not a smiles", "CCCC", "not a smiles"]  # unparseable: left alone
+    assert all(kept.index(s) <= smiles.index(s) for s in kept)
+
+
 def test_molecule_masses_takes_median_and_ignores_unknown_adducts():
     test_df = pd.DataFrame(
         {
@@ -158,6 +183,16 @@ def test_build_channel2_submission_end_to_end(tmp_path):
     assert result.loc[1, "smiles"].split(";")[0] == "CCCCO"  # the only pool candidate in m2's window
     assert result.loc[2, "smiles"] == submission.FALLBACK_SMILES
     assert (result["smiles"].str.len() > 0).all()
+
+
+def test_build_channel2_submission_metric_dedup_leaves_lists_without_repeats_alone(tmp_path):
+    train, test, pool_dir = _channel2_fixture(tmp_path)
+    kwargs = dict(params=CHANNEL2_ONLY, topn=3, log=lambda _m: None)
+
+    plain = submission.build_channel2_submission(train, test, pool_dir, **kwargs)
+    deduped = submission.build_channel2_submission(train, test, pool_dir, metric_dedup=True, **kwargs)
+
+    pd.testing.assert_frame_equal(deduped, plain)  # CCO, CCCO, CCCCO are three identities
 
 
 def test_channel2_submission_held_out_structure_is_unreachable(tmp_path):
