@@ -6,6 +6,10 @@ test molecule from its LC-MS/MS spectra, scored by MRR@25. See
 `RESOURCES.md` for sourcing. Implementation plans live in
 `docs/superpowers/plans/`; the Kaggle submission notebook and upload steps in `kaggle/`.
 
+> **Current status (2026-10-13):** this file is a frozen log up to 2026-09-30. The reference submission is kernel v35,
+> public LB 0.359. The live summary is section 0 of `docs/decision-log.md`; the plan is
+> `docs/research/2026-10-12-status-and-plan.md`; each experiment has its sheet in `docs/research/`.
+
 ## Progress log
 
 - **Task 1-2**: Set up `casmi2026` conda environment (RDKit 2026.03.3) and downloaded

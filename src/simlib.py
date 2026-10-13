@@ -59,6 +59,22 @@ def zscore(sims: np.ndarray) -> np.ndarray:
     return out
 
 
+def window_rerank(reference: np.ndarray, order: np.ndarray, terms, window: int | None = None) -> np.ndarray:
+    """`reference` + sum of weight * zscore(similarities) over `terms` = [(weight, similarities), ...], applied to
+    the first `window` candidates of `order` (the reference ranking) only: the z-scores run over those candidates and
+    the rest keep their reference order below all of them, as a simulator run on the top of the list at inference
+    would do. `window` None = every candidate."""
+    reference = np.asarray(reference, dtype=np.float64)
+    order = np.asarray(order)
+    top = order if window is None else order[:window]
+    out = reference.copy()
+    out[top] = reference[top] + sum(weight * zscore(np.asarray(sims, dtype=np.float64)[top]) for weight, sims in terms)
+    rest = order[len(top):]
+    if len(rest):
+        out[rest] = reference[rest] - max(reference[rest].max() - out[top].min(), 0.0) - 1.0
+    return out
+
+
 @dataclass
 class SimLibrary:
     store: fastsim.PeakStore

@@ -495,3 +495,13 @@ predicho (+0,01 a +0,02).
   puesto, del orden de +0,10 a +0,15; el segundo puesto solo es +0,043 de eso. (3) Por la condición fijada al reabrir
   la línea de simuladores (sección 11.5), hay una parte del problema que sí es de orden dentro de la lista, así que
   el paso siguiente previsto es la medida barata de GLACIER en local, con su hoja y su listón antes de medir.
+
+### 11.6 Continuación (2026-10-13)
+
+- Las cuatro sondas están completas (tabla de arriba). El paso siguiente de la línea de simuladores tiene su hoja:
+  `docs/research/2026-10-13-glacier-premise-sheet.md` (regla fijada antes de medir, kernel de simulación, script de
+  medida y notebook 23).
+- La misma hoja recoge la comparación del reparto por puestos entre las validaciones locales y el LB, y la fase 2.2
+  (tercer juez, cohorte E), que cambia de uso: ya no juzga popularidad ni PubChem, juzga simuladores.
+- Sigue abierta la decisión 1 de la sección 8 (objetivo).
+

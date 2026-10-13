@@ -8,6 +8,10 @@ reads them unchanged: one spectrum per inchikey14, polarity +1 for [M+H]+ and -1
     python scripts/build_iceberg_library.py --spectra <folder with iceberg_spectra_*.parquet>
 
 Writes data/processed/iceberg/iceberg_library_{pos,neg}.parquet and prints coverage of the candidate list.
+
+`--simulator glacier` does the same for the GLACIER run (kernel `kaggle/glacier_simulate`, sheet
+docs/research/2026-10-13-glacier-premise-sheet.md): reads glacier_spectra_*.parquet, writes
+data/processed/glacier/glacier_library_pos.parquet ([M+H]+ only). The candidate list is the ICEBERG one.
 """
 import argparse
 import sys
@@ -48,13 +52,18 @@ def energy_sum(mz_lists, intensity_lists) -> tuple[np.ndarray, np.ndarray]:
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--spectra", type=Path, required=True)
+    parser.add_argument("--simulator", choices=("iceberg", "glacier"), default="iceberg")
     args = parser.parse_args()
-    spectra = pd.concat([pd.read_parquet(p) for p in sorted(args.spectra.glob("iceberg_spectra_*.parquet"))])
+    out = config.DATA_PROCESSED_DIR / args.simulator
+    out.mkdir(parents=True, exist_ok=True)
+    spectra = pd.concat([pd.read_parquet(p) for p in sorted(args.spectra.glob(f"{args.simulator}_spectra_*.parquet"))])
     cand = pd.read_parquet(OUT / "candidates.parquet")
     mass = dict(zip(cand["inchikey14"], cand["neutral_mass"]))
     print(f"{len(spectra):,} simulated spectra of {spectra['inchikey14'].nunique():,} structures; "
           f"energies {sorted(spectra['energy'].unique())}")
     for adduct, (name, polarity, shift) in ADDUCTS.items():
+        if not (spectra["adduct"] == adduct).any():
+            continue
         rows = []
         for key, sub in spectra[spectra["adduct"] == adduct].groupby("inchikey14", sort=True):
             mz, intensity = energy_sum(sub["mzs"], sub["intensities"])
@@ -62,10 +71,12 @@ def main():
                 rows.append({"inchikey14": key, "precursor_mz": mass[key] + shift, "ms2_mzs": mz,
                              "ms2_normalized_intensities": intensity, "polarity": polarity, "n_energies": len(sub)})
         frame = pd.DataFrame(rows)
-        frame.to_parquet(OUT / f"iceberg_library_{name}.parquet", index=False)
+        frame.to_parquet(out / f"{args.simulator}_library_{name}.parquet", index=False)
+        above = np.mean([len(mz) and mz.max() > precursor + 0.5 for mz, precursor in zip(frame["ms2_mzs"], frame["precursor_mz"])])
         print(f"{adduct}: {len(frame):,} structures ({len(frame) / len(cand):.1%} of the candidate list), "
               f"median peaks {int(frame['ms2_mzs'].map(len).median())}, "
-              f"all energies present {np.mean(frame['n_energies'] == frame['n_energies'].max()):.1%}")
+              f"all energies present {np.mean(frame['n_energies'] == frame['n_energies'].max()):.1%}, "
+              f"with a peak above the precursor {above:.1%}")
 
 
 if __name__ == "__main__":

@@ -12,7 +12,9 @@ QUERY_LIBS = {
     "report_b": class2eval.REPORT_B_LIBS,
     "report_a": (class2eval.REPORT_LIB,),
     "class1_tims": ("enveda-180",),
+    "e180": ("enveda-180",),
 }
+E180_SIZE, E180_SEED = 500, 0
 
 
 def internal_val_np(meta: pd.DataFrame, internal_val, pool) -> list[str]:
@@ -26,6 +28,20 @@ def internal_val_np(meta: pd.DataFrame, internal_val, pool) -> list[str]:
         if row is not None and pool.source[row] == "coconut":
             keep.append(key)
     return keep
+
+
+def e180_only(meta: pd.DataFrame, internal_val, size: int = E180_SIZE, seed: int = E180_SEED) -> list[str]:
+    """Third local judge (plan 2026-10-12, phase 2.2): `size` structures drawn from the `internal_val` ones (never
+    trained on by FPNet R1 / R2) whose every spectrum is in enveda-180, the instrument and source of the test. Nobody
+    has published a spectrum of them, so no pretrained simulator saw them and they have no library hit: Class 2 once
+    their own spectra are hidden."""
+    libs = meta.loc[meta["inchikey14"].isin(set(internal_val)), ["inchikey14", "ingest_lib"]]
+    other = set(libs.loc[libs["ingest_lib"] != "enveda-180", "inchikey14"])
+    keys = sorted(set(libs["inchikey14"]) - other)
+    if len(keys) <= size:
+        return keys
+    picked = np.random.default_rng(seed).choice(len(keys), size=size, replace=False)
+    return sorted(keys[i] for i in picked)
 
 
 def mass_chunks(masses: dict, size: int) -> list[list[str]]:

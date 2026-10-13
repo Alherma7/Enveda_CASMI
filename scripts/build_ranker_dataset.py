@@ -36,7 +36,7 @@ def _n_bonds(smiles: str) -> int:
 SPEC_COLS = ["inchikey14", "precursor_mz", "adduct", "instrument_type", "ionization_mode", "collision_energy_ev",
              "ms2_mzs", "ms2_normalized_intensities"]
 VIEWS = [(ROOT / "models/fpnet/s_ctr_aug/best.pt", "single"), (ROOT / "models/fpnet/m_ctr_aug/best.pt", "merged")]
-COHORT_ORDER = ("tuning", "report_b", "report_a", "internal_val_np", "class1_tims")
+COHORT_ORDER = ("tuning", "report_b", "report_a", "internal_val_np", "class1_tims", "e180")
 PART_COLUMNS = [*ranker_features.FEATURES, "label", "gated", "mass_error_da", "candidate", "group", "molecule", "draw"]
 ISDB_LIBRARIES = [config.DATA_PROCESSED_DIR / "isdb" / "isdb_library.parquet",  # [M+H]+ and [M-H]-, as the kernel
                   config.DATA_PROCESSED_DIR / "isdb_ext" / "isdb_library_neg.parquet"]
@@ -69,6 +69,10 @@ def main(argv=None):
     parser.add_argument("--extra", type=Path, default=None,
                         help="directory of scripts/pubchem_join_select.py: its structures join the candidates of the "
                              "(molecule, draw) they were selected for; tables go to <default>_pj (sheet 2026-10-08)")
+    parser.add_argument("--e180", action="store_true",
+                        help="third local judge (plan 2026-10-12, phase 2.2): only the cohort `e180`, 500 FPNet-held-out "
+                             "structures seen in enveda-180 alone, as Class 2 (own spectra hidden, the structure stays a "
+                             "candidate although its pool row comes from train); tables go to <default>_e180")
     parser.add_argument("--draws", type=int, default=5)
     parser.add_argument("--chunk", type=int, default=400)
     parser.add_argument("--limit", type=int, default=None, help="molecules per cohort (smoke test only)")
@@ -80,10 +84,13 @@ def main(argv=None):
                         help="query every valid spectrum of each molecule (one draw) instead of test-like counts")
     args = parser.parse_args(argv)
     class1 = args.condition in ("class1", "class1_tims")
+    if args.e180 and (class1 or args.extra):
+        parser.error("--e180 is a Class-2 table of its own: not with --condition class1* or --extra")
     if args.out is None:
         base = {"class2": "ranker", "class1": "ranker_c1", "class1_tims": "ranker_c1t"}[args.condition]
         prefix = "ranker_gfi" if args.isdb else "ranker_gf"
-        name = (base.replace("ranker", prefix) if args.libagg else base) + ("_pj" if args.extra else "")
+        name = ((base.replace("ranker", prefix) if args.libagg else base) + ("_pj" if args.extra else "")
+                + ("_e180" if args.e180 else ""))
         args.out = config.DATA_PROCESSED_DIR / name
     t0 = time.time()
     log = lambda msg: print(f"[{time.time() - t0:7.0f}s] {msg}", flush=True)  # noqa: E731
@@ -114,6 +121,8 @@ def main(argv=None):
         models.append((model, view))
     sets = {name: [k for k in cohorts[name] if k in present] for name in ("tuning", "report_b", "report_a")}
     sets["internal_val_np"] = ranker_data.internal_val_np(meta, cohorts["internal_val"], pool)
+    if args.e180:  # its own held-out set: everything else in train stays as reference, as on the test
+        sets = {"e180": ranker_data.e180_only(meta, cohorts["internal_val"])}
     if args.limit:
         sets = {name: keys[:args.limit] for name, keys in sets.items()}
     if args.condition == "class1_tims":
@@ -150,7 +159,8 @@ def main(argv=None):
     ok = ~np.isnan(ref_mass)
     ref_order = np.argsort(ref_mass[ok], kind="stable")
     ref_labels, ref_sorted = ref_meta.index[ok][ref_order], ref_mass[ok][ref_order]
-    exclude = frozenset() if class1 else class2eval.pool_exclusions(held, pool)  # Class 1: truth is a known structure
+    # Class 1: truth is a known structure. e180: its structures stand for database entries without spectra
+    exclude = frozenset() if class1 or args.e180 else class2eval.pool_exclusions(held, pool)
     counts = pd.read_parquet(config.TEST_PARQUET, columns=["molecule_id"]).groupby("molecule_id").size().to_numpy()
     log(f"analog index {len(index.inchikey14):,}; reference rows {len(ref_labels):,}")
 
@@ -261,7 +271,7 @@ def main(argv=None):
              "molecules": {k: len(v) for k, v in sets.items()}, "held_out": len(held),
              "reference_rows": int(len(ref_labels)), "realized_spectra_per_molecule": realized,
              "test_spectra_per_molecule": float(counts.mean()),
-             "condition": args.condition, "libagg": args.libagg, "isdb": args.isdb,
+             "condition": args.condition, "libagg": args.libagg, "isdb": args.isdb, "e180": args.e180,
              "extra": None if args.extra is None else str(args.extra),
              "truth_lib_median": groups.groupby("cohort")["truth_lib"].median().round(4).to_dict(),
              "recall": groups.groupby("cohort")["truth_in_candidates"].mean().round(4).to_dict(),

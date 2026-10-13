@@ -14,6 +14,7 @@ def test_query_libs_per_cohort():
         "report_b": class2eval.REPORT_B_LIBS,
         "report_a": (class2eval.REPORT_LIB,),
         "class1_tims": ("enveda-180",),
+        "e180": ("enveda-180",),
     }
 
 
@@ -74,6 +75,16 @@ def test_class1_assignment_picks_the_richest_query_library_and_needs_another_lib
 def test_class1_assignment_report_a_style_single_query_library():
     meta = pd.DataFrame({"inchikey14": ["A", "A", "B"], "ingest_lib": ["enveda-np-examples", "gnps", "enveda-np-examples"]})
     assert ranker_data.class1_assignment(meta, ["A", "B"], ("enveda-np-examples",)) == {"A": "enveda-np-examples"}
+
+
+def test_e180_only_keeps_held_out_structures_seen_in_enveda180_alone_and_samples_reproducibly():
+    meta = pd.DataFrame({"inchikey14": ["A", "A", "B", "B", "C", "D", "E", "F"],
+                         "ingest_lib": ["enveda-180", "enveda-180", "enveda-180", "gnps", "gnps", "enveda-180",
+                                        "enveda-180", "enveda-180"]})
+    held_out = ["A", "B", "C", "D", "E"]  # F is not held out; B also has a public spectrum; C has no enveda-180 one
+    assert ranker_data.e180_only(meta, held_out) == ["A", "D", "E"]
+    two = ranker_data.e180_only(meta, held_out, size=2, seed=1)
+    assert len(two) == 2 and set(two) <= {"A", "D", "E"} and two == ranker_data.e180_only(meta, held_out, size=2, seed=1)
 
 
 def test_class1_tims_keys_need_an_enveda180_spectrum_and_another_instrument():

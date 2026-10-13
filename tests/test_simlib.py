@@ -156,3 +156,26 @@ def test_max_similarities_are_the_uncentred_values_behind_the_term(tmp_path):
         assert np.isnan(sims[4]) and np.array_equal(simlib.centre(sims), library.term(keys, queries))
     assert np.isnan(simlib.load(pos).max_similarities(keys, simlib.load(pos).queries(_mixed_rows()))[3])
     assert not np.isnan(simlib.load([pos, neg]).max_similarities(keys, simlib.load([pos, neg]).queries(_mixed_rows()))[3])
+
+
+def test_window_rerank_moves_only_the_window_and_keeps_the_rest_below_in_reference_order():
+    reference = np.array([5.0, 4.0, 3.0, 2.0, 1.0])
+    order = np.argsort(-reference)
+    sims = np.array([0.1, 0.9, 0.2, 0.99, 0.99])
+    out = simlib.window_rerank(reference, order, [(2.0, sims)], window=3)
+    ranking = np.argsort(-out)
+    assert ranking[0] == 1 and set(ranking[:3]) == {0, 1, 2}  # the simulator promotes 1 inside the window
+    assert list(ranking[3:]) == [3, 4]  # outside it nothing moves, however similar
+    np.testing.assert_allclose(out[[0, 1, 2]], reference[:3] + 2.0 * simlib.zscore(sims[:3]))
+
+
+def test_window_rerank_without_window_or_without_coverage():
+    reference = np.array([1.0, 3.0, 2.0])
+    order = np.argsort(-reference)
+    sims = np.array([0.9, 0.1, 0.5])
+    np.testing.assert_allclose(simlib.window_rerank(reference, order, [(0.5, sims)]),
+                               reference + 0.5 * simlib.zscore(sims))
+    uncovered = np.full(3, np.nan)
+    np.testing.assert_array_equal(np.argsort(-simlib.window_rerank(reference, order, [(0.5, uncovered)], window=2)),
+                                  order)
+

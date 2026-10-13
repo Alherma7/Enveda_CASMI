@@ -1,4 +1,4 @@
-# CASMI 2026 — estado, decisiones y opciones (a 2026-10-12)
+# CASMI 2026 — estado, decisiones y opciones (a 2026-10-13)
 
 Documento vivo para no perder nada entre sesiones. Detalle numérico completo en `README.md` (sección "Next steps"),
 specs y planes en `docs/superpowers/`, estudios en `docs/research/`. Cada entrada dice **qué se probó, qué salió y qué
@@ -44,6 +44,20 @@ como se escribió. El estado y el plan completos están en `docs/research/2026-1
      simulados.
   6. **2026-10-12, cuatro envíos de diagnóstico** (no candidatos): la referencia recortada a 1, 2 y 4 candidatos y
      la lista "solo PubChem". Predicciones y notas en la sección 11.5 del plan.
+  7. **2026-10-12/13, reparto de la nota por puestos (envíos recortados a 1, 2 y 4 candidatos):** 0,299 / 0,342 /
+     0,352 de 0,359. Primer puesto 0,299, segundo 0,043, puestos 3–4 0,010, puestos 5–25 0,007. La correcta está en
+     la lista en unas 60–75 de 130 moléculas. Comparado con las validaciones locales (hoja del 10-13): el LB se
+     parece a report B en los dos primeros puestos y tiene un tramo medio (3.º–25.º) tres o cuatro veces más fino;
+     en el test la correcta o está arriba o no está.
+  8. **2026-10-13, hoja de GLACIER** (`2026-10-13-glacier-premise-sheet.md`): regla fijada antes de medir (pasa si
+     B2 no vistas ≥ +0,020 sin daño en report A; zona gris entre 0 y +0,020; falla si ≤ 0 o hay daño). Kernel de
+     simulación escrito (`kaggle/glacier_simulate`), pendiente de que lo lance el usuario. Medida exploratoria del
+     mismo día: ICEBERG con ventana de 40 y solo `[M+H]+` da B2 no vistas +0,017 [+0,002, +0,034] frente a +0,011
+     con el protocolo del 10-08; no decide nada.
+  9. **2026-10-13, tercer juez local (cohorte E):** 500 de las 8.964 estructuras que solo están en `enveda-180`,
+     fuera del entrenamiento de la red de huellas y fuera de MassSpecGym. Código y test escritos
+     (`build_ranker_dataset.py --e180`); pendiente de que el usuario construya la tabla. Sus dos usos originales
+     (popularidad, PubChem) ya no existen; se usa para juzgar simuladores.
 - **Reglas del foro nuevas (2026-10-12):** permitidos por nombre GNPS-NIST14-MATCHES, versiones nuevas de GNPS,
   MassBank y MoNA, Enveda-180 de Zenodo, GLACIER, DreaMS, ChEBI y LIPID MAPS. Sin respuesta: los recuentos de
   artículos de PubChem ("popularidad") como variable. Hilos en `discussion/CLARIFICATIONS/`.
