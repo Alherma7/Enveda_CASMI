@@ -74,6 +74,25 @@ como se escribió. El estado y el plan completos están en `docs/research/2026-1
       sin construir nada (0 de 2). **Regla nueva: "no vista" = fuera de MassSpecGym en cualquiera de sus partes.**
       Las cifras de ICEBERG del 10-05 y el 10-08 quedan igualmente rebajadas. Además: emparejar la energía y
       restringir a la misma fórmula (receta pública) empeoran en nuestros datos.
+  13. **2026-10-13, diagnóstico de dónde pierde el ranker** (`scripts/ranker_loss_anatomy.py`, notebook 24, pendiente
+      de que lo ejecute el usuario; solo tablas guardadas). (a) Cuando la correcta queda segunda, casi la mitad son
+      casi empates (margen < 0,25 desviaciones). (b) Con las contribuciones del propio modelo: en la Clase 2 toda la
+      ventaja del ganador la pone la **librería** (A2 116 %, B2 111 % de la ventaja); en la Clase 1 es al revés, la
+      librería empuja a la correcta y la **red de huellas** al ganador. Es una sola decisión mal tomada en los dos
+      sentidos: fiarse o no de una coincidencia de librería. (c) Saber la clase valdría **+0,051 [+0,044, +0,058]**
+      en la Clase 2 (1.911 moléculas) y +0,080 en A2, con los dos rankers ya entrenados (peso de Clase 1 0,26 y
+      0,9). (d) Una regla por umbral de la mejor coincidencia de librería no sirve en report A (ningún umbral mejora
+      las dos clases). Siguiente paso a acordar: un detector de clase aprendido que elija entre los dos rankers.
+  14. **2026-10-13, detector de clase para elegir entre dos rankers: parado por su corte previo, sin construir nada**
+      (`2026-10-13-class-gate-sheet.md`). El detector acierta la clase (0,92) pero recoge +0,001 de un premio de
+      +0,054: el premio está en moléculas de Clase 2 con una coincidencia de librería alta con otra molécula, que
+      es justo donde la clase no se distingue. No mejora lo que da bajar el peso global, que el LB ya descartó.
+      Matices al punto 13: "toda la ventaja la pone la librería" vale solo cuando la correcta queda segunda (73 % /
+      50 % del 3.º al 5.º; ~30 % más abajo) y es en parte mecánico (la correcta tiene coincidencia 0 por
+      construcción). **Conclusión de la línea de orden: hace falta información nueva sobre si una coincidencia de
+      librería es de la misma molécula o de una parecida; recombinar las señales actuales no da más.** Pendiente
+      de saber: si la Clase 1 del test se comporta como `class1_tims` (insensible) o como report A (muy sensible);
+      decide el signo de cualquier cambio entre clases.
 - **Reglas del foro nuevas (2026-10-12):** permitidos por nombre GNPS-NIST14-MATCHES, versiones nuevas de GNPS,
   MassBank y MoNA, Enveda-180 de Zenodo, GLACIER, DreaMS, ChEBI y LIPID MAPS. Sin respuesta: los recuentos de
   artículos de PubChem ("popularidad") como variable. Hilos en `discussion/CLARIFICATIONS/`.
