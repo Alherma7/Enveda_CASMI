@@ -428,8 +428,8 @@ a 9 se dejan como se escribieron salvo las frases marcadas "corregido"; lo que s
 |---|---|---|---|---|
 | 1.1 | v35 + `TOP_K = 1` | v38 | 0,28–0,31 | **0,299** |
 | 1.2 | v35 + `PUBCHEM_ONLY = True` | v39 | 0,00–0,03 | **0,011** |
-| 1.3 | v35 + `TOP_K = 2` | v40 | sonda 1.1 + 0,02 a 0,04 | _(pendiente)_ |
-| 1.4 | v35 + `TOP_K = 4` | v41 | sonda 1.3 + 0,01 a 0,02 | _(pendiente)_ |
+| 1.3 | v35 + `TOP_K = 2` | v40 | sonda 1.1 + 0,02 a 0,04 | **0,342** |
+| 1.4 | v35 + `TOP_K = 4` | v41 | sonda 1.3 + 0,01 a 0,02 | **0,352** |
 
 Las predicciones de 1.3 y 1.4 salen del reparto local por puestos (segundo puesto 0,05–0,10 de acierto en las
 cohortes, puestos 3–4 0,02–0,04), rebajado por la parte del test cuya respuesta no está en la lista.
@@ -456,3 +456,42 @@ quedan los puestos fijos.
   f de ~10 % y la medida es ~5 %. (3) La rama de la fase 4 "ordenar bien candidatos de PubChem" queda descartada
   salvo que aparezca una forma mucho mejor de ordenarlos. (4) La pérdida grande está dentro de la lista que ya
   tenemos: 0,359 de un máximo de 1, con el primer puesto acertado en torno al 30 % de las moléculas.
+
+**Resultado de la sonda 1.3 (2026-10-12): 0,342**, es decir, sonda 1.1 + 0,043: justo por encima de lo predicho
+(+0,02 a +0,04).
+
+- Qué mide: la lista de la sonda 1.3 es la de la 1.1 con una segunda propuesta añadida, así que la diferencia no es
+  ruido entre dos envíos distintos: es exactamente lo que aporta el segundo puesto. Un acierto en segunda posición
+  vale 0,5, de modo que 0,043 / 0,5 ≈ 8,6 % de las moléculas públicas, unas 11 de 130, tienen la respuesta correcta
+  en el segundo puesto.
+- Reparto de los 0,359 de la referencia: primer puesto 0,299 (83 %), segundo 0,043 (12 %), puestos 3 a 25 0,017
+  (5 %). Los dos primeros puestos dan el 95 % de la nota.
+- Límite de la lectura: con ~130 moléculas, el 0,043 tiene un error de muestreo de ~0,012 (entre 8 y 14 moléculas).
+  Que el segundo puesto aporta algo es seguro; el tamaño exacto, no.
+- Consecuencias: (1) la sonda 1.4 solo puede caer entre 0,342 y 0,359; la predicción "+0,01 a +0,02" sigue siendo
+  compatible. (2) Mejorar el orden entre los dos primeros puestos tiene un techo de ~+0,043 (si las ~11 moléculas
+  pasaran todas al primero). (3) En torno al 60 % de las moléculas aporta casi nada (0,017 entre todas): ahí la
+  correcta no está en la lista o está muy abajo, y es donde queda la mayor parte de la nota por ganar.
+
+**Resultado de la sonda 1.4 (leído el 2026-10-13): 0,352**, es decir, sonda 1.3 + 0,010: en el borde bajo de lo
+predicho (+0,01 a +0,02).
+
+- Qué mide: lo que aportan los puestos 3 y 4. Un acierto ahí vale 1/3 o 1/4, así que 0,010 equivale a unas 4 o 5
+  moléculas de 130 con la respuesta correcta en el tercer o cuarto puesto.
+- Reparto completo de los 0,359 de la referencia por puestos:
+
+  | Puestos | Nota que aportan | Parte del total | Moléculas (de ~130) |
+  |---|---|---|---|
+  | 1 | 0,299 | 83 % | ~39 |
+  | 2 | 0,043 | 12 % | ~11 |
+  | 3–4 | 0,010 | 3 % | ~4–5 |
+  | 5–25 | 0,007 | 2 % | al menos 5, como mucho ~20 |
+
+- Límite de la lectura: 0,010 y 0,007 están por debajo del error de muestreo (~0,008–0,012); sirven para decir "poco",
+  no para afinar el número de moléculas.
+- Consecuencias: (1) la respuesta correcta está en algún lugar de nuestra lista de 25 en unas 60–75 de las 130
+  moléculas; en el resto (entre el 40 y el 55 %) no está, y la sonda 1.2 dice que tampoco la recuperamos desde
+  PubChem. (2) Techo de reordenar perfecto lo que ya está en la lista: unas 20–35 moléculas pasarían al primer
+  puesto, del orden de +0,10 a +0,15; el segundo puesto solo es +0,043 de eso. (3) Por la condición fijada al reabrir
+  la línea de simuladores (sección 11.5), hay una parte del problema que sí es de orden dentro de la lista, así que
+  el paso siguiente previsto es la medida barata de GLACIER en local, con su hoja y su listón antes de medir.
