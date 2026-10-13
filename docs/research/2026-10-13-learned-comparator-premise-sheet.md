@@ -2,7 +2,7 @@
 
 Línea "mejorar el ranker" (dirección del usuario, 2026-10-13). Es la vía A del mapa del 10-08, la única de ese mapa
 que ataca la pared encontrada hoy y que sigue sin medir. Regla de proceso: hoja → script que guarda tablas →
-notebook que ejecuta el usuario → decisión. **Estado: ejecutada el 2026-10-13 con el visto bueno del usuario. La primera ejecución tenía un error de preparación y dio "no pasa"; corregida el mismo día tras una auditoría independiente, PASA (sección "Resultado").**
+notebook que ejecuta el usuario → decisión. **Estado: ejecutada el 2026-10-13. Tercera lectura del mismo día: el "pasa" de la ejecución corregida se explica casi entero por el recuento de referencias (sección final). Queda como NO DEMOSTRADO y no se sigue.**
 
 ## La pregunta
 
@@ -160,3 +160,44 @@ buscaba, aunque en pequeña cantidad. Pasos siguientes posibles, a decidir con e
 2. Hoja para llevarlo al ranker como variables: hay que puntuar los pares de todas las tablas de entrenamiento y del
    envío (CPU, sin GPU: 105.677 espectros tardaron 20 segundos) y reentrenar.
 3. Antes de eso, una medida que no dependa del clasificador ajustado sobre report A.
+
+### Comprobación previa para llevarlo al ranker (2026-10-13, exploratoria)
+
+Antes de diseñar las variables se midió el riesgo que tumbó la hoja de GLACIER: el comparador se entrenó con las
+librerías públicas, y los espectros medidos de casi todos nuestros grupos de entrenamiento del ranker salen de ahí.
+Si con ellos acertara de memoria, el ranker aprendería a fiarse de más. Se repitieron los pares en el grupo
+`tuning` (espectros medidos de librerías públicas, 879 moléculas) y se comparó con report A (espectros de Enveda,
+que el comparador no vio):
+
+| | Report A | Tuning |
+|---|---|---|
+| Acierto del comparador por sí solo en la zona dudosa | 0,61–0,66 | 0,46–0,50 |
+| Coincidencia de librería sola → con el comparador (zona) | 0,580 → 0,777 (+0,197 [+0,119, +0,279]) | 0,527 → 0,592 (+0,065 [−0,021, +0,156]) |
+
+- **No hay inflación por memoria: pasa lo contrario.** Donde el comparador vio los espectros no distingue nada en la
+  zona dudosa; donde ayuda es al comparar un espectro de Enveda con referencias públicas de otros aparatos, que es
+  justo la situación del test.
+- **Consecuencia para el diseño:** los grupos grandes de entrenamiento del ranker (tuning, `internal_val_np`,
+  report B) no le enseñarían a usar esta señal. Los únicos datos con espectros de Enveda son report A (250
+  moléculas, que es también nuestro juez), `class1_tims` (solo Clase 1, y es el grupo que acabamos de quitar) y la
+  cohorte E (solo Clase 2, demasiado fácil). Meterlo como una variable más del ranker no es el diseño evidente;
+  hay que pensarlo en una hoja propia, con revisión antes de ejecutar.
+
+### Tercera lectura (2026-10-13, revisión de la hoja de la etapa de confianza): el "pasa" no se sostiene
+
+Al revisar la hoja que iba a usar este resultado (`2026-10-13-library-trust-stage-sheet.md`), una revisión
+independiente encontró dos cosas, comprobadas después por mí con las tablas de esta hoja:
+
+- **La ganancia en report A es el recuento de referencias.** Las puntuaciones del comparador son un máximo sobre
+  los espectros de referencia del candidato; con más referencias, más alto. Añadiendo el recuento a la base, el
+  comparador aporta +0,002 [−0,013, +0,015] en la zona dudosa, no +0,071. Solo el número de referencias ya da
+  +0,185 sobre la coincidencia de librería. Es el efecto de "molécula muy estudiada" apartado el 10-08.
+- **Las cifras de "actuar" (+0,011 en A1 y +0,010 en A2) no cobraban nada por bajar a la correcta** y no son
+  alcanzables con una acción real.
+
+La "comprobación previa" de arriba (el comparador solo ayuda con espectros de Enveda) tiene la misma explicación
+alternativa: el efecto del recuento solo existe en report A. Su conclusión queda sin apoyo.
+
+**Estado final:** el comparador preentrenado no ha demostrado aportar información más allá del recuento de
+referencias. Puede quedar un resto de +0,01 a +0,03 en acierto, por debajo del listón. No se sigue.
+

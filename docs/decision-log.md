@@ -157,6 +157,15 @@ como se escribió. El estado y el plan completos están en `docs/research/2026-1
       ("seguir pieza a pieza"). No se usan piezas públicas ya hechas. Estimación realista anotada antes de decidir:
       acabar en torno a 0,37–0,38. Piezas con evidencia propia a día de hoy: ranker sin `class1_tims`, comparador
       como variables del ranker y, con menos apoyo local, GLACIER. Se envían en paquete (regla del 10-12).
+  21. **2026-10-13, etapa de "confianza en la librería" con el comparador: no se construye, y el "pasa" del punto 15
+      queda rebajado a no demostrado** (`2026-10-13-library-trust-stage-sheet.md`). La revisión independiente previa
+      encontró, y se comprobó después: (a) la ganancia del comparador en report A es el recuento de referencias (sus
+      puntuaciones son un máximo sobre las referencias del candidato): con el recuento en la base aporta +0,002
+      [−0,013, +0,015], no +0,071; (b) las cifras de "actuar" no cobraban nada por bajar a la correcta; (c) el
+      diseño, ejecutado por la revisión, falla su regla: `class1_tims` −0,058, cohorte E −0,014, A1 +0,0005. No se
+      pregunta al organizador por el modelo. Fallo 1 de 2 de la línea "mejorar el ranker". **De las piezas del
+      punto 20 queda en pie una: el ranker sin `class1_tims`.** Lección: una variable que es un máximo (o una suma)
+      sobre un número variable de elementos lleva dentro ese número; hay que controlarlo antes de creerla.
 - **Reglas del foro nuevas (2026-10-12):** permitidos por nombre GNPS-NIST14-MATCHES, versiones nuevas de GNPS,
   MassBank y MoNA, Enveda-180 de Zenodo, GLACIER, DreaMS, ChEBI y LIPID MAPS. Sin respuesta: los recuentos de
   artículos de PubChem ("popularidad") como variable. Hilos en `discussion/CLARIFICATIONS/`.

@@ -51,6 +51,13 @@ del 0,1 % y los picos junto al precursor): los espectros de timsTOF tienen cient
 modelo. Las tablas que lee este cuaderno son las de la ejecución corregida; el resumen de la primera está en
 `data/processed/comparator/raw_run/summary.json` y se muestra al lado.
 
+**Aviso posterior (mismo día), que manda sobre lo que muestran las celdas.** Una segunda revisión encontró que la
+mejora que se ve aquí en report A se explica casi entera por cuántos espectros de referencia tiene el candidato (la
+molécula correcta tiene 146 de mediana; una parecida, 15–29), porque las puntuaciones del comparador son un máximo
+sobre esas referencias. Añadiendo ese recuento a la base, el comparador aporta +0,002 [−0,013, +0,015], no +0,071.
+Y las cifras de la sección 3 ("cuánto cambia el orden") no cobran nada por bajar a la correcta, así que no son
+alcanzables. El comparador queda como **no demostrado** y no se sigue. Detalle en la hoja, sección "Tercera lectura".
+
 **Lectura fijada antes de medir** (hoja): el acierto en la zona dudosa debe subir al menos +0,03, con el intervalo
 por encima de 0, **en los dos jueces**. **Predicción:** report A entre 0,00 y +0,04; aparato del test entre −0,01 y
 +0,03; una posibilidad entre cinco de pasar.
