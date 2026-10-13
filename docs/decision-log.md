@@ -126,6 +126,37 @@ como se escribió. El estado y el plan completos están en `docs/research/2026-1
       del ranker arregla. (e) Los sorteos de espectros usan 3,0 por molécula (test visible); `enveda-np-examples`
       tiene 4,7: la Clase 1 local puede ser pesimista. (f) La fusión pública de dos motores es independiente porque
       el segundo tiene otros codificadores y otros candidatos; no hay análogo barato con nuestras tablas.
+  18. **2026-10-13, ranker entrenado sin `class1_tims`: PASA** (`2026-10-13-ranker-without-tims-sheet.md`, notebook
+      26). Con la configuración completa y peso de Clase 1 0,615 (misma proporción que hoy entre la Clase 1 fiable y
+      la Clase 2): Clase 2 de entrenamiento **+0,0089 [+0,003, +0,015]**, `class1_np` −0,001, A1 +0,014, A2 +0,009,
+      B2 +0,007 (los tres últimos con el 0 dentro del intervalo). Mejora las dos clases a la vez, cosa que mover el
+      peso no consigue. En el LB, del orden de +0,003: pieza de paquete. Riesgo sin medir: era el único grupo donde
+      el ranker veía a la red de huellas conociendo la molécula. Falta entrenar la bolsa final para poder enviarlo.
+      **MSnLib, la fuente del comparador que faltaba por aclarar, es `pluskal_ms2`: ya está en `train.parquet`
+      (descripción oficial de los datos) y es CC BY 4.0.** Las cuatro fuentes del comparador quedan así dentro de
+      los datos de la competición o permitidas por nombre; la pregunta al organizador pasa a ser una confirmación.
+  19. **2026-10-13, diagnóstico de la mitad del test cuya respuesta no está en nuestra lista** (solo datos en disco,
+      documentos y envíos ya hechos; sin experimento). (a) **No es un fallo de nuestro pipeline.** En el aparato del
+      test la correcta entra entre los candidatos el 97–100 % de las veces (report A 97 %, `class1_tims` y cohorte E
+      100 %); los 7 fallos de report A son espectros con la masa mal anotada (>1.000 ppm). El 21 % que falla en
+      report B es error de calibración de las librerías públicas (10–15 ppm frente a 2 ppm en timsTOF) y no se
+      traslada al test. (b) **Tampoco es que esté más allá del puesto 25:** eso pasa en el 4 % de A2 y el 10 % de B2.
+      Juntando (a) y (b), solo entre el 2 % y el 7 % del test está en nuestro pool y fuera de la lista. (c) **El resto,
+      entre el 36 % y el 50 % del test, tiene la respuesta fuera de nuestro pool** (COCONUT + train). Se reparte entre
+      moléculas que no están en ninguna base (Clase 3: el foro estima 39 %; el techo de 0,76 del 2.º del LB apunta a
+      ~24 %) y moléculas que están solo en PubChem (entre 0 y 26 % según cuál de las dos cifras valga). Desde local no
+      se puede saber: nuestras validaciones tienen la correcta en el pool por construcción. (d) **Lo único medido en
+      el LB sobre esa bolsa:** nuestra lista solo-PubChem dio 0,011 y la equivalente pública 0,037; integrada en la
+      lista final, a los públicos les dio +0,011 en un notebook y +0,001 en otro, y la popularidad dentro de esa
+      lista, +0,004. Generar moléculas nuevas no tiene evidencia de ganancia. (e) **Conclusión: no hay una palanca
+      grande escondida en ninguna de las dos mitades.** Los 0,44 públicos son una pila de unas ocho piezas de +0,004
+      a +0,016 (fusión con un segundo motor, popularidad, simuladores, PubChem integrado, limpieza de duplicados);
+      nuestras medidas de estos días confirman ese tamaño pieza a pieza. La decisión abierta desde el 10-12
+      (pipeline propio o piezas públicas) es la que determina hasta dónde se puede llegar.
+  20. **2026-10-13, decisión del usuario sobre el objetivo (abierta desde el 10-12): pipeline propio, pieza a pieza**
+      ("seguir pieza a pieza"). No se usan piezas públicas ya hechas. Estimación realista anotada antes de decidir:
+      acabar en torno a 0,37–0,38. Piezas con evidencia propia a día de hoy: ranker sin `class1_tims`, comparador
+      como variables del ranker y, con menos apoyo local, GLACIER. Se envían en paquete (regla del 10-12).
 - **Reglas del foro nuevas (2026-10-12):** permitidos por nombre GNPS-NIST14-MATCHES, versiones nuevas de GNPS,
   MassBank y MoNA, Enveda-180 de Zenodo, GLACIER, DreaMS, ChEBI y LIPID MAPS. Sin respuesta: los recuentos de
   artículos de PubChem ("popularidad") como variable. Hilos en `discussion/CLARIFICATIONS/`.
