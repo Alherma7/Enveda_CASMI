@@ -202,6 +202,29 @@ Lectura:
   pero limitado; la bolsa mayor sigue siendo la mitad del test cuya respuesta no está en la lista, y ahí la sonda
   de PubChem del 10-12 dio 0,011. Es la pregunta abierta más importante y esta hoja no la contesta.
 
+**Corrección del mismo día (revisión a petición del usuario).** La frase "el LB se parece a report B arriba" compara
+cosas distintas: report B es todo Clase 2 y el LB mezcla Clase 1 (en torno al 16 %, estimado, no medido) con Clase 2
+y 3. Una mezcla local equivalente (16 % de A1 y 84 % de B2) daría la correcta primera en el 38 % de las moléculas y
+entre el 3.º y el 25.º en el 29 %; el LB da 30 % y ~9 %. Quitando la Clase 1, en el resto del test la correcta es la
+primera solo en torno al 20 % de las moléculas, frente al 30,5 % de report B. Las conclusiones (tramo medio fino,
+mitad del test sin la correcta en la lista) se mantienen y salen reforzadas; lo que no se sostiene es que report B
+"se parezca" al test en los primeros puestos: el test es más difícil.
+
+Otras debilidades de esta hoja, anotadas en la misma revisión:
+
+- **Energía de colisión sin emparejar.** Cada candidato se simuló a 20, 40 y 60 eV y los tres espectros se sumaron
+  en uno. Los espectros del test traen su energía (20, 40 o 60), así que se podría comparar cada uno con el simulado
+  a su misma energía. No se ha medido; en report B casi no cambiaría nada (sus energías no son esas) y sí en el
+  test y en report A. Puede estar restando señal a GLACIER y a ICEBERG.
+- **Unidades de la energía:** duda cerrada el mismo día. El código de `ms-pred` trata la energía como eV absolutos
+  salvo que se le pida lo contrario, así que pasarla en eV era correcto.
+- **El juez que decide (report B) no es del aparato del test** y ya subestimó a ISDB (+0,002 en local, +0,019 en
+  el LB). "Zona gris" significa que la medida no alcanza, no que GLACIER no sirva.
+- **"Fuera de la lista" es una inferencia.** El LB no dice si la correcta está más allá del puesto 25 o no está
+  entre los candidatos; se deduce de que el tramo medio es fino.
+- **El simulador se usó como suma por fuera, no como variable del ranker.** Es la forma más pobre de usarlo: el
+  ranker no puede aprender cuándo fiarse de él.
+
 ## Tercer juez local: cohorte E (fase 2.2 del plan)
 
 Los dos usos previstos en el plan para esta cohorte ya no existen (la popularidad sigue sin respuesta del
@@ -236,6 +259,90 @@ hoja necesita: juzgar un simulador en moléculas parecidas al test.
 Escribe `data/processed/ranker_gfi_e180/`. Después, `scripts/glacier_ranker_posthoc.py` la recoge sola como corte
 "E2".
 
-## Resultado
+## Resultado (2026-10-13)
 
-_(pendiente)_
+**Simulación.** El kernel `casmi2026-glacier-simulate` (versión 1) terminó sin errores en 17 minutos en total, 14 de
+simulación: 163.686 espectros de 54.562 estructuras (99,6 % de la lista), 193 espectros por segundo en una T4, ningún
+lote fallido, mediana de 100 picos, ningún pico por encima de la masa del precursor. Se saltaron 231 estructuras (218
+con carga, 9 de más de 1.500 Da, 4 con elementos no admitidos), las mismas que con ICEBERG. Es unas seis veces más
+rápido que ICEBERG (32,7 por segundo en una T4).
+
+**Medida.** Tablas en `data/processed/glacier/ranker_posthoc/`; notebook `23_glacier_premise`, pendiente de que lo
+ejecute el usuario. El brazo de comprobación repite la tabla del 10-08 (diferencia máxima 8e-17).
+
+Brazo que decide (ventana de 40, a = 0,5), GLACIER menos la referencia:
+
+| Corte | Diferencia | Condición |
+|---|---|---|
+| B2 no vistas (246) | **+0,0186** [+0,003, +0,035] | pasa ≥ +0,020; daño ≤ 0 |
+| A1, las 250 | **+0,0105** [+0,001, +0,021] | daño < −0,005 |
+| A1 no vistas (36) | +0,0065 [0,000, +0,019] | daño si todo el intervalo < 0 |
+| A2 no vistas (34) | +0,0090 [−0,002, +0,026] | daño si todo el intervalo < 0 |
+
+**Lectura por la regla fijada: zona gris.** No hay daño en ningún corte y todas las diferencias son positivas, pero
+B2 no vistas se queda a 0,0014 del listón. Esa distancia es mucho menor que el error de la medida (0,008): la regla
+manda y no se construye solo, pero el resultado no distingue entre "justo por debajo" y "justo por encima".
+
+Predicción anotada antes: B2 no vistas entre +0,005 y +0,020 (acierta); A1 entre −0,005 y +0,003 (falla por arriba:
+GLACIER no daña la Clase 1, la mejora un poco). Traducción al LB con el factor fijado antes (0,3–0,4): unos +0,006 a
++0,007, la mitad del ruido.
+
+Lo que no decide:
+
+- **GLACIER frente a ICEBERG con el mismo protocolo:** empate en B2 no vistas (+0,019 frente a +0,017; diferencia
+  +0,001 ± 0,007). GLACIER es mejor en la Clase 1 de report A (+0,011 frente a +0,001; en las no vistas +0,007
+  frente a −0,007). A igualdad de efecto, GLACIER es preferible: no daña la Clase 1 y es seis veces más rápido.
+- **Los dos a la vez es peor** en las no vistas (B2 +0,006, A2 0,000, A1 −0,003), igual que en los notebooks
+  públicos (GLACIER solo 0,417 frente a 0,402 con los dos).
+- **Peso:** 0,25 da +0,017 y 1,0 da +0,008 en B2 no vistas. Más peso no es mejor, como con ISDB e ICEBERG.
+- **Ventana:** con o sin ventana de 40 sale lo mismo (+0,0186): la restricción que ayudó a ICEBERG esta mañana fue
+  usar solo espectros `[M+H]+`, no la ventana.
+- **Vistas:** B2 vistas +0,047. Es la ventaja de haber entrenado con el espectro real y no se repetirá en el test.
+- **Qué mueve:** en B2 no vistas, la correcta pasa de segunda a primera en el 1,4 % de los casos y de primera a peor
+  en el 1,6 %; la ganancia viene de más abajo en la lista (primeros puestos de toda la cohorte: 30,5 % → 33,4 %,
+  contando vistas y no vistas).
+
+**Siguiente paso previsto:** medir el mismo brazo en la cohorte E antes de construir nada.
+
+### Cohorte E: construida, no sirve como juez (2026-10-13)
+
+El usuario construyó la tabla (27 min; 497 moléculas con espectros válidos, 2.485 grupos, 132 candidatos de media;
+la correcta está siempre entre los candidatos). Medida con el ranker de la referencia:
+
+| Medida en E | Valor |
+|---|---|
+| Acierto (MRR@25) de la referencia | **0,938** |
+| Moléculas con la correcta la primera | 89,3 % |
+| La segunda | 7,8 % |
+| Del 3.º en adelante | 2,8 % |
+| Fórmula sola | 0,774 |
+| Ranker − fórmula | +0,164 [+0,144, +0,184] |
+
+- **La validación de signo se cumple** (ranker mejor que la fórmula, como en el LB), pero eso no basta.
+- **No tiene margen.** La referencia ya acierta casi siempre a la primera; lo máximo que se podría ganar es +0,062,
+  y el listón fijado (+0,020) exigiría arreglar un tercio de todos los fallos. No distingue un simulador bueno de
+  uno inútil. Es el riesgo que esta hoja había anotado antes de construirla.
+- **Por qué es tan fácil:** la red de huellas, que no entrenó con estas moléculas, pone la correcta la primera en
+  el 78 % de los casos. `enveda-180` es una colección sintética muy homogénea, con muchos parientes cercanos de
+  cada molécula dentro del entrenamiento. No hay indicio de fuga (los espectros de la correcta están escondidos:
+  coincidencia de librería 0 en todos los grupos), pero tampoco se ha buscado más allá de eso.
+- **No se parece al test:** en el LB la correcta es la primera en el 30 % de las moléculas; aquí en el 89 %.
+- **Decisión:** no se simulan sus candidatos (se ahorran los 20 min de GPU) y la cohorte no se usa como juez de
+  simuladores. La opción `--e180` del constructor se queda en el código con este resultado anotado. Fase 2.2 del
+  plan cerrada.
+
+### Corrección mayor: "no vistas" estaba mal definido (revisión independiente, 2026-10-13)
+
+"No vista" significaba fuera de la parte de entrenamiento de MassSpecGym; las moléculas de sus partes de validación
+y prueba se contaban como no vistas y se comportan como vistas. De las 246 "no vistas" de report B, 82 son de esas
+(+0,049) y 164 están de verdad fuera de MassSpecGym: en ellas GLACIER da **+0,003 [−0,015, +0,021]** e ICEBERG
++0,008. El +0,0186 de la tabla de arriba está inflado por esa mezcla. En moléculas como las del test, el efecto
+medido es indistinguible de cero. La tabla completa, las cautelas y la decisión están en
+`2026-10-13-glacier-ranker-features-sheet.md`, sección "Revisión independiente". Afecta por igual a las cifras de
+ICEBERG del 10-05 y del 10-08 y a los hallazgos del notebook 23, que usan la misma definición.
+
+### Dónde queda GLACIER
+
+En zona gris, sin un juez mejor que report B para desempatar. Por la regla no se construye solo. Queda una decisión
+del usuario: dejarlo aparcado como pieza de paquete, o construir la etapa de inferencia de todos modos y preguntar
+al LB (un envío), sabiendo que lo esperable (+0,006 a +0,007) cae dentro del ruido.

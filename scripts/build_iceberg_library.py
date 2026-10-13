@@ -11,7 +11,8 @@ Writes data/processed/iceberg/iceberg_library_{pos,neg}.parquet and prints cover
 
 `--simulator glacier` does the same for the GLACIER run (kernel `kaggle/glacier_simulate`, sheet
 docs/research/2026-10-13-glacier-premise-sheet.md): reads glacier_spectra_*.parquet, writes
-data/processed/glacier/glacier_library_pos.parquet ([M+H]+ only). The candidate list is the ICEBERG one.
+data/processed/glacier/glacier_library_pos.parquet ([M+H]+ only). The candidate list is the ICEBERG one plus, when
+it exists, data/processed/glacier/candidates_e180.parquet; `--spectra` takes one folder per kernel run.
 """
 import argparse
 import sys
@@ -51,13 +52,17 @@ def energy_sum(mz_lists, intensity_lists) -> tuple[np.ndarray, np.ndarray]:
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--spectra", type=Path, required=True)
+    parser.add_argument("--spectra", type=Path, nargs="+", required=True, help="one folder per kernel run")
     parser.add_argument("--simulator", choices=("iceberg", "glacier"), default="iceberg")
     args = parser.parse_args()
     out = config.DATA_PROCESSED_DIR / args.simulator
     out.mkdir(parents=True, exist_ok=True)
-    spectra = pd.concat([pd.read_parquet(p) for p in sorted(args.spectra.glob(f"{args.simulator}_spectra_*.parquet"))])
+    spectra = pd.concat([pd.read_parquet(p) for folder in args.spectra
+                         for p in sorted(folder.glob(f"{args.simulator}_spectra_*.parquet"))])
     cand = pd.read_parquet(OUT / "candidates.parquet")
+    extra = out / "candidates_e180.parquet"  # cohort E (scripts/export_e180_candidates.py), simulated in a second run
+    if extra.exists():
+        cand = pd.concat([cand, pd.read_parquet(extra)], ignore_index=True)
     mass = dict(zip(cand["inchikey14"], cand["neutral_mass"]))
     print(f"{len(spectra):,} simulated spectra of {spectra['inchikey14'].nunique():,} structures; "
           f"energies {sorted(spectra['energy'].unique())}")

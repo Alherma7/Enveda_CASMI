@@ -58,6 +58,22 @@ como se escribió. El estado y el plan completos están en `docs/research/2026-1
      fuera del entrenamiento de la red de huellas y fuera de MassSpecGym. Código y test escritos
      (`build_ranker_dataset.py --e180`); pendiente de que el usuario construya la tabla. Sus dos usos originales
      (popularidad, PubChem) ya no existen; se usa para juzgar simuladores.
+  10. **2026-10-13, GLACIER medido: zona gris.** Ventana de 40, a = 0,5, solo `[M+H]+`: B2 no vistas +0,0186
+      [+0,003, +0,035] (listón +0,020), A1 +0,0105, sin daño en ningún corte. Empata con ICEBERG en B2 no vistas y lo
+      mejora en la Clase 1; los dos juntos, peor. Simulación: 17 min de GPU, 193 espectros por segundo. No se
+      construye solo; siguiente paso, la misma medida en la cohorte E. No cuenta como fallo (contador 0 de 2).
+  11. **2026-10-13, cohorte E construida: no sirve como juez.** La referencia la acierta casi siempre a la primera
+      (MRR 0,938; primera en el 89 %); margen máximo +0,062. La red de huellas sola pone la correcta primera en el
+      78 %: `enveda-180` es demasiado homogénea. No se simulan sus candidatos. Fase 2.2 del plan cerrada. GLACIER se
+      queda en zona gris, pendiente de que el usuario decida si se aparca o se pregunta al LB.
+  12. **2026-10-13, revisión independiente de la hoja "GLACIER como variables del ranker": NO se ejecuta.** "No
+      vista" estaba mal definido desde el 10-05 (fuera del entrenamiento de MassSpecGym, pero sus partes de
+      validación y prueba se comportan como vistas). En las 164 moléculas de report B de verdad fuera de MassSpecGym,
+      GLACIER da +0,003 [−0,015, +0,021] e ICEBERG +0,008: el +0,019 venía de 82 moléculas de validación y prueba.
+      Sin señal en moléculas como las del test, no hay nada que meter en el ranker. Línea de simuladores aparcada
+      sin construir nada (0 de 2). **Regla nueva: "no vista" = fuera de MassSpecGym en cualquiera de sus partes.**
+      Las cifras de ICEBERG del 10-05 y el 10-08 quedan igualmente rebajadas. Además: emparejar la energía y
+      restringir a la misma fórmula (receta pública) empeoran en nuestros datos.
 - **Reglas del foro nuevas (2026-10-12):** permitidos por nombre GNPS-NIST14-MATCHES, versiones nuevas de GNPS,
   MassBank y MoNA, Enveda-180 de Zenodo, GLACIER, DreaMS, ChEBI y LIPID MAPS. Sin respuesta: los recuentos de
   artículos de PubChem ("popularidad") como variable. Hilos en `discussion/CLARIFICATIONS/`.
