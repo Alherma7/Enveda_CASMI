@@ -2,8 +2,7 @@
 
 Línea "mejorar el ranker" (dirección del usuario, 2026-10-13). Es la vía A del mapa del 10-08, la única de ese mapa
 que ataca la pared encontrada hoy y que sigue sin medir. Regla de proceso: hoja → script que guarda tablas →
-notebook que ejecuta el usuario → decisión. **Estado: escrita antes de medir; pendiente del visto bueno del usuario
-(instala un paquete en un entorno aparte y descarga un modelo de 115 MB).**
+notebook que ejecuta el usuario → decisión. **Estado: ejecutada el 2026-10-13 con el visto bueno del usuario. La primera ejecución tenía un error de preparación y dio "no pasa"; corregida el mismo día tras una auditoría independiente, PASA (sección "Resultado").**
 
 ## La pregunta
 
@@ -99,6 +98,65 @@ mejor caso realista, una pieza de paquete.
 | Trabajo | ampliar el script del 10-08 y notebook 25: unas 2–3 h mías |
 | Tu parte | ejecutar el notebook 25 |
 
-## Resultado
+## Resultado (2026-10-13)
 
-_(pendiente)_
+### Primera ejecución: "no pasa", con un error mío
+
+Se ejecutó pasando al modelo los espectros tal cual. Dio report A +0,015 [−0,020, +0,049] y aparato del test +0,030
+[+0,013, +0,047], y se anotó como "no pasa, cerrado". **Esa conclusión era incorrecta.** El usuario pidió una
+revisión fresca de la línea y la auditoría independiente encontró el fallo: la documentación del modelo exige limpiar
+los espectros antes, y no se hizo. El modelo toma la raíz cuadrada de la intensidad en cada tramo de 0,1 Da, así que
+los cientos de picos de ruido por debajo del 1 % de un espectro de timsTOF (el 80 % de sus picos) lo ahogan. El
+resumen de esa ejecución se conserva en `data/processed/comparator/raw_run/summary.json`.
+
+### Ejecución corregida: pasa en los dos jueces
+
+Mismo modelo, mismos pares, mismos jueces y mismo listón. Único cambio: cada espectro pasa por la limpieza de picos
+con la que se entrenó el modelo (la de `matchms`: quitar picos por debajo del 0,1 %, los cercanos al precursor y el
+ruido de intensidades repetidas). No se eligió entre variantes por su resultado: es la que indica la documentación.
+`scripts/comparator_embed.py` la aplica ahora por defecto.
+
+| Juez | Base | Con el comparador | Diferencia | Listón (+0,03, intervalo > 0) |
+|---|---|---|---|---|
+| Report A (874 grupos en la zona) | 0,779 | 0,850 | **+0,071 [+0,027, +0,116]** | **pasa** |
+| Aparato del test (5.665 grupos) | 0,695 | 0,750 | **+0,056 [+0,035, +0,076]** | **pasa** |
+
+**Por la regla fijada antes de medir, la premisa pasa.**
+
+### Lo que esto vale, sin inflarlo
+
+- **En orden, es pequeño.** Actuando sobre la decisión en report A (poner primero al candidato de librería cuando
+  el clasificador dice que es el correcto y bajarlo si no), el comparador añade **+0,011 [+0,002, +0,021] en la
+  Clase 1 y +0,010 [+0,001, +0,021] en la Clase 2** sobre lo que ya se consigue con las variables actuales. El techo
+  (acertar siempre) es +0,079 y +0,069. Es optimista: el clasificador se ajusta y se mide en el propio report A.
+- **En el LB** serían del orden de +0,005 (16 % de Clase 1 y ~35 % de Clase 2 en la lista). Una pieza de paquete,
+  como decía la hoja antes de medir.
+- **El acierto de la decisión** pasa del 81 % al 84 %.
+
+### Cautelas
+
+- **El juez del aparato del test está mezclado con el aparato de la referencia**, y no puede decidir por sí solo. En
+  la zona, la referencia de un caso "es la misma" nunca es de timsTOF; la de un caso "es una parecida" lo es en más
+  del 90 %. Saber solo eso separa los dos casos con un acierto de 0,97. La hoja decía que los dos grupos eran del
+  mismo aparato: es cierto para los espectros medidos y falso para las referencias. En report A ese problema casi no
+  existe (8 % de referencias de `enveda-180`), así que el juez que sostiene el resultado es report A.
+- **La lectura sin esa mezcla** (solo referencias de otros aparatos) da +0,034 [−0,015, +0,092]: apunta en el mismo
+  sentido y no decide, porque solo tiene 94 casos de "parecida" en la zona.
+- **Report A puede estar inflado** por lo que el modelo vio en su entrenamiento. No se ha podido comprobar con un
+  juez limpio, por lo anterior.
+- **Se han mirado varias limpiezas** después de conocer el primer resultado (la auditoría probó tres umbrales: report
+  A entre +0,027 y +0,038, sin que el intervalo superara 0; aparato del test entre +0,053 y +0,070). La que se
+  adopta es la documentada, pero report A se mueve bastante entre variantes (+0,027 a +0,071): el tamaño exacto no
+  es firme.
+- **La predicción** (report A entre 0,00 y +0,04; aparato del test entre −0,01 y +0,03) quedó corta en los dos.
+
+### Decisión
+
+El comparador **no se cierra**: aporta información nueva sobre la decisión que más falla, que es lo que la línea
+buscaba, aunque en pequeña cantidad. Pasos siguientes posibles, a decidir con el usuario:
+
+1. Preguntar al organizador por MSnLib (parte de los datos con los que se entrenó el modelo). Sin eso no se puede
+   enviar nada que lo use.
+2. Hoja para llevarlo al ranker como variables: hay que puntuar los pares de todas las tablas de entrenamiento y del
+   envío (CPU, sin GPU: 105.677 espectros tardaron 20 segundos) y reentrenar.
+3. Antes de eso, una medida que no dependa del clasificador ajustado sobre report A.

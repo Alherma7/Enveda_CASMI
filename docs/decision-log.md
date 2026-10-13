@@ -93,6 +93,39 @@ como se escribió. El estado y el plan completos están en `docs/research/2026-1
       librería es de la misma molécula o de una parecida; recombinar las señales actuales no da más.** Pendiente
       de saber: si la Clase 1 del test se comporta como `class1_tims` (insensible) o como report A (muy sensible);
       decide el signo de cualquier cambio entre clases.
+  15. **2026-10-13, comparador aprendido preentrenado (MS2DeepScore) para la confusión con la librería: PASA tras
+      corregir un error de preparación** (`2026-10-13-learned-comparator-premise-sheet.md`, notebook 25). La primera
+      ejecución pasó los espectros sin limpiar y dio "no pasa" (report A +0,015, aparato del test +0,030); se anotó
+      como cerrado y era incorrecto. Una auditoría independiente pedida por el usuario lo encontró. Con la limpieza
+      que exige la documentación del modelo: report A **+0,071 [+0,027, +0,116]**, aparato del test **+0,056
+      [+0,035, +0,076]**; listón +0,03 en los dos. En orden es pequeño: +0,011 en A1 y +0,010 en A2 sobre lo que ya
+      dan las variables actuales (techo +0,079 / +0,069); en el LB, del orden de +0,005. El juez del aparato del test
+      está mezclado con el aparato de la referencia y no decide solo. Pendiente: preguntar por MSnLib y decidir si se
+      lleva al ranker. **Lección: antes de dar por negativa una prueba con un modelo ajeno, comprobar que se le
+      pasan los datos como su documentación indica.**
+  16. **2026-10-13, auditoría de la línea de orden: matices al punto 13.** "Toda la ventaja la pone la librería" es
+      la media de una mezcla: cuando la correcta queda segunda, el ganador tiene coincidencia de librería en el 63 %
+      de los casos de A2 y en el 34 % de los de B2; ahí la librería pone toda la ventaja, y en el resto la ponen la
+      red de huellas, los análogos y la fórmula. La confusión con la librería es la causa dominante de la mitad a
+      dos tercios de los segundos puestos de A2 y de un tercio de los de B2, no de todos. El premio de saber la clase
+      (+0,051) es el 8 % de la pérdida de orden de la Clase 2 en report B y el 21 % en A2. La tabla de la regla por
+      umbral del cuaderno 24 usaba el ranker de 0,9 como opción por defecto en vez de la referencia; con la
+      referencia la conclusión (ningún umbral mejora las dos clases) se mantiene. El corte que paró el detector de
+      clase (+0,001 frente a +0,015) está bien.
+  17. **2026-10-13, segunda revisión independiente ("¿está agotada la línea de orden?"): casi, con una excepción sin
+      examinar.** (a) Volvió a probar la recombinación de seis formas (objetivo, hiperparámetros, parada temprana,
+      escalado antes de ISDB, 24 variables de contexto, un segundo motor propio sin librería fusionado por puestos):
+      todo nulo o un movimiento a lo largo del mismo equilibrio entre clases. (b) **Excepción: `class1_tims` lleva
+      el 48 % del peso de entrenamiento del ranker y no se parece a nada del test**: la red de huellas entrenó con
+      esos mismos espectros (un ranker solo con red de huellas y fragmentos saca 0,941 ahí y 0,513 en A1). Quitarla,
+      en una prueba ligera de la revisión (exploratoria, 2 semillas): Clase 2 +0,005 a +0,010, A2 +0,006 a +0,018, A1
+      +0,007 a +0,024, ningún corte honrado peor que −0,001. En el LB serían +0,003 a +0,006. Sin repetir con la
+      configuración completa. (c) La insensibilidad de `class1_tims` al peso de clase es por esa fuga, no por el
+      aparato: la Clase 1 del test se parecerá a report A (estimación de la revisión: 85–90 %). (d) En report B, la
+      mitad de la pérdida de orden está en moléculas sin dilema de librería: es señal base débil, que ningún cambio
+      del ranker arregla. (e) Los sorteos de espectros usan 3,0 por molécula (test visible); `enveda-np-examples`
+      tiene 4,7: la Clase 1 local puede ser pesimista. (f) La fusión pública de dos motores es independiente porque
+      el segundo tiene otros codificadores y otros candidatos; no hay análogo barato con nuestras tablas.
 - **Reglas del foro nuevas (2026-10-12):** permitidos por nombre GNPS-NIST14-MATCHES, versiones nuevas de GNPS,
   MassBank y MoNA, Enveda-180 de Zenodo, GLACIER, DreaMS, ChEBI y LIPID MAPS. Sin respuesta: los recuentos de
   artículos de PubChem ("popularidad") como variable. Hilos en `discussion/CLARIFICATIONS/`.
