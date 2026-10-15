@@ -44,9 +44,12 @@ o simplemente pedirle a Claude que lea este documento al empezar.
 
 ## Datos (se pasan por Google Drive, fuera de git)
 
-- `casmi_minimal.tar` (3.1 GB): lo imprescindible para la bolsa del ranker sin `class1_tims`, su envío y los
-  notebooks/scripts 20–26 (tablas del ranker `ranker_gf*`/`ranker_gfi*`, `models/ranker`, comparator, glacier,
-  iceberg, pubchem_join, `ranker_stage/`, `src_stage/`, `test.parquet`, CASMI 2017, logs de FPNet).
+- `casmi_core.tar` (0.57 GB): lo único necesario para seguir: `models/ranker`, `ranker_stage/`, `src_stage/`,
+  las tablas `ranker_gfi` + `ranker_gfi_c1` (las que usa la bolsa sin `class1_tims`, entrenada con
+  `--isdb-control`), `test.parquet`, `sample_submission.csv` y las subcarpetas de resultados que leen los
+  notebooks 20–26 (más los `history.csv` de FPNet).
+- `casmi_closed_lines.tar` (2.5 GB): opcional; tablas `ranker_gf*`, `*_c1t`, `e180`, `pj` y datos de líneas
+  cerradas (comparator, glacier, iceberg, pubchem_join, diag, libmatch, CASMI 2017).
 - `rest1`…`rest8_*.tar`: el resto en bloques de 8 GB como mucho; solo hacen falta si se retoma una línea concreta.
   `rest1_raw_descargable` no hace falta subirlo: se vuelve a bajar de Kaggle o de la fuente original.
 - `SHA256SUMS.txt` lleva el hash de cada `.tar`. En el Mac, en la carpeta de descarga:
