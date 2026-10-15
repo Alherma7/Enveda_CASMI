@@ -42,6 +42,17 @@ o simplemente pedirle a Claude que lea este documento al empezar.
 - El modelo MS2DeepScore del comparador (línea cerrada) está en Zenodo 10.5281/zenodo.13897744.
 - Credenciales de Kaggle: crear un token nuevo en el Mac (`~/.kaggle/`), no se copian.
 
+## Datos (se pasan por Google Drive, fuera de git)
+
+- `casmi_minimal.tar` (3.1 GB): lo imprescindible para la bolsa del ranker sin `class1_tims`, su envío y los
+  notebooks/scripts 20–26 (tablas del ranker `ranker_gf*`/`ranker_gfi*`, `models/ranker`, comparator, glacier,
+  iceberg, pubchem_join, `ranker_stage/`, `src_stage/`, `test.parquet`, CASMI 2017, logs de FPNet).
+- `rest1`…`rest8_*.tar`: el resto en bloques de 8 GB como mucho; solo hacen falta si se retoma una línea concreta.
+  `rest1_raw_descargable` no hace falta subirlo: se vuelve a bajar de Kaggle o de la fuente original.
+- `SHA256SUMS.txt` lleva el hash de cada `.tar`. En el Mac, en la carpeta de descarga:
+  `shasum -a 256 -c SHA256SUMS.txt --ignore-missing` y luego `tar -xf casmi_minimal.tar -C <raíz del repo>`.
+  Al descomprimir hace falta el espacio del `.tar` más el de su contenido: borrar cada `.tar` en cuanto esté extraído.
+
 ---
 
 # Memorias completas (copia literal)
