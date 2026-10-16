@@ -30,3 +30,6 @@ __pycache__/
 # External evaluation datasets (CASMI etc.) — kept local, not redistributed
 data/external/
 .superpowers/
+
+# FRIGID premise inputs: competition spectra, private Kaggle dataset only
+kaggle/frigid_premise_dataset/data/

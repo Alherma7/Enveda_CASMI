@@ -1,0 +1,18 @@
+{
+  "id": "alherma7/casmi2026-frigid-run",
+  "title": "casmi2026-frigid-run",
+  "code_file": "frigid_premise.py",
+  "language": "python",
+  "kernel_type": "script",
+  "is_private": true,
+  "enable_gpu": true,
+  "enable_tpu": false,
+  "enable_internet": true,
+  "dataset_sources": [
+    "alherma7/casmi2026-frigid-premise"
+  ],
+  "competition_sources": [],
+  "kernel_sources": [
+    "alherma7/casmi2026-frigid-setup"
+  ]
+}
