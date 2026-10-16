@@ -75,7 +75,11 @@ GATEFREE_BAG = [f"ranker_gf_ra_c1_{GATEFREE_C1}_s{i}.txt" for i in range(5)]
 # OOF report A vs the v35 arm: A2 +0.014 [-0.002, +0.029], A1 +0.004 [-0.011, +0.019]. LB 0.353 (v37, 2026-10-07) <= 0.353:
 # harm by the pre-fixed bar, NOT adopted (v36 = same file, failed at start with an empty log right after the dataset re-version).
 GATEFREE_ISDB_BAG = [f"ranker_gfi_ra_c1_0.8_s{i}.txt" for i in range(5)]
-RANKER = GATEFREE_BAG  # None = the formula (then ISDB_U = 8.0: v29); GATEFREE_ISDB_BAG = v37 probe (0.353)
+# Ranker without class1_tims (sheet docs/research/2026-10-13-ranker-without-tims-sheet.md, passed: training Class 2
+# +0.009 [+0.003, +0.015], no Class-1 cost): train_ranker_gatefree.py --with-report-a --isdb-control --c1-share 0.615,
+# class1_tims left out, --final-bag. LB probe 2026-10-16 vs v35 (0.359); adopt if LB >= 0.359 (pre-fixed bar).
+NOTIMS_BAG = [f"ranker_gf_ra_notims_0.615_s{i}.txt" for i in range(5)]
+RANKER = NOTIMS_BAG  # GATEFREE_BAG = v35 reference (0.359); None = the formula; GATEFREE_ISDB_BAG = v37 probe (0.353)
 RANKER_CHECKS = {"ranker_r1r2.txt": "ranker_check.parquet",  # self-check sample saved with each model
                  "ranker_r1r2_nolib.txt": "ranker_r1r2_nolib_check.parquet",
                  "ranker_r1r2_mixed.txt": "ranker_r1r2_mixed_check.parquet",
