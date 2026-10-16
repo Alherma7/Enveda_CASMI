@@ -1,0 +1,14 @@
+Exported 2026-10-16 (thread posted ~2026-10-02).
+
+Zihao Ou · 265th in this Competition · Posted 14 days ago
+ICEBERG PubChem atlas (predicted spectra from a NIST'23-trained model) — usable as a spectral library?
+The MIT Coley group's ICEBERG atlas (iceberg-ms.mit.edu) offers downloadable predicted MS/MS spectra for 91,424,208 PubChem structures. The page states "All NIST'23 structures are excluded to avoid license conflict", and the ms-pred README distributes the NIST'23-trained ICEBERG weights only on proof of a NIST licence, while the MassSpecGym-trained weights are open. The atlas page states no data licence. Two readings: (a) the atlas spectra are model outputs publicly offered by the authors, so a solution may use them as an in-silico library, as with CFM-ID/ISDB (thread 743774); (b) outputs of NIST-trained weights fall under "any solution using or trained on NIST" (thread 744470) and are ineligible. Which reading applies to atlas-predicted spectra used only as library entries?
+
+---
+Young Uk Song · Posted a day ago · 819th in this Competition
+Thank you for the clear answer on this topic. One follow-up, so that a prize-eligible solution can comply when it is shipped: the atlas page states no data licence. If a solution uses atlas spectra as library entries, may it include only the subset it uses (the predicted spectra of its candidate structures) as a private Kaggle dataset attached to the submission notebook, as described in topic 749209 for PubChem data? Or should such spectra instead be regenerated within the solution with the public MassSpecGym-trained ICEBERG weights?
+(no host answer as of export)
+
+---
+Marie Killian · Competition Host · Posted 2 days ago
+The first reading applies. The atlas spectra are model outputs publicly offered by the authors and can be used.

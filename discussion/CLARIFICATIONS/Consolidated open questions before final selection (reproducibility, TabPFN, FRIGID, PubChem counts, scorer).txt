@@ -1,0 +1,49 @@
+Exported 2026-10-16. Thread by WEI ZIHE12 (posted ~2026-10-13). Host answers by Marie Killian ~2026-10-14.
+Full text pasted by the user in the Claude session of 2026-10-16; key content preserved below verbatim.
+
+=== QUESTIONS (WEI ZIHE12) ===
+A. Reproducibility and compliance
+- Officially released checkpoints (MassSpecGym GLACIER/ICEBERG from coleygroup/ms-pred, DreaMS): enough to deliver the released checkpoint + pointer to authors' training code/data + own fine-tuning and inference code? Or re-run pretraining? For DreaMS, does approval refer to the SSL backbone (ssl_model.ckpt)?
+- Retraining a participant-shared architecture on allowed data with own code, both selected submissions using only those weights: sufficient? Does compliance review cover only the two selected submissions?
+B. Specific models and data
+- TabPFN v2 (Apache 2.0 + attribution, synthetic pretraining) as ranking component? TabPFN 2.5+ (non-commercial weights)?
+- FRIGID official checkpoints on Zenodo (record 19685145, CC BY-NC 4.0; diffusion decoder + MIST encoders) as released, or must retrain?
+- PubChem CID-PMID, CID-Patent, CID-SID counts as ranking priors? LOTUS and NPAtlas as structure sources?
+C. Data and scoring
+- Scorer: appending valid distinct guesses after unchanged rank-1 never lowers a row's score? Timeouts/limits?
+- Electron-mass correction (746954): applied to train.parquet / Enveda-180 Zenodo too, or only rerun test? Which ion modes/fields?
+- Public/private split 31%/69%: stratified (e.g. by novelty class)?
+
+=== Jusamonix follow-up (teams NOT claiming prize) ===
+1. Will LB position/medal be affected if a selected submission uses third-party weights whose training code is not public?
+2. Compliance check: only two selected submissions or all?
+3. DreaMS fine-tuned on train.parquet from ssl_model.ckpt, shared by a participant without fine-tuning code: covered?
+4. Does Rule 6.b (public code sharing) apply to code inside public Kaggle Datasets with licence "Other"?
+
+=== Marie Killian (host) to Jusamonix ===
+Third party weights that cannot be reproduced with the original training code and permitted training data are not allowed. All solutions must be reproducible to ensure fairness. We reserve the right to check all submissions and potentially remove from the competition those that do not abide by this rule.
+We reserve the right to check any and all submissions.
+No, a team cannot use the fine-tuned weights unless they can provide the original training code and access to the permitted data needed to reproduce them.
+Use of public competition datasets and code shared by other competitors (including code files inside public Kaggle Datasets) is allowed, provided they come from permissible sources and comply with applicable licensing requirements. For pretrained model weights, the original training code and access to the permitted training data needed to reproduce them must also be available.
+
+=== Marie Killian (host) to WEI ZIHE12 ===
+A. Reproducibility and compliance
+For the approved MassSpecGym, GLACIER/ICEBERG, and DreaMS checkpoints, it is sufficient to deliver the released checkpoint, a reference to the authors' original training code and permitted training data, and your own complete fine-tuning and inference code because this provides the full resources to reproduce the weights if necessary. You do not need to re-run the pretraining. For DreaMS, the approval includes the self-supervised backbone provided the weights are not derived from NIST or other prohibited data.
+Yes, retraining a participant-shared model architecture on permitted data and providing the training code is sufficient. Alternatively, existing third-party weights may be used if the original training code and permitted training data needed to reproduce them are provided. Please note that we reserve the right to check any and all submissions.
+B. Specific models and data
+Yes, weights from TabPFN v2 and TabPFN 2.5 and later are eligible under their non-commercial licenses provided you include a reference to the authors' original training code and permitted training data.
+Yes, the official FRIGID checkpoints are allowed with a reference to the authors' public training code and data.
+Yes, the PubChem approval extends to publicly available CID-PMID, CID-Patent, and CID-SID counts used as ranking features, subject to any applicable source licensing requirements. LOTUS and NPAtlas are also acceptable as structure sources under their respective open licenses.
+C. Data and scoring
+The live scorer uses first-match MRR and is identical to the published scorer (casmi-mean-reciprocal-rank v13). Adding valid, distinct guesses after an unchanged rank-1 guess will not lower that row's MRR score, provided the submission passes validation and is scored successfully.
+The electron-mass correction was applied only to the hidden test set (not the Enveda-180 data in train.parquet or the Enveda-180 Zenodo release). To apply the same correction to those datasets, subtract 0.000548 Da from positive-mode m/z values.
+We are not revealing details of the public/private split, but participants should expect members of all three classes in both sets.
+
+=== WEI ZIHE12 follow-up on PubChem counts ===
+Plan: only per-compound counts (number of linked PMIDs or patents per CID) from public PubChem FTP files, table of counts only in a private Kaggle dataset, credit PubChem/NCBI and Google Patents. Acceptable?
+
+=== Marie Killian (host) ===
+Per compound counts calculated from publicly available PubChem data are permitted. Any information gathered by following references in PubChem would depend on the licensing of that particular source.
+
+=== WEI ZIHE12 (unanswered) ===
+Also, are public leaderboard scores rounded or truncated to three decimals?

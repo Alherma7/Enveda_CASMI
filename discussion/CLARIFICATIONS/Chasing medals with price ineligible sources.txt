@@ -74,3 +74,12 @@ When I was looking for additional data it seemed like the NIST price was outrage
     greySnow · Topic Author · Posted 11 days ago
 
     Well a lot of people already would have access to it through lab/work/friends in a lab/work
+
+=== Re-export 2026-10-16: new since the previous copy ===
+(MarvinTMB now shown as 4th in the competition.)
+
+Chen Ken · 715th · Posted ~2026-10-16 (no host answer yet)
+Could you clarify two source-provenance cases for prize eligibility?
+MassSpecGym's supplement describes NIST20/23-assisted filtering of public-library spectra and states that NIST spectra were not disclosed or used in subsequent analyses. Does using NIST only to remove suspect public spectra make downstream weights trained on the retained public data ineligible? This is distinct from training on NIST spectra or NIST-derived pseudoannotations. The question concerns the filtering step; it does not assert that any particular checkpoint's entire lineage has been verified.
+The Rules, section 2.5.a, provide an exception from relicensing incompatible input data and pretrained models, while the welcome announcement says external resources must allow commercial use and redistribution. For features derived solely from the provided competition training data, does a public contributor's noncommercial/share-alike label prevent use or reproduction of a winning model, or does the competition-data exception apply?
+Sources: MassSpecGym supplement, Rules, welcome announcement.

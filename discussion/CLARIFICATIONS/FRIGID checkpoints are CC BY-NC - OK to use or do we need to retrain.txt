@@ -1,0 +1,15 @@
+Exported 2026-10-16. Thread by Alpha223 (702nd), posted ~2026-10-07.
+
+Question: FRIGID (github.com/coleygroup/FRIGID) generates candidate structures from a spectrum: a MIST encoder predicts a fingerprint, a diffusion decoder writes molecules from fingerprint + formula. Code Apache-2.0; trained on public data only (MassSpecGym and NPLIB1, no NIST/METLIN). Pretrained checkpoints on Zenodo (record 19685145: decoder + MIST encoders) are CC BY-NC 4.0.
+(1) Can a prize-eligible solution use these checkpoints as released? (2) If not, may we retrain with the Apache-2.0 code on allowed data (MassSpecGym, train.parquet, PubChem/COCONUT)?
+
+Marie Killian (Competition Host, ~2026-10-14):
+"Yes, the official FRIGID checkpoints are allowed for prize-eligible solutions. Teams do not need to retrain the models themselves, but must provide the original training code and access to the permitted training data needed to reproduce the weights."
+
+Other comments (no host answer):
+- Truthseeking (~2026-10-15): do the FRIGID terms extend to third-party mirrors, e.g. MS-GPT (github.com/VIKI623/MS-GPT) redistributing MIST encoders from the FRIGID release? Proceeding under the conservative reading (CC BY-NC 4.0, disclosed provenance).
+- Truthseeking (~2026-10-13): does Rule 2.5.a.3 (pretrained models with incompatible licence "used to generate your winning solution") cover loading FRIGID at inference without redistributing, or shipping only its outputs?
+- Odim David Emeka (~2026-10-13): same question (CC BY-NC = "permissive"?).
+- Patrick Chan (~2026-10-07): is NPLIB1 NIST-derived?
+- Alpha223 reply: per the MIST repo, NPLIB1 (originally "canopus_train") is public GNPS data prepared for the 2021 CANOPUS paper; NIST only appears in a separate dataset (CSI2022). So NPLIB1 is GNPS-only as far as they can tell.
+- Patrick Chan: competition data is itself CC BY-NC 4.0, so non-commercial weights are arguably consistent; but earlier host wording said "permissive".
