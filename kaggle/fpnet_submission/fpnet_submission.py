@@ -77,7 +77,8 @@ GATEFREE_BAG = [f"ranker_gf_ra_c1_{GATEFREE_C1}_s{i}.txt" for i in range(5)]
 GATEFREE_ISDB_BAG = [f"ranker_gfi_ra_c1_0.8_s{i}.txt" for i in range(5)]
 # Ranker without class1_tims (sheet docs/research/2026-10-13-ranker-without-tims-sheet.md, passed: training Class 2
 # +0.009 [+0.003, +0.015], no Class-1 cost): train_ranker_gatefree.py --with-report-a --isdb-control --c1-share 0.615,
-# class1_tims left out, --final-bag. LB probe 2026-10-16 vs v35 (0.359); adopt if LB >= 0.359 (pre-fixed bar).
+# class1_tims left out, --final-bag. v42, LB 0.363 (2026-10-16) >= 0.359 (pre-fixed bar): ADOPTED, new reference
+# (+0.004 = half a molecule, inside noise; predicted 0.359-0.365).
 NOTIMS_BAG = [f"ranker_gf_ra_notims_0.615_s{i}.txt" for i in range(5)]
 RANKER = NOTIMS_BAG  # GATEFREE_BAG = v35 reference (0.359); None = the formula; GATEFREE_ISDB_BAG = v37 probe (0.353)
 RANKER_CHECKS = {"ranker_r1r2.txt": "ranker_check.parquet",  # self-check sample saved with each model

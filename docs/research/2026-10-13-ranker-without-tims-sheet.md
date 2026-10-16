@@ -95,3 +95,10 @@ Clase 2 sin pagar en ninguna Clase 1. Es la única de las medidas de hoy que mej
 **Decisión.** Entra en el paquete. Para enviarlo hay que entrenar la bolsa final con esta receta (un entrenamiento
 con `--final-bag`, minutos de CPU) y subirla al dataset de rankers. No se hace hasta decidir el paquete con el
 usuario.
+
+## Envío al LB (2026-10-16)
+
+Kernel v42 = v35 con `RANKER = NOTIMS_BAG` (bolsa final `ranker_gf_ra_notims_0.615_s0..4`, dataset
+`alherma7/casmi2026-ranker`). **LB 0.363** frente a 0.359 de la v35; regla fijada antes: adoptar si ≥ 0.359.
+**ADOPTADO: nueva referencia v42, LB 0.363.** La predicción era 0.359-0.365. +0.004 es media molécula del LB:
+cuadra con lo previsto, pero no lo demuestra por sí solo.
