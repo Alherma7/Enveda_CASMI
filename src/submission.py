@@ -198,6 +198,7 @@ def build_channel2_submission(
     pubchem_params=None,
     pubchem_workers: int = 4,
     metric_dedup: bool = False,
+    popularity_path: Path | None = None,
 ) -> pd.DataFrame:
     """Channel 1 + Channel 2 (Channel 2 spec, Section 3.2): the same Channel 1
     steps as `build_channel1_submission`, then pool candidates (plus every
@@ -226,6 +227,7 @@ def build_channel2_submission(
     the fixed slots of `pubchem_params` (`src.pubchem_channel`, default `PubChemParams()`); needs FPNet weights
     that carry their bit selection, and RDKit.`metric_dedup`: the final list drops repeats of one metric identity (`dedup_by_metric_key`) and
     refills from `DEDUP_SPARE` extra ranked candidates; needs RDKit at the grader's pinned version.
+    `popularity_path`: the pool's PubChem counts (`src.popularity`), required when `params.ranker_pop > 0`.
     """
     params = params or channel2.SHIPPED_PARAMS
     if mist_checkpoint is not None and not Path(mist_checkpoint).exists():
@@ -246,6 +248,15 @@ def build_channel2_submission(
     if needs_isdb and (not simlib_paths or not all(Path(p).exists() for p in simlib_paths)):
         raise FileNotFoundError(f"params.u = {params.u} / ranker_u = {params.ranker_u} / a ranker with ISDB features "
                                 f"needs the ISDB library; got {simlib_path}")
+    pop_table = None
+    if params.ranker_pop:
+        if popularity_path is None or not Path(popularity_path).exists():
+            raise FileNotFoundError(f"params.ranker_pop = {params.ranker_pop} needs the popularity table; got "
+                                    f"{popularity_path}")
+        from src import popularity
+
+        pop_table = popularity.load(popularity_path)
+        log(f"popularity: {len(pop_table):,} documented structures, ranker_pop = {params.ranker_pop}")
     test_df = pd.read_parquet(test_path)
     log(f"test: {len(test_df):,} spectra, {test_df['molecule_id'].nunique():,} molecules")
 
@@ -329,7 +340,7 @@ def build_channel2_submission(
     ranked = channel2.predict_channel2(test_df, pool, index, lib_predictions, params, exclude=exclude, fp_logits=fp_logits,
                                        fp_packed=fp_packed, model=ranker_model, mist_scorer=mist_scorer,
                                        fp_view_logits=view_logits or None,
-                                       lib_details=lib_details, simlib=library_sim)
+                                       lib_details=lib_details, simlib=library_sim, popularity=pop_table)
     log(f"channel 2 done with {params}")
     masses = molecule_masses(test_df)
     keep = topn + DEDUP_SPARE if metric_dedup else topn  # spare candidates refill the slots the de-duplication frees

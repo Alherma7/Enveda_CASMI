@@ -37,6 +37,9 @@ class Channel2Params:
     """Weight of the ISDB simulated-library term (`src.simlib`); 0 = off (shipped)."""
     ranker_u: float = 0.0
     """Gate-free ranker only: order by z(ranker score) + ranker_u * z(ISDB similarity) (`simlib.zscore`); 0 = off."""
+    ranker_pop: float = 0.0
+    """Gate-free ranker only: + ranker_pop * PubChem popularity (`src.popularity`) on z(ranker score) (plus the ISDB
+    term when ranker_u > 0); 0 = off (popularity sheet 2026-10-17)."""
 
 
 SHIPPED_PARAMS = Channel2Params(analog_window_da=200.0, n_analog=100, sim_power=1.0, w=16.0, gate_tau=0.8, v=4.0)
@@ -276,13 +279,17 @@ def rank_evidence(
     lib_detail=None,
     simlib_fn=None,
     isdb_sims_fn=None,
+    popularity: dict | None = None,
 ) -> list[str]:
     """`simlib_fn(keys) -> term`: the ISDB library term (`src.simlib`; formula only, weighted by params.u).
     `isdb_sims_fn(keys) -> uncentred ISDB similarities` (NaN = uncovered): added to the gate-free ranker's
     standardized score with weight params.ranker_u (second-engine sheet 2026-10-06, ISDB step 1).
     Without `model`: the shipped formula (unchanged). With a trained ranker (sub-project C):
     gated candidates first by library score, the rest by the model, ties by mass error.
-    `mist_fn(cand) -> scores | None`: the MIST view, averaged with FPNet (`fp_term_z`; formula only)."""
+    `mist_fn(cand) -> scores | None`: the MIST view, averaged with FPNet (`fp_term_z`; formula only).
+    `popularity`: {inchikey14: term} (`src.popularity.load`), added with weight params.ranker_pop (gate-free ranker)."""
+    if model is None and params.ranker_pop:
+        raise ValueError("params.ranker_pop is only wired into the gate-free ranker, not the formula")
     if model is not None and (mist_fn is not None or simlib_fn is not None):
         raise ValueError("the MIST view and the ISDB term are only wired into the formula, not the trained ranker")
     if model is not None:
@@ -308,6 +315,11 @@ def rank_evidence(
 
             sims = arrays.isdb if arrays.isdb is not None else isdb_sims_fn(arrays.keys)
             scores = standardize(scores) + params.ranker_u * simlib.zscore(sims)
+        if params.ranker_pop:
+            if not with_libagg or popularity is None:
+                raise ValueError("params.ranker_pop needs a gate-free ranker and the popularity table")
+            pop = np.array([popularity.get(key, 0.0) for key in arrays.keys], dtype=np.float64)
+            scores = (scores if params.ranker_u else standardize(scores)) + params.ranker_pop * pop
         if with_libagg:
             order = ranker.order_candidates_free(scores, arrays.mass_error)
         elif with_evidence:
@@ -361,6 +373,7 @@ def predict_channel2(
     fp_view_logits: dict | None = None,
     lib_details: dict | None = None,
     simlib=None,
+    popularity: dict | None = None,
 ) -> dict[str, list[str]]:
     """`fp_view_logits`: {view: {molecule_id: z}} per FPNet view, for the evidence ranker. `lib_details`:
     {molecule_id: channel1.LibraryDetail} for the gate-free ranker. `simlib`: a `simlib.SimLibrary` / `MultiLibrary`, the
@@ -383,5 +396,6 @@ def predict_channel2(
             lib_detail=None if lib_details is None else lib_details.get(molecule_id),
             simlib_fn=None if simlib is None or not params.u else _simlib_fn(simlib, molecule_rows),
             isdb_sims_fn=_isdb_sims_fn(simlib, molecule_rows) if ranker_isdb else None,
+            popularity=popularity,
         )
     return ranked

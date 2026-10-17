@@ -374,3 +374,22 @@ def test_ranker_with_isdb_features_needs_and_uses_the_library(tmp_path):
     assert channel2.rank_evidence(evidence, pool, index, {"X": 0.9}, params, isdb_sims_fn=sims, **kwargs) == ["X", "Y"]
     with pytest.raises(ValueError):
         channel2.rank_evidence(evidence, pool, index, {"X": 0.9}, params, **kwargs)
+
+
+def test_ranker_pop_adds_the_popularity_term_to_the_gate_free_ranker(tmp_path):
+    from src import channel1
+
+    pool, index, query = _setup(tmp_path)
+    evidence = channel2.gather_evidence(query, pool, index, channel2.Channel2Params())
+    detail = channel1.LibraryDetail(1, {"X": np.array([0.9])}, {"X": 0.9})
+    pop = {"X": 3.0}  # Y not in PubChem -> 0
+    rank = lambda params, popularity=pop: channel2.rank_evidence(  # noqa: E731
+        evidence, pool, index, {"X": 0.9}, params, model=_LibaggStub(), lib_detail=detail, popularity=popularity)
+    assert rank(channel2.Channel2Params()) == ["Y", "X"]                    # ranker_pop = 0: popularity ignored
+    assert rank(channel2.Channel2Params(ranker_pop=0.5)) == ["Y", "X"]      # z 1 vs -1 + 0.5 * 3 -> 1 vs 0.5
+    assert rank(channel2.Channel2Params(ranker_pop=1.0)) == ["X", "Y"]      # -1 + 3 = 2 > 1
+    with pytest.raises(ValueError):
+        rank(channel2.Channel2Params(ranker_pop=0.5), None)                 # no table: never a silent fall-back
+    with pytest.raises(ValueError):                                         # gated ranker: not wired
+        channel2.rank_evidence(evidence, pool, index, {"Y": 0.9}, channel2.Channel2Params(ranker_pop=0.5),
+                               model=_fp_model(), popularity=pop)

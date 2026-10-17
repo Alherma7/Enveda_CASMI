@@ -509,3 +509,10 @@ def test_channel2_submission_with_ranker_u_requires_the_isdb_library(tmp_path):
     params = dataclasses.replace(CHANNEL2_ONLY, ranker_u=0.5)
     with pytest.raises(FileNotFoundError):
         submission.build_channel2_submission(train, test, pool_dir, params=params, topn=3, log=lambda _m: None)
+
+
+def test_channel2_submission_with_ranker_pop_requires_the_popularity_table(tmp_path):
+    train, test, pool_dir = _channel2_fixture(tmp_path)
+    params = dataclasses.replace(CHANNEL2_ONLY, ranker_pop=0.15)
+    with pytest.raises(FileNotFoundError):
+        submission.build_channel2_submission(train, test, pool_dir, params=params, topn=3, log=lambda _m: None)

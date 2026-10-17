@@ -117,6 +117,10 @@ METRIC_DEDUP = False
 # Diagnostic probe (same plan, phase 1.1): keep only the first TOP_K guesses of every list. TOP_K = 1 on the reference
 # measures how much of the LB score comes from rank 1. Not a candidate submission. None = reference.
 TOP_K = None
+# PubChem popularity on top of the gate-free ranker (docs/research/2026-10-17-popularity-sheet.md; dataset
+# alherma7/casmi2026-popularity, pool_popularity.parquet from scripts/build_pubchem_popularity.py): order by
+# z(ranker) + ISDB term + RANKER_POP * (log(1 + substances) + log(1 + PubMed articles)). None = v42.
+RANKER_POP = 0.15  # v43 probe (sheet, Resultado local: no veto); None = v42 reference (0.363)
 VIEWS, FP_NAME = RUNS[RUN]
 params = channel2.SHIPPED_PARAMS if V_PROBE is None else dataclasses.replace(channel2.SHIPPED_PARAMS, v=V_PROBE)
 if FP_MAX_LIB is not None:
@@ -129,6 +133,8 @@ if W_PROBE is not None:
     params = dataclasses.replace(params, w=W_PROBE)
 if ISDB_RANKER_U is not None:
     params = dataclasses.replace(params, ranker_u=ISDB_RANKER_U)
+if RANKER_POP is not None:
+    params = dataclasses.replace(params, ranker_pop=RANKER_POP)
 print(f"FPNet run {RUN}: {VIEWS} + {FP_NAME}, {params}", flush=True)
 
 def ensure_rdkit():
@@ -223,6 +229,7 @@ frame = submission.build_channel2_submission(
     pubchem_dir=pubchem_dir,
     pubchem_params=pubchem_params,
     **({"metric_dedup": True} if METRIC_DEDUP else {}),  # the argument exists only in src versions after 2026-10-12
+    **({"popularity_path": find_one("pool_popularity.parquet")} if RANKER_POP is not None else {}),
 )
 if TOP_K is not None:
     frame["smiles"] = frame["smiles"].str.split(";").str[:TOP_K].str.join(";")
