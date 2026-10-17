@@ -13,3 +13,10 @@ Other comments (no host answer):
 - Patrick Chan (~2026-10-07): is NPLIB1 NIST-derived?
 - Alpha223 reply: per the MIST repo, NPLIB1 (originally "canopus_train") is public GNPS data prepared for the 2021 CANOPUS paper; NIST only appears in a separate dataset (CSI2022). So NPLIB1 is GNPS-only as far as they can tell.
 - Patrick Chan: competition data is itself CC BY-NC 4.0, so non-commercial weights are arguably consistent; but earlier host wording said "permissive".
+
+--- Update 2026-10-17 (new replies) ---
+Truthseeking (2 days ago): MS-GPT (github.com/VIKI623/MS-GPT) redistributes MIST spectrum encoders originating from the FRIGID checkpoint release. Do the FRIGID checkpoint terms extend to third-party mirrors, or only the official release?
+
+Marie Killian (Competition Host, ~2026-10-16): The previous statement was only about the official FRIGID release. But if these third-party mirrors comply with the licensing rules and you can provide the original training code and permitted training data to fully reproduce them, they would be permitted to be used.
+
+(Also in thread: Rule 2.5.a.3 question on CC BY-NC weights used only at inference / outputs only - no host answer beyond the above. Patrick Chan / Alpha223: NPLIB1 = GNPS-only per MIST repo, not NIST-derived.)
