@@ -74,3 +74,7 @@ If so, what corrective action can the team take before the deadline?
 Thank you!
 
 (no host answer as of export)
+
+--- Update 2026-10-17 (new replies) ---
+XZXZZX (2 days ago): earlier, since-abandoned submissions used public third-party weights whose training code is unavailable; neither final selected submission uses them or anything derived from them. Can those earlier submissions affect final position, medals or prize eligibility?
+Marie Killian (Host, ~2026-10-17): At this point in the competition, prior submissions that are not fully reproducible will not be eligible to win but will not disqualify your future submissions, provided those submissions are fully reproducible and eligible.
