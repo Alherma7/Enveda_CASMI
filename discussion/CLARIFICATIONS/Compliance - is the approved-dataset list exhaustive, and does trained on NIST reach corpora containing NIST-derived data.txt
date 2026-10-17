@@ -13,3 +13,10 @@ Q4 Publicly released libraries (GNPS, MassBank, MoNA) can generally be used as d
 
 WEI ZIHE12 (~2026-10-15, unanswered): asks to confirm as allowed under that criterion: DreaMS ssl_model.ckpt (Zenodo 10997887; trained from scratch only on GeMS-A10, NIST20 used only for evaluation/linear probe); GLACIER official MassSpecGym checkpoint (ms-pred; MassSpecGym GNPS part includes GNPS-NIST14-MATCHES only); ICEBERG official MassSpecGym checkpoints (gen, inten_contr; missing CEs imputed by a MassSpecGym-only ICEBERG; contrastive decoys from PubChem).
 (Note: the separate fine-tune question from host answer in the consolidated thread: third-party fine-tuned DreaMS without published training code is NOT allowed.)
+
+--- Update 2026-10-17 (new host replies, ~2026-10-16) ---
+Marco Pereira follow-up: uses a third-party fine-tune of DreaMS (64/64 backbone tensors match base, median rel. diff 6.2 %) whose training recipe is unpublished and whose artifact carries no training record; is "base is clean + light fine-tune" acceptable?
+Marie Killian (Host): Any third-party derivatives (including fine-tuned models) must have the original training code and access to the permitted training data to show how they were developed. So, no, a third-party derivative whose recipe is unpublished and whose artifact carries no training record would not be permitted.
+
+WEI ZIHE12 asked to confirm: DreaMS ssl_model.ckpt (Zenodo 10997887, trained from scratch on GeMS-A10 only; NIST20 only for evaluation), GLACIER official MassSpecGym checkpoint (coleygroup/ms-pred), ICEBERG official MassSpecGym checkpoints (gen + inten_contr).
+Marie Killian (Host): Yes, all of those are allowed.
