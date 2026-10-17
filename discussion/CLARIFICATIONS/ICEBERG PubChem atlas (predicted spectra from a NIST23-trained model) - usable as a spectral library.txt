@@ -12,3 +12,8 @@ Thank you for the clear answer on this topic. One follow-up, so that a prize-eli
 ---
 Marie Killian · Competition Host · Posted 2 days ago
 The first reading applies. The atlas spectra are model outputs publicly offered by the authors and can be used.
+
+--- Update 2026-10-17 (follow-up thread replies) ---
+Young Uk Song (2 days ago): may a solution include only the subset it uses (predicted spectra of its candidate structures) as a private Kaggle dataset attached to the submission notebook (as topic 749209 for PubChem data)? Or must spectra be regenerated within the solution with the public MassSpecGym-trained ICEBERG weights?
+
+Marie Killian (Competition Host, ~2026-10-16): It should be fine to provide the notebook with only the predicted spectra as a dataset, but include the code used to generate those spectra. You don't need to regenerate them within the notebook, but we do require that you provide sufficient documentation for reproducibility (training code and access to permitted data).
