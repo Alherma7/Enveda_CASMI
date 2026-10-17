@@ -47,3 +47,28 @@ Clase 3, por eso solo sirve para descartar, no para estimar la ganancia.
 ## Coste
 
 ~1 h de GPU (prueba de 3 + corrida de 100) de la cuota semanal de 30 h. Sin envíos a la competición.
+
+## Resultado (2026-10-17): FALLA — línea de FRIGID cerrada (fallo 1 de 2)
+
+Kernel `alherma7/casmi2026-frigid-run` v4 (GPU), completo. 97 de 100 moléculas evaluadas (3 se quedaron fuera del
+reparto en bloques; no cambia la conclusión).
+
+| Medida | Resultado | Predicción |
+|---|---|---|
+| Exacta en top-1 / top-10 / top-25 | **0/97 / 0/97 / 0/97** | 5-20 % en top-25 |
+| RR@25 medio | 0.000 | — |
+| Tanimoto de la mejor propuesta (media; máx.) | 0.17 (0.43) | — |
+| Tanimoto de la mejor del top-10 (media; máx.) | 0.21 (0.55); ninguna ≥ 0.6 | — |
+| Tanimoto huella predicha por MIST vs verdad | 0.25 (máx. 0.41) | — |
+
+Las propuestas sí cuadran con la fórmula (30 por espectro) y conservan grupos evidentes (p. ej. el CF3), pero el
+esqueleto no se parece. **El cuello de botella es el codificador MIST**: la huella que predice sobre espectros
+timsTOF de moléculas no vistas solo comparte un 25 % con la verdadera, y el decodificador no puede reconstruir la
+estructura desde ahí. Las entradas no son la causa probable: la anotación de subfórmulas es la misma que pasó la
+prueba de equivalencia contra los JSON de MassSpecGym (Task 3 de la línea MIST, 2026-09-29).
+
+**Coste real: ~8.6 h de GPU** (≈ 5 min por espectro), frente a ~1 h estimada. El tiempo por espectro no se conocía
+antes de lanzar; el estimado se basó en el artículo.
+
+**Reabrir solo si:** aparece un codificador espectro→huella que en nuestras moléculas no vistas (timsTOF) llegue a
+Tanimoto ≳ 0.5, o una idea nueva que no dependa de la huella de MIST.
