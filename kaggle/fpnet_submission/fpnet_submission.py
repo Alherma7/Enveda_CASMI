@@ -120,7 +120,7 @@ TOP_K = None
 # PubChem popularity on top of the gate-free ranker (docs/research/2026-10-17-popularity-sheet.md; dataset
 # alherma7/casmi2026-popularity, pool_popularity.parquet from scripts/build_pubchem_popularity.py): order by
 # z(ranker) + ISDB term + RANKER_POP * (log(1 + substances) + log(1 + PubMed articles)). None = v42.
-RANKER_POP = 0.15  # v43 probe (sheet, Resultado local: no veto); None = v42 reference (0.363)
+RANKER_POP = 0.15  # v43, LB 0.369 (2026-10-17): adopted (>= 0.363), new reference; None = v42 (0.363)
 VIEWS, FP_NAME = RUNS[RUN]
 params = channel2.SHIPPED_PARAMS if V_PROBE is None else dataclasses.replace(channel2.SHIPPED_PARAMS, v=V_PROBE)
 if FP_MAX_LIB is not None:

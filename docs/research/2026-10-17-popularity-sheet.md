@@ -74,3 +74,10 @@ pequeño. Las patentes no aportan nada nuevo y dañan más E: se quedan fuera.
 
 **Lectura de la regla:** E −0,005 (veto < −0,010), A1 +0,070, B2 +0,020 (veto < −0,005) → **sin veto**. Siguiente
 paso: kernel v43 = v42 + `RANKER_POP = 0.15`; adopción si LB ≥ 0,363, mejora demostrada si ≥ 0,376.
+
+## Resultado en el LB (2026-10-17): 0,369 → ADOPTADA, nueva referencia v43
+
+Envío 57312535 (kernel v43, `RANKER_POP = 0.15`): **LB 0,369** frente a 0,363 de v42 (+0,006, dentro de la
+predicción 0,363–0,375). Pasa la vara de adopción (≥ 0,363) y no la de mejora demostrada (≥ 0,376): con ~130
+moléculas, +0,006 es menos de una molécula. **Nueva referencia: v43, LB 0,369.** El kernel se queda con
+`RANKER_POP = 0.15`.
