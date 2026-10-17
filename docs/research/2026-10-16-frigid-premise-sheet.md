@@ -72,3 +72,25 @@ antes de lanzar; el estimado se basó en el artículo.
 
 **Reabrir solo si:** aparece un codificador espectro→huella que en nuestras moléculas no vistas (timsTOF) llegue a
 Tanimoto ≳ 0.5, o una idea nueva que no dependa de la huella de MIST.
+
+### Revisión independiente del fallo (2026-10-17, a petición del usuario)
+
+Dos revisores sin contexto previo (entradas/codificador; decodificador/configuración/puntuación) y una prueba de
+control final hecha por Claude. **No hay error de nuestra parte.**
+
+- Checkpoints: `DLM.ckpt` es el único decodificador del paquete de Zenodo (= `frigid_base`, compartido NPLIB1/MSG);
+  `mist_msg.pt` carga 59/59 claves en modo estricto; el decodificador carga todos sus parámetros (solo faltan dos
+  buffers que se recalculan). El aviso del tokenizador es inofensivo (cae al mismo `datamol-io/safe-gpt`; 99,5 % de
+  SMILES válidos). Configuración idéntica a `configs/spec2mol_benchmark_msg.yaml` salvo rutas.
+- Puntuación recalculada por separado con RDKit: 0/97.
+- Formato de entradas: claves JSON, intensidades, aductos y fórmulas correctos; el 0,25 de MIST se reproduce en CPU
+  con el propio código de FRIGID, espectro a espectro.
+- **Control decisivo:** 300 espectros [M+H]+ del test de MassSpecGym (una por molécula, semilla 0): MIST da Tanimoto
+  medio **0,527** con los JSON de MassSpecGym y **0,527** con nuestra anotación (diferencia máxima 0,0). En nuestros
+  espectros timsTOF de enveda-180: 0,248, igual que una huella fija sin mirar el espectro (0,246; correlación 0,005).
+  La tabla 9 del artículo da 0,3 % / 4,9 % de top-10 para huellas en [0; 0,25) / [0,25; 0,5) → 0-2 aciertos
+  esperados en 97. El fallo es de dominio (instrumento + moléculas no vistas), no de código.
+- Desviación real, menor: faltaba el modelo de longitudes (`len.pk` / NGBoost, no incluido en el repositorio); se
+  generó con longitudes uniformes 20-99 → solo el 7 % de lo generado cuadraba con la fórmula y ~300 s por espectro
+  frente a ~7 s del artículo. Explica el coste de GPU, no el 0/97.
+- Limpieza de picos (≥ 1 % de intensidad o top-20) sube MIST a ~0,29: insuficiente.
