@@ -94,3 +94,43 @@ control final hecha por Claude. **No hay error de nuestra parte.**
   generó con longitudes uniformes 20-99 → solo el 7 % de lo generado cuadraba con la fórmula y ~300 s por espectro
   frente a ~7 s del artículo. Explica el coste de GPU, no el 0/97.
 - Limpieza de picos (≥ 1 % de intensidad o top-20) sube MIST a ~0,29: insuficiente.
+
+### ¿Sirve nuestro FPNet como codificador en lugar de MIST? (2026-10-17, a petición del usuario) — NO
+
+FRIGID lee una huella Morgan de 4096 bits, radio 2, y FPNet predice ese mismo bloque (con su mismo generador) como
+parte de su huella. Script `scripts/fpnet_frigid_encoder_check.py`; checkpoints de validación
+`fpnet_s_ctr_aug_best.pt` (vista individual) y `fpnet_m_ctr_aug_best.pt` (vista fusionada) del dataset
+`alherma7/casmi2026-fpnet`; cohortes `cohorts.json` de `alherma7/casmi2026-fpnet-inputs`.
+
+- **Cohorte:** la misma selección que arriba (enveda-180, [M+H]+, sin espectros en otras bibliotecas), pero solo con
+  estructuras que FPNet **no** vio al entrenar: 96 de las 100 moléculas de FRIGID estaban en su `train`, así que no
+  servían. 100 al azar (semilla 0) de 8,195; todas caen en `internal_val` (se usó para elegir el punto de parada:
+  sesgo leve a favor de FPNet).
+- **Regla fijada antes de medir:** Tanimoto medio ≥ 0.5 → hoja de FRIGID con FPNet; 0.4-0.5 zona gris; < 0.4 → esta
+  vía no sirve.
+
+| Huella sobre los 4096 bits Morgan | Tanimoto medio (máx.) |
+|---|---|
+| Huella fija sin mirar el espectro (mejor umbral) | 0.249 |
+| FPNet, 1 espectro (como la entrada de FRIGID), umbral 0.5 | **0.271** (0.44) |
+| FPNet, todos los espectros de la molécula (mediana 6) | 0.29-0.30 (0.42) |
+| FPNet, vista fusionada | 0.28 (0.43) |
+| (MIST en estas mismas condiciones, arriba) | 0.25 |
+
+Los umbrales 0.3 y "top-k con k = número real de bits" dan lo mismo. Ninguna molécula llega a 0.5.
+**Resultado: < 0.4 → FPNet no sirve como codificador de FRIGID.**
+
+**Controles (para descartar errores nuestros):**
+- Con moléculas que FPNet **sí** vio en el entrenamiento sale lo mismo (0.27 / 0.29): no es un problema de
+  moléculas no vistas.
+- Correspondencia de bits verificada: los `bits` del checkpoint son idénticos a `bits.npy` del dataset de entradas;
+  solo 1,463 de los 4,096 bits Morgan están entre los que predice FPNet (los demás son bits raros, a 0).
+- Sobre su propia huella completa (6,929 bits), en 150 moléculas de cualquier biblioteca: 0.35 vistas en el
+  entrenamiento / 0.32 no vistas.
+
+**Qué significa.** FPNet está entrenado para **ordenar** candidatos (pérdida contrastiva con negativos difíciles),
+no para acertar bit a bit: su puntuación relativa entre moléculas de la misma masa funciona (78 % de primeros
+puestos en la cohorte E), pero la huella absoluta que predice queda cerca de una huella fija. Un decodificador
+de novo necesita lo segundo. No tenemos ningún codificador que pase de ~0.3 en timsTOF; reentrenar MIST con
+nuestros datos es la única vía que queda abierta, con poca base (ni FPNet llega a 0.35 con moléculas que vio en el
+entrenamiento). La línea de FRIGID sigue cerrada.
