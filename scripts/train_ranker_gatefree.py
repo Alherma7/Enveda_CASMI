@@ -39,7 +39,7 @@ import pandas as pd
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from src import config, ranker, ranker_data, ranker_eval  # noqa: E402
+from src import config, metric_labels, ranker, ranker_data, ranker_eval  # noqa: E402
 from src.ranker_features import EVIDENCE_FEATURES, FEATURES, ISDB_FEATURES, LIBAGG_FEATURES  # noqa: E402
 
 TAU = 0.8
@@ -149,6 +149,12 @@ def main(argv=None):
                         help="with --with-report-a: also train and save the bag on every group (LB probe, no local judge)")
     parser.add_argument("--save-folds", action="store_true", help="keep the fold models and the fold of each molecule")
     parser.add_argument("--save-as", default="ranker_gatefree", help="file stem of the saved bag in models/ranker/")
+    parser.add_argument("--metric-labels", type=Path, default=None,
+                        help="metric_twins.parquet (scripts/build_metric_twins.py): twins of the answer count as correct "
+                             "in every reading (sheet 2026-10-20-metric-labels)")
+    parser.add_argument("--metric-train", action="store_true",
+                        help="with --metric-labels: also train on the metric labels (default: train on the plain ones)")
+    parser.add_argument("--seed-offset", type=int, default=0, help="OOF seeds = offset + range(--oof-seeds) (seed control)")
     args = parser.parse_args(argv)
     t0 = time.time()
     log = lambda msg: print(f"[{time.time() - t0:7.0f}s] {msg}", flush=True)  # noqa: E731
@@ -169,6 +175,16 @@ def main(argv=None):
     frame = add_weights(stack([p for p in parts if p is not None]), args.c1_share)
     if args.isdb:
         frame = ranker_data.add_isdb_features(frame)
+    train_frame = frame  # labels the models learn from; `frame` holds the labels every reading uses
+    if args.metric_labels is not None:
+        before = int(frame["label"].sum())
+        label = metric_labels.relabel(frame[["molecule", "candidate", "label"]], pd.read_parquet(args.metric_labels))
+        frame = frame.copy(deep=False)  # shares the feature columns with train_frame; only the label is new
+        frame["label"] = label["label"].to_numpy()
+        if args.metric_train:
+            train_frame = frame
+        log(f"metric labels: {int(frame['label'].sum()) - before:,} twin rows correct in the readings, "
+            f"{'also' if args.metric_train else 'not'} in training")
     folds = ranker_eval.assign_folds(frame["molecule"])
     log(f"{len(frame):,} rows, {frame['group'].nunique():,} groups, {len(folds):,} molecules; "
         f"groups per regime {frame.groupby('regime')['group'].nunique().to_dict()}")
@@ -188,7 +204,8 @@ def main(argv=None):
         fold_dir = out / "fold_models"
         fold_dir.mkdir(exist_ok=True)
         (out / "folds.json").write_text(json.dumps(folds))
-    scores, iters = oof(frame, folds, features, list(range(args.oof_seeds)), log, fold_dir)
+    oof_seeds = [args.seed_offset + s for s in range(args.oof_seeds)]
+    scores, iters = oof(train_frame, folds, features, oof_seeds, log, fold_dir)
     model_rr = keyed(frame, ranker_eval.group_rr(frame, scores, TAU, free=True))
     base_rr = keyed(frame, rr_formula)
     rows = [delta(model_rr, base_rr, "all")]
@@ -230,10 +247,12 @@ def main(argv=None):
         rows["score"] = scores[in_rb]
         rows.to_parquet(out / "oof_rows_report_b.parquet", index=False)  # ICEBERG sheet 2026-10-08, step 0
         if args.final_bag:
-            final = [ranker.train(frame, features, num_boost_round=rounds, params=seed_params(s), weight_col="w")
+            final = [ranker.train(train_frame, features, num_boost_round=rounds, params=seed_params(s), weight_col="w")
                      for s in seeds]
             log(f"final bag on every group, report A included: {len(final)} x {rounds} rounds")
     else:
+        if args.metric_labels is not None:
+            raise SystemExit("--metric-labels needs --with-report-a (the single-look report A reading is not relabelled)")
         final = [ranker.train(frame, features, num_boost_round=rounds, params=seed_params(s), weight_col="w") for s in seeds]
         log(f"final bag: {len(final)} x {rounds} rounds")
         for label, directory in (("A2 (class 2)", args.data), ("A1 (class 1)", args.data_c1)):
@@ -273,7 +292,9 @@ def main(argv=None):
             check.to_parquet(path.with_name(path.stem + "_check.parquet"), index=False)
         log(f"saved {len(final)} models + self-checks to models/ranker/")
     (out / "run.json").write_text(json.dumps({"features": features, "seeds": seeds, "rounds": rounds,
-                                              "c1_share": args.c1_share, "oof_seeds": args.oof_seeds,
+                                              "c1_share": args.c1_share, "oof_seeds": oof_seeds,
+                                              "metric_labels": str(args.metric_labels) if args.metric_labels else None,
+                                              "metric_train": args.metric_train,
                                               "cv_iterations": iters,
                                               "filters": verdict, "with_report_a": args.with_report_a,
                                               "seconds": round(time.time() - t0)}))
