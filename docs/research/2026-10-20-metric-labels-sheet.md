@@ -83,3 +83,30 @@ A1 0,849 → 0,859 (+0,0102 [+0,002, +0,021]); A2 0,637 → 0,658 (+0,0209 [+0,0
 ## Coste
 
 `build_metric_twins.py`: minutos de CPU. Tres entrenamientos de ~2–3 min cada uno. Sin GPU ni envíos.
+
+## Resultado (2026-10-20)
+
+Salidas: `data/processed/ranker_gfi/metric_twins.{parquet,json}`, `results_mk_{pp,pm,pm100,mm}/`, y las tres tablas de
+comparación en `results_mk_mm/` (`m1_pm_minus_pp.csv`, `seed_pm100_minus_pm.csv`, `m2_mm_minus_pm.csv`).
+
+**Controles:** R_pp y R_pm tienen columnas `score` idénticas en report A y B (pasa). R_pp reproduce exactamente la
+carpeta del 13-10 (A2 +0,1082 sobre la fórmula 0,5286, igual). Censo: 216 pares, 1.680 filas reetiquetadas.
+
+**Medida 1, corrección del juez (R_pm − R_pp):** class2 OOF +0,029 [+0,024, +0,035]; class1_np +0,016; A2 +0,021
+[+0,009, +0,036]; A1 +0,010 [+0,002, +0,021]; B2 +0,015 [+0,007, +0,024]. Nuestros números locales infravaloraban
+la referencia entre 0,01 y 0,03. Desde ahora toda medida local lee con las etiquetas de la métrica (`--metric-labels`).
+
+**Control de semillas (R_pm′ − R_pm):** class2 −0,002; class1_np −0,001; A2 −0,008; A1 +0,001; B2 −0,003.
+
+**Medida 2, entrenar con la métrica (M_mm − R_pm):** class2 −0,006 [−0,010, −0,003]; class1_np +0,001; A2 −0,008
+[−0,018, +0,001]; A1 −0,002; **B2 −0,009 [−0,018, −0,001]**. Por grupos: el daño está en las moléculas **sin**
+gemelo (class2 sin gemelo −0,006, B2 sin gemelo −0,010); con gemelo, class1_np +0,012, el resto dentro del ruido.
+
+**Veredicto según la regla:** B2 tiene el IC entero bajo 0 y −0,009 es más negativo que el ruido de semilla (0,003)
+→ **daño claro → no se adopta.** El ranker sigue entrenando con la etiqueta plana. Predicción de la Medida 2 (class2
++0,000 a +0,006) no se cumplió.
+
+Lectura (no cambia el veredicto): los gemelos reetiquetados son sobre todo candidatos con coincidencia de librería
+alta (lib ≥ 0,8 en el 53–63 % en las tablas de entrenamiento). Al contarlos como correctos, el ranker aprende a fiarse
+más de la librería en general y paga en las moléculas sin gemelo, donde una coincidencia alta con otra clave sí suele
+ser un error. Corregir la lectura sí vale; corregir el entrenamiento así, no.
