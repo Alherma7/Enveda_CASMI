@@ -91,3 +91,69 @@ def test_pubchem_lists_single_process(tmp_path):
     out = pc.pubchem_lists([("m", 46.04186, z, frozenset())], tmp_path, bits, pc.PubChemParams(ppm_window=10.0), workers=1,
                            log=lambda _m: None)
     assert [s for _, s, _ in out["m"]] == ["COC", "CCO"]
+
+
+def test_tier_rows_and_popularity_alignment(tmp_path):
+    write_tier(tmp_path, [100.0, 200.0, 200.001, 300.0], ["C", "CC", "CCC", "CCCC"])
+    np.save(tmp_path / "tier_pop.npy", np.array([0, 1, 2, 3], dtype=np.float16))
+    tier = pc.PubChemTier(tmp_path, tmp_path / "tier_pop.npy")
+    assert tier.rows(200.0, 10.0) == (1, 3)
+    assert tier.rows(float("nan"), 10.0) == (0, 0)
+    np.save(tmp_path / "bad.npy", np.zeros(3, dtype=np.float16))
+    with pytest.raises(ValueError):
+        pc.PubChemTier(tmp_path, tmp_path / "bad.npy")
+
+
+def test_with_popularity_standardises_scores_then_adds_the_weighted_prior():
+    out = pc.with_popularity(np.array([1.0, 3.0, -np.inf]), np.array([0.0, 0.0, 9.0]), 0.5)
+    assert out[0] == pytest.approx(-1.0) and out[1] == pytest.approx(1.0) and out[2] == -np.inf
+    tied = pc.with_popularity(np.array([2.0, 2.0]), np.array([0.0, 4.0]), 0.5)
+    assert tied.tolist() == [0.0, 2.0]
+
+
+def test_rank_window_popularity_reorders_but_keeps_f_dot_z_as_the_stored_score():
+    pytest.importorskip("rdkit")
+    from src import fingerprints
+
+    smiles = ["CCO", "CCN", "c1ccccc1O", "CC(=O)O", "CCCC"]
+    bits = np.arange(0, fingerprints.N_FULL, 7)
+    target = fingerprints.full_fingerprint("c1ccccc1O")[bits].astype(np.float32)
+    z = 4.0 * target - 2.0
+    pop = np.array([0.0, 0.0, 0.0, 30.0, 0.0])
+    plain = pc.rank_window(smiles, z, bits, pc.PubChemParams(n_keep=3))
+    popular = pc.rank_window(smiles, z, bits, pc.PubChemParams(n_keep=3, pop_weight=0.5), pop=pop)
+    assert plain[0][1] == "c1ccccc1O" and popular[0][1] == "CC(=O)O"
+    scores = {s: v for _, s, v in plain}
+    assert all(v == pytest.approx(scores[s]) for _, s, v in popular if s in scores)
+    with pytest.raises(ValueError):
+        pc.rank_window(smiles, z, bits, pc.PubChemParams(pop_weight=0.5))
+
+
+def test_rank_window_popular_structures_survive_the_first_pass():
+    pytest.importorskip("rdkit")
+    from src import fingerprints
+
+    smiles = ["c1ccccc1O", "c1ccccc1N", "CCCC"]
+    bits = np.arange(0, fingerprints.N_FULL, 7)
+    z = 4.0 * fingerprints.full_fingerprint("c1ccccc1O")[bits].astype(np.float32) - 2.0
+    pop = np.array([0.0, 0.0, 50.0])
+    cut = pc.rank_window(smiles, z, bits, pc.PubChemParams(n_keep=3, n_pass1=1, pop_union=0, pop_weight=0.5), pop=pop)
+    union = pc.rank_window(smiles, z, bits, pc.PubChemParams(n_keep=3, n_pass1=1, pop_union=1, pop_weight=0.5), pop=pop)
+    assert [s for _, s, _ in cut] == ["c1ccccc1O"]
+    assert [s for _, s, _ in union] == ["CCCC", "c1ccccc1O"]
+
+
+def test_pubchem_lists_with_popularity_needs_the_file(tmp_path):
+    pytest.importorskip("rdkit")
+    from src import fingerprints
+
+    write_tier(tmp_path, [46.04186, 46.04187], ["CCO", "COC"])
+    bits = np.arange(0, fingerprints.N_FULL, 5)
+    z = fingerprints.full_fingerprint("COC")[bits].astype(np.float32) * 2 - 1
+    params = pc.PubChemParams(ppm_window=10.0, pop_weight=5.0)
+    with pytest.raises(FileNotFoundError):
+        pc.pubchem_lists([("m", 46.04186, z, frozenset())], tmp_path, bits, params, workers=1, log=lambda _m: None)
+    np.save(tmp_path / "tier_pop.npy", np.array([9.0, 0.0], dtype=np.float16))
+    out = pc.pubchem_lists([("m", 46.04186, z, frozenset())], tmp_path, bits, params, workers=1, log=lambda _m: None,
+                           pop_path=tmp_path / "tier_pop.npy")
+    assert [s for _, s, _ in out["m"]] == ["CCO", "COC"]

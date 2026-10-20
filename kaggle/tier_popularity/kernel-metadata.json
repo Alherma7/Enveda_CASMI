@@ -1,0 +1,14 @@
+{
+  "id": "alherma7/casmi2026-tier-popularity",
+  "title": "casmi2026-tier-popularity",
+  "code_file": "tier_popularity_kernel.py",
+  "language": "python",
+  "kernel_type": "script",
+  "is_private": true,
+  "enable_gpu": false,
+  "enable_tpu": false,
+  "enable_internet": true,
+  "dataset_sources": ["alherma7/casmi2026-src", "alherma7/casmi2026-pubchem"],
+  "competition_sources": [],
+  "kernel_sources": []
+}

@@ -199,6 +199,7 @@ def build_channel2_submission(
     pubchem_workers: int = 4,
     metric_dedup: bool = False,
     popularity_path: Path | None = None,
+    pubchem_pop_path: Path | None = None,
 ) -> pd.DataFrame:
     """Channel 1 + Channel 2 (Channel 2 spec, Section 3.2): the same Channel 1
     steps as `build_channel1_submission`, then pool candidates (plus every
@@ -228,6 +229,8 @@ def build_channel2_submission(
     that carry their bit selection, and RDKit.`metric_dedup`: the final list drops repeats of one metric identity (`dedup_by_metric_key`) and
     refills from `DEDUP_SPARE` extra ranked candidates; needs RDKit at the grader's pinned version.
     `popularity_path`: the pool's PubChem counts (`src.popularity`), required when `params.ranker_pop > 0`.
+    `pubchem_pop_path`: the tier's row-aligned popularity (tier_pop.npy, `scripts/build_tier_popularity.py`), required
+    when `pubchem_params.pop_weight > 0`.
     """
     params = params or channel2.SHIPPED_PARAMS
     if mist_checkpoint is not None and not Path(mist_checkpoint).exists():
@@ -360,7 +363,8 @@ def build_channel2_submission(
             rows = pool_mod.window(pool, mass, pc_params.ppm_window, exclude)
             pool_best[molecule_id] = float(pool_mod.fp_dot(fp_packed[rows], z).max()) if len(rows) else float("nan")
             tasks.append((molecule_id, mass, z, frozenset(ranked.get(molecule_id, [])[:topn])))
-        lists = pubchem_channel.pubchem_lists(tasks, pubchem_dir, first_bits, pc_params, pubchem_workers, log)
+        lists = pubchem_channel.pubchem_lists(tasks, pubchem_dir, first_bits, pc_params, pubchem_workers, log,
+                                              pubchem_pop_path)
         ranked, pubchem_smiles, stats = pubchem_channel.apply_channel(ranked, lists, lib_max, pool_best, pc_params, keep)
         log(f"pubchem channel done with {pc_params}: {stats}")
         pubchem_only = pc_params.only

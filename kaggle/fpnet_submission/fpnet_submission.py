@@ -111,6 +111,10 @@ PUBCHEM_SLOTS = (5, 10, 15, 20, 25)  # v29, 2026-10-03: LB 0.336 = v27 (tie), ad
 # list is ONLY the molecule's 25 best PubChem-only structures. Not a candidate submission: its LB score measures the
 # share of the test outside the pool and inside PubChem times how well FPNet ranks it. False = reference.
 PUBCHEM_ONLY = False
+# Popularity inside the PubChem-only channel (docs/research/2026-10-20-pubchem-channel-popularity-sheet.md; tier_pop.npy
+# from kernel alherma7/casmi2026-tier-popularity, scripts/build_tier_popularity.py): order the channel by
+# z(f . z) + PUBCHEM_POP * pop over the 2000 Morgan-best plus the 200 most popular of the window. None = v43.
+PUBCHEM_POP = None
 # De-duplicate the final list by the metric identity (stereo-free tautomer-canonical InChIKey14, metric v14) and refill
 # the freed slots (docs/research/2026-10-12-status-and-plan.md, phase 0.2). False = every submission up to v37.
 METRIC_DEDUP = False
@@ -190,6 +194,10 @@ if PUBCHEM_SLOTS is not None:
     pubchem_params = pubchem_channel.PubChemParams(slots_gentle=tuple(PUBCHEM_SLOTS))
     if PUBCHEM_ONLY:
         pubchem_params = dataclasses.replace(pubchem_params, only=True, n_keep=25)
+    pubchem_pop_path = None
+    if PUBCHEM_POP is not None:
+        pubchem_params = dataclasses.replace(pubchem_params, pop_weight=PUBCHEM_POP)
+        pubchem_pop_path = find_one("tier_pop.npy")
     print(f"PubChem channel: {pubchem_dir}, {pubchem_params}", flush=True)
     # Self-check: the visible test is drawn from train, so every molecule has a library hit and the channel never
     # runs on a commit. Rank PUBCHEM_CHECK_N windows with random logits here (result discarded) so the RDKit wheel,
@@ -206,7 +214,8 @@ if PUBCHEM_SLOTS is not None:
     check_start = time.time()
     check_lists = pubchem_channel.pubchem_lists(
         [(m, x, rng.normal(size=len(check_bits)).astype(np.float32), frozenset()) for m, x in check_masses],
-        pubchem_dir, check_bits, pubchem_params, 4, lambda message: print(message, flush=True))
+        pubchem_dir, check_bits, pubchem_params, 4, lambda message: print(message, flush=True),
+        **({"pop_path": pubchem_pop_path} if PUBCHEM_POP is not None else {}))
     listed = [len(v) for v in check_lists.values()]
     print(f"PubChem self-check: {len(listed)} molecules, {sum(n > 0 for n in listed)} with a list, "
           f"{(time.time() - check_start) / max(len(listed), 1):.1f} s per molecule", flush=True)
@@ -230,6 +239,7 @@ frame = submission.build_channel2_submission(
     pubchem_params=pubchem_params,
     **({"metric_dedup": True} if METRIC_DEDUP else {}),  # the argument exists only in src versions after 2026-10-12
     **({"popularity_path": find_one("pool_popularity.parquet")} if RANKER_POP is not None else {}),
+    **({"pubchem_pop_path": pubchem_pop_path} if PUBCHEM_POP is not None else {}),
 )
 if TOP_K is not None:
     frame["smiles"] = frame["smiles"].str.split(";").str[:TOP_K].str.join(";")

@@ -36,27 +36,40 @@ class PubChemParams:
     """Diagnostic LB probe: every molecule's list is ONLY its PubChem-only structures (library gate ignored, no pool
     candidates, no padding), so the score is the share of the test outside the pool and inside PubChem times how
     well FPNet ranks those molecules. Set `n_keep` to the list length."""
+    pop_weight: float = 0.0
+    """> 0: order by `z(f . z) + pop_weight * pop` (docs/research/2026-10-20-pubchem-channel-popularity-sheet.md;
+    pop = PubChem popularity of the tier row, scripts/build_tier_popularity.py). 0 = order by `f . z` alone."""
+    pop_union: int = 200
+    """With `pop_weight` > 0, the `pop_union` most popular structures of a large window join the `n_pass1` shortlist."""
 
 
 class PubChemTier:
-    """The mass-sorted tier, memory-mapped."""
+    """The mass-sorted tier, memory-mapped; `pop_path` = its row-aligned popularity (tier_pop.npy), optional."""
 
-    def __init__(self, directory: Path):
+    def __init__(self, directory: Path, pop_path: Path | None = None):
         directory = Path(directory)
         self.mass = np.load(directory / "pc_mass.npy", mmap_mode="r")
         self.off = np.load(directory / "pc_off.npy", mmap_mode="r")
         self.blob = np.memmap(directory / "pc_smiles.bin", dtype=np.uint8, mode="r")
+        self.pop = None if pop_path is None else np.load(pop_path, mmap_mode="r")
+        if self.pop is not None and len(self.pop) != len(self.mass):
+            raise ValueError(f"popularity has {len(self.pop):,} rows, the tier {len(self.mass):,}")
 
     def __len__(self) -> int:
         return len(self.mass)
 
-    def window(self, target_mass: float, ppm: float) -> list[str]:
-        """SMILES within `ppm` of `target_mass` (same rule as `pool.window`)."""
+    def rows(self, target_mass: float, ppm: float) -> tuple[int, int]:
+        """[lo, hi) of the rows within `ppm` of `target_mass` (same rule as `pool.window`)."""
         if np.isnan(target_mass):
-            return []
+            return 0, 0
         tol = target_mass * ppm / 1e6
         lo = int(np.searchsorted(self.mass, target_mass - tol, side="left"))
         hi = int(np.searchsorted(self.mass, target_mass + tol, side="right"))
+        return lo, max(lo, hi)
+
+    def window(self, target_mass: float, ppm: float) -> list[str]:
+        """SMILES within `ppm` of `target_mass` (same rule as `pool.window`)."""
+        lo, hi = self.rows(target_mass, ppm)
         if hi <= lo:
             return []
         off = np.asarray(self.off[lo:hi + 1]).astype(np.int64)
@@ -134,9 +147,11 @@ def plain_key(smiles: str):
         return None
 
 
-def walk(smiles: list, scores: np.ndarray, n_keep: int, skip_keys=frozenset()) -> list:
-    """[(key, smiles, score)] best first, one per InChIKey first block, none in `skip_keys`, at most `n_keep`."""
+def walk(smiles: list, scores: np.ndarray, n_keep: int, skip_keys=frozenset(), stored=None) -> list:
+    """[(key, smiles, score)] best first by `scores`, one per InChIKey first block, none in `skip_keys`, at most
+    `n_keep`; the score recorded is `stored` (default `scores`)."""
     out, seen = [], set(skip_keys)
+    stored = scores if stored is None else stored
     for i in np.argsort(-np.asarray(scores), kind="stable"):
         if not np.isfinite(scores[i]):
             break
@@ -144,54 +159,88 @@ def walk(smiles: list, scores: np.ndarray, n_keep: int, skip_keys=frozenset()) -
         if key is None or key in seen:
             continue
         seen.add(key)
-        out.append((key, smiles[i], float(scores[i])))
+        out.append((key, smiles[i], float(stored[i])))
         if len(out) >= n_keep:
             break
     return out
 
 
-def rank_window(smiles: list, z: np.ndarray, bits: np.ndarray, params: PubChemParams, skip_keys=frozenset()) -> list:
-    """The molecule's PubChem-only list: `walk` over the window's `f . z` (two passes for large windows)."""
+def with_popularity(scores: np.ndarray, pop: np.ndarray, weight: float) -> np.ndarray:
+    """`z(scores) + weight * pop`, z over the finite scores of the molecule; non-finite scores stay -inf."""
+    scores = np.asarray(scores, dtype=np.float64)
+    finite = np.isfinite(scores)
+    out = np.full(len(scores), -np.inf)
+    if finite.any():
+        sd = scores[finite].std()
+        out[finite] = (scores[finite] - scores[finite].mean()) / (sd if sd > 0 else 1.0)
+        out[finite] += weight * np.asarray(pop, dtype=np.float64)[finite]
+    return out
+
+
+def rank_window(smiles: list, z: np.ndarray, bits: np.ndarray, params: PubChemParams, skip_keys=frozenset(),
+                pop=None) -> list:
+    """The molecule's PubChem-only list: `walk` over the window's `f . z` (two passes for large windows), or over
+    `with_popularity` when `params.pop_weight` > 0 (`pop` = the window's popularity, aligned with `smiles`)."""
     if not smiles:
         return []
+    use_pop = params.pop_weight > 0
+    if use_pop and (pop is None or len(pop) != len(smiles)):
+        raise ValueError("pop_weight > 0 needs the window's popularity")
     z = np.asarray(z, dtype=np.float32)
+    keep = np.arange(len(smiles))
     if len(smiles) > params.n_pass1:
         first = pass1_scores(smiles, z, bits)
         keep = np.argsort(-first, kind="stable")[: params.n_pass1]
-        smiles = [smiles[i] for i in keep if np.isfinite(first[i])]
+        keep = keep[np.isfinite(first[keep])]
+        if use_pop:
+            popular = np.argsort(-np.asarray(pop, dtype=np.float64), kind="stable")[: params.pop_union]
+            keep = np.concatenate([keep, popular[~np.isin(popular, keep)]])
+        smiles = [smiles[i] for i in keep]
     fps, ok = selected_fingerprints(smiles, bits)
     scores = np.where(ok, fps.astype(np.float32) @ z, -np.inf)
+    if use_pop:
+        order = with_popularity(scores, np.asarray(pop)[keep], params.pop_weight)
+        return walk(smiles, order, params.n_keep, skip_keys, stored=scores)
     return walk(smiles, scores, params.n_keep, skip_keys)
 
 
 _WORKER = {}
 
 
-def _init_worker(tier_dir, bits, params):
+def _init_worker(tier_dir, bits, params, pop_path=None):
     from rdkit import RDLogger
 
     RDLogger.DisableLog("rdApp.*")
-    _WORKER.update(tier=PubChemTier(tier_dir), bits=np.asarray(bits), params=params)
+    _WORKER.update(tier=PubChemTier(tier_dir, pop_path), bits=np.asarray(bits), params=params)
 
 
 def _one(task):
     molecule_id, target_mass, z, skip_keys = task
-    smiles = _WORKER["tier"].window(target_mass, _WORKER["params"].ppm_window)
-    return molecule_id, len(smiles), rank_window(smiles, z, _WORKER["bits"], _WORKER["params"], skip_keys)
+    tier, params = _WORKER["tier"], _WORKER["params"]
+    smiles = tier.window(target_mass, params.ppm_window)
+    pop = None
+    if params.pop_weight > 0:
+        lo, hi = tier.rows(target_mass, params.ppm_window)
+        pop = np.asarray(tier.pop[lo:hi], dtype=np.float32)
+    return molecule_id, len(smiles), rank_window(smiles, z, _WORKER["bits"], params, skip_keys, pop)
 
 
-def pubchem_lists(tasks: list, tier_dir: Path, bits: np.ndarray, params: PubChemParams, workers: int = 4, log=print) -> dict:
-    """{molecule_id: [(key, smiles, f.z), ...]} for tasks = [(molecule_id, target_mass, z, skip_keys)]."""
+def pubchem_lists(tasks: list, tier_dir: Path, bits: np.ndarray, params: PubChemParams, workers: int = 4, log=print,
+                  pop_path: Path | None = None) -> dict:
+    """{molecule_id: [(key, smiles, f.z), ...]} for tasks = [(molecule_id, target_mass, z, skip_keys)]; `pop_path`
+    (tier_pop.npy) is required when `params.pop_weight` > 0."""
     import multiprocessing as mp
 
+    if params.pop_weight > 0 and (pop_path is None or not Path(pop_path).exists()):
+        raise FileNotFoundError(f"pop_weight = {params.pop_weight} needs the tier popularity; got {pop_path}")
     out, sizes = {}, []
     if workers <= 1:
-        _init_worker(tier_dir, bits, params)
+        _init_worker(tier_dir, bits, params, pop_path)
         results = map(_one, tasks)
     else:
         # fork where it exists: a spawned worker would re-run an unguarded notebook script from the top
         context = mp.get_context("spawn" if sys.platform == "win32" else "fork")
-        pool = context.Pool(workers, initializer=_init_worker, initargs=(tier_dir, bits, params))
+        pool = context.Pool(workers, initializer=_init_worker, initargs=(tier_dir, bits, params, pop_path))
         results = pool.imap_unordered(_one, tasks, chunksize=1)
     for done, (molecule_id, n_window, listed) in enumerate(results, 1):
         out[molecule_id] = listed
