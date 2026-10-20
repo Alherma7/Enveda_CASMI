@@ -35,3 +35,17 @@ Lectura:
 - Coherente con la medida del 2026-10-02 (`2026-10-02-pubchem-reopen.md`: report A 0,4 %, CASMI 2017 0 %).
 
 Siguiente: paso 3, GLACIER [M+H]+ (+ N1A) como evidencia que el ranker no tiene.
+
+## Corrección el mismo día (auditoría independiente pedida por el usuario): el cierre no vale
+
+- **La población que decidía estaba mal elegida.** `data/dataset.txt` describe `enveda-np-examples` como "deliberately
+  common and appear in other libraries too": son moléculas escogidas para ser comunes (tipo Clase 1). Que estén en
+  COCONUT al 99,6 % no dice nada de las respuestas del test que no están en ninguna librería. La hoja de alcance del
+  10-03 ya lo advertía ("Report A no puede ver este problema"). La descripción oficial del test incluye además
+  "hypothesised natural products, natural product analogs, and synthetic molecules", justo lo que falta en COCONUT.
+- **Non sequitur:** "pocas verdades en PubChem, o FPNet no sabe ordenarlas; en ambos casos los catálogos no son la
+  palanca". En el segundo caso un catálogo curado (PubChemLite, ChEBI, LMSD: subconjuntos de PubChem con muchos menos
+  señuelos por ventana) es precisamente la palanca, como filtro u orden, no como alcance.
+- **Estado:** la línea "catálogos" queda **abierta, sin evidencia en ningún sentido**. El 99,6 % y el 36–50 % del
+  punto 19 no se contradicen: miden poblaciones distintas. La fracción del test en PubChem y fuera del pool solo la
+  acotan los envíos (P1 0,014, el público 0,037) y está entre ~5 % y ~20 % según lo bien que se ordene.
