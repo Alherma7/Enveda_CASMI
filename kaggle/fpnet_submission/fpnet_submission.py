@@ -114,7 +114,7 @@ PUBCHEM_ONLY = False
 # Popularity inside the PubChem-only channel (docs/research/2026-10-20-pubchem-channel-popularity-sheet.md; tier_pop.npy
 # from kernel alherma7/casmi2026-tier-popularity, scripts/build_tier_popularity.py): order the channel by
 # z(f . z) + PUBCHEM_POP * pop over the 2000 Morgan-best plus the 200 most popular of the window. None = v43.
-PUBCHEM_POP = None
+PUBCHEM_POP = None  # 0.15 = P1 probe v44 (with PUBCHEM_ONLY)
 # De-duplicate the final list by the metric identity (stereo-free tautomer-canonical InChIKey14, metric v14) and refill
 # the freed slots (docs/research/2026-10-12-status-and-plan.md, phase 0.2). False = every submission up to v37.
 METRIC_DEDUP = False

@@ -22,5 +22,7 @@
   "competition_sources": [
     "enveda-CASMI26-molecule-id-mass-spectra"
   ],
-  "kernel_sources": []
+  "kernel_sources": [
+    "alherma7/casmi2026-tier-popularity"
+  ]
 }
