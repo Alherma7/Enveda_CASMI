@@ -27,6 +27,12 @@ LIBAGG_FEATURES = ("lib_mean", "lib_top3", "lib_nspec", "lib_same_adduct", "lib_
                    "lib_x_fz", "agree_lib", "agree_analog", "tan_zero_shift")
 """Gate-free ranker (spec 2026-10-01): per-spectrum library aggregates and FPNet/library agreement, appended after
 the evidence block when `arrays.libagg` is set. Idea from Özer's engine (library block), reimplemented."""
+EV2_FEATURES = ("sub_explained", "sub_count", "sub_top10", "sub_rank", "sub_gap", "formula_share", "n_formulas",
+                "formula_is_top", "n_heavy", "fp_softmax", "fp_entropy",
+                "fp_top2_gap", "fp_tan_thr", "fp_nbits", "analog_top3", "analog_logsum", "analog_n05", "analog_np",
+                "analog_np_rank", "mass_error_rank", "n_query_peaks", "analog_x_fz", "frag_x_fz")
+"""Second evidence block (sheet 2026-10-20-ranker-feature-families, `src.evidence2`): appended after the library block
+when `arrays.ev2` is set. Kept out of the default list so the shipped v42/v43 ranker reads unchanged tables."""
 ISDB_FEATURES = ("isdb_score", "isdb_covered", "isdb_z", "isdb_rank", "isdb_gap", "isdb_cov_share")
 """ISDB simulated-library block (second-engine sheet 2026-10-06, ISDB step 2), appended last when `arrays.isdb` is
 set; `library_features.isdb_columns`. `isdb_covered` lets the ranker use the similarity only where there is one."""
@@ -90,6 +96,12 @@ def candidate_features(arrays: channel2.CandidateArrays, target_mass: float, n_s
             arrays.lib, arrays.libagg["per_spectrum"], arrays.libagg["same_adduct"],
             None if arrays.fp is None else fp_raw, analog, arrays.libagg["tan_zero_shift"]))
         names = names + LIBAGG_FEATURES
+    if arrays.ev2 is not None:
+        from src import evidence2
+
+        columns.update(arrays.ev2)
+        columns.update(evidence2.interaction_columns(analog, columns.get("frag_z"), fp_z))
+        names = names + EV2_FEATURES
     if arrays.isdb is not None:
         from src import library_features
 

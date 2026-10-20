@@ -193,6 +193,8 @@ class CandidateArrays:
     """Evidence-ranker columns (`src.evidence.evidence_columns`), only when asked for."""
     libagg: dict | None = None
     """Gate-free ranker inputs: {"per_spectrum": (n, n_q), "same_adduct": (n,), "tan_zero_shift": (n,)}."""
+    ev2: dict | None = None
+    """Second evidence block (`src.evidence2.ev2_columns`), only when asked for."""
     isdb: np.ndarray | None = None
     """Uncentred ISDB similarity per candidate (NaN = uncovered), only when asked for."""
 
@@ -212,6 +214,7 @@ def candidate_arrays(
     lib_detail=None,
     with_libagg: bool = False,
     isdb_sims_fn=None,
+    with_ev2: bool = False,
 ) -> CandidateArrays:
     """`with_evidence`: also the evidence-ranker columns, from the molecule's `query_rows` and the per-view
     FPNet logits `z_views` ({"single": z, "merged": z}); RDKit is imported only then."""
@@ -249,15 +252,27 @@ def candidate_arrays(
         zero_shift = np.abs(index.neutral_mass[rows] - evidence.target_mass) <= ZERO_SHIFT_DA
         tan0 = tanimoto[:, zero_shift].max(axis=1) if zero_shift.any() and len(cand) else np.zeros(len(cand))
         libagg = {"per_spectrum": per_spectrum, "same_adduct": same_adduct, "tan_zero_shift": tan0}
+    fp = fp_candidate_scores(cand, z, fp_packed)
+    ev2 = None
+    if with_ev2:
+        from src import evidence2, fragments  # RDKit only on this path
+
+        spectra = [] if query_rows is None else fragments.query_spectra(query_rows)
+        analog_np = np.array([pool.row_of.get(key, -1) >= 0 and pool.source[pool.row_of[key]] == "coconut"
+                              for key in index.inchikey14[rows]], dtype=bool)
+        ev2 = evidence2.ev2_columns(pool.smiles[cand], spectra, None if fp_packed is None else fp_packed[cand], z, fp,
+                                    tanimoto, analog_sims, analog_np,
+                                    np.abs(pool.neutral_mass[cand] - evidence.target_mass), params.sim_power)
     return CandidateArrays(
         keys=keys,
         lib=np.array([lib_hits.get(key, 0.0) for key in keys], dtype=np.float64),
         tanimoto=tanimoto,
         analog_sims=analog_sims,
-        fp=fp_candidate_scores(cand, z, fp_packed),
+        fp=fp,
         mass_error=np.abs(pool.neutral_mass[cand] - evidence.target_mass),
         evidence=columns,
         libagg=libagg,
+        ev2=ev2,
         isdb=None if isdb_sims_fn is None else np.asarray(isdb_sims_fn(keys), dtype=np.float64),
     )
 

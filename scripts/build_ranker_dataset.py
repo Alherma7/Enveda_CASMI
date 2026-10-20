@@ -80,6 +80,9 @@ def main(argv=None):
                         help="build only these cohorts (the held-out set, hence the references, stays the same)")
     parser.add_argument("--evidence", action="store_true",
                         help="add the evidence-ranker columns (fragmentation, FPNet views; spec 2026-09-30)")
+    parser.add_argument("--ev2", action="store_true",
+                        help="add the second evidence block (subformula, FPNet likelihood/softmax, analog aggregates; "
+                             "sheet 2026-10-20-ranker-feature-families); pass --out")
     parser.add_argument("--all-spectra", action="store_true",
                         help="query every valid spectrum of each molecule (one draw) instead of test-like counts")
     args = parser.parse_args(argv)
@@ -165,7 +168,8 @@ def main(argv=None):
     log(f"analog index {len(index.inchikey14):,}; reference rows {len(ref_labels):,}")
 
     columns = (PART_COLUMNS + (list(ranker_features.EVIDENCE_FEATURES) if args.evidence else [])
-               + (list(ranker_features.LIBAGG_FEATURES) if args.libagg else []) + (["isdb_sim"] if args.isdb else []))
+               + (list(ranker_features.LIBAGG_FEATURES) if args.libagg else [])
+               + (list(ranker_features.EV2_FEATURES) if args.ev2 else []) + (["isdb_sim"] if args.isdb else []))
     n_big = 0  # groups with a candidate too large for two-cut fragments (one-cut only; Review Focus)
     parts_dir = args.out / "parts"
     parts_dir.mkdir(exist_ok=True)
@@ -219,7 +223,8 @@ def main(argv=None):
                                                            group_exclude, z.get(mid), fp_packed,
                                                            z_views={v: lg.get(mid) for v, lg in z_views.items()},
                                                            query_rows=g, with_evidence=args.evidence,
-                                                           lib_detail=details.get(mid), with_libagg=args.libagg)
+                                                           lib_detail=details.get(mid), with_libagg=args.libagg,
+                                                           with_ev2=args.ev2)
                         if args.evidence:
                             n_big += int(any(_n_bonds(pool.smiles[pool.row_of[k]]) > fragments.MAX_BONDS_FOR_PAIRS
                                              for k in arrays.keys))
@@ -271,7 +276,7 @@ def main(argv=None):
              "molecules": {k: len(v) for k, v in sets.items()}, "held_out": len(held),
              "reference_rows": int(len(ref_labels)), "realized_spectra_per_molecule": realized,
              "test_spectra_per_molecule": float(counts.mean()),
-             "condition": args.condition, "libagg": args.libagg, "isdb": args.isdb, "e180": args.e180,
+             "condition": args.condition, "libagg": args.libagg, "isdb": args.isdb, "ev2": args.ev2, "e180": args.e180,
              "extra": None if args.extra is None else str(args.extra),
              "truth_lib_median": groups.groupby("cohort")["truth_lib"].median().round(4).to_dict(),
              "recall": groups.groupby("cohort")["truth_in_candidates"].mean().round(4).to_dict(),

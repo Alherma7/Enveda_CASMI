@@ -40,7 +40,7 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from src import config, metric_labels, ranker, ranker_data, ranker_eval  # noqa: E402
-from src.ranker_features import EVIDENCE_FEATURES, FEATURES, ISDB_FEATURES, LIBAGG_FEATURES  # noqa: E402
+from src.ranker_features import EV2_FEATURES, EVIDENCE_FEATURES, FEATURES, ISDB_FEATURES, LIBAGG_FEATURES  # noqa: E402
 
 TAU = 0.8
 PARAMS = {"num_leaves": 63, "learning_rate": 0.03, "feature_fraction": 0.7, "bagging_fraction": 0.8, "bagging_freq": 1,
@@ -154,6 +154,8 @@ def main(argv=None):
                              "in every reading (sheet 2026-10-20-metric-labels)")
     parser.add_argument("--metric-train", action="store_true",
                         help="with --metric-labels: also train on the metric labels (default: train on the plain ones)")
+    parser.add_argument("--ev2", action="store_true",
+                        help="also the second evidence block (tables built with --ev2; sheet 2026-10-20-ranker-feature-families)")
     parser.add_argument("--seed-offset", type=int, default=0, help="OOF seeds = offset + range(--oof-seeds) (seed control)")
     args = parser.parse_args(argv)
     t0 = time.time()
@@ -162,7 +164,8 @@ def main(argv=None):
     args.data = args.data or config.DATA_PROCESSED_DIR / base
     args.data_c1 = args.data_c1 or config.DATA_PROCESSED_DIR / f"{base}_c1"
     args.data_c1t = args.data_c1t or config.DATA_PROCESSED_DIR / f"{base}_c1t"
-    features = list(FEATURES + EVIDENCE_FEATURES + LIBAGG_FEATURES + (ISDB_FEATURES if args.isdb else ()))
+    features = list(FEATURES + EVIDENCE_FEATURES + LIBAGG_FEATURES + (EV2_FEATURES if args.ev2 else ())
+                    + (ISDB_FEATURES if args.isdb else ()))
     seeds = list(range(args.seeds))
     out = args.data / f"results{args.tag or ('_with_ra' if args.with_report_a else '')}"
     out.mkdir(parents=True, exist_ok=True)
