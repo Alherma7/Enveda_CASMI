@@ -62,3 +62,13 @@ vara de adopción que v43 frente a v42); mejora demostrada si ≥ 0,382.
 - Kernel CPU de Kaggle: ~2–3 h de streaming (CID-SMILES, CID-InChI-Key, CID-SID, CID-PMID). Sin GPU.
 - Código: parámetros `pop_weight` / `pop_union` en `src/pubchem_channel.py`, con tests. Una versión del kernel de
   envío (CPU). 1 envío (P1), y 1 más si P1 sigue.
+
+## Resultado (2026-10-20)
+
+- Tier: 90.589.172 / 90.589.239 filas emparejadas por SMILES (100 %); 99,9 % con sustancias, 2,4 % con artículos;
+  cuantiles de `pop` 0,5 / 0,9 / 0,99 / 0,999 = 1,10 / 2,20 / 3,81 / 5,64 (kernel `alherma7/casmi2026-tier-popularity` v1).
+- **P1** (kernel de envío v44, submission 57433650): LB **0,014** frente a 0,011 de v39. Predicción 0,015–0,035 → no se
+  cumplió (por debajo). **< 0,024 → la línea se cierra (fallo 1 de 2)**; P2 no se envía. El canal se queda como en v43.
+- Lectura: +0,003 está dentro del ruido (menos de una molécula). Ordenar el canal por popularidad no explica la
+  diferencia con la lista pública (0,037): la diferencia tiene que estar en qué candidatos entran (sus catálogos/tier) o
+  en cómo los puntúa su motor, no en el orden por popularidad. Esto alimenta el paso 2 (premisa de cobertura).
