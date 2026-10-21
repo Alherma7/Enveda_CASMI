@@ -80,6 +80,10 @@ GATEFREE_ISDB_BAG = [f"ranker_gfi_ra_c1_0.8_s{i}.txt" for i in range(5)]
 # class1_tims left out, --final-bag. v42, LB 0.363 (2026-10-16) >= 0.359 (pre-fixed bar): ADOPTED, new reference
 # (+0.004 = half a molecule, inside noise; predicted 0.359-0.365).
 NOTIMS_BAG = [f"ranker_gf_ra_notims_0.615_s{i}.txt" for i in range(5)]
+# Second evidence block (sheet docs/research/2026-10-20-ranker-feature-families-sheet.md): the v42 ranker retrained with
+# the 23 EV2 features (train_ranker_gatefree.py ... --ev2 --final-bag --save-as ranker_gf_ra_ev2_0.615); probe only if the
+# sheet's pre-registered rule passes, bar LB >= 0.369 (non-inferiority). Needs RDKit (the evidence check below installs it).
+EV2_BAG = [f"ranker_gf_ra_ev2_0.615_s{i}.txt" for i in range(5)]
 RANKER = NOTIMS_BAG  # GATEFREE_BAG = v35 reference (0.359); None = the formula; GATEFREE_ISDB_BAG = v37 probe (0.353)
 RANKER_CHECKS = {"ranker_r1r2.txt": "ranker_check.parquet",  # self-check sample saved with each model
                  "ranker_r1r2_nolib.txt": "ranker_r1r2_nolib_check.parquet",
@@ -165,7 +169,7 @@ if RANKER is not None:
         got = ranker.predict(ranker.load(path), check)
         assert np.allclose(got, check["expected"].to_numpy(), atol=1e-6), f"ranker self-check failed: {name}"
     ranker_path = paths if isinstance(RANKER, list) else paths[0]
-    if any(ranker.uses_evidence(ranker.load(path)) for path in paths):
+    if any(ranker.uses_evidence(model) or ranker.uses_ev2(model) for model in map(ranker.load, paths)):
         ensure_rdkit()  # fragmentation features parse candidate SMILES
     print(f"lightgbm {lightgbm.__version__}; ranker self-check ok for {len(paths)} model(s)", flush=True)
 

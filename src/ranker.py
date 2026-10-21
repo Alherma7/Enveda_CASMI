@@ -9,9 +9,9 @@ import numpy as np
 import pandas as pd
 
 from src import config
-from src.ranker_features import EVIDENCE_FEATURES, FEATURES, ISDB_FEATURES, LIBAGG_FEATURES
+from src.ranker_features import EV2_FEATURES, EVIDENCE_FEATURES, FEATURES, ISDB_FEATURES, LIBAGG_FEATURES
 
-ALL_FEATURES = FEATURES + EVIDENCE_FEATURES + LIBAGG_FEATURES + ISDB_FEATURES
+ALL_FEATURES = FEATURES + EVIDENCE_FEATURES + LIBAGG_FEATURES + EV2_FEATURES + ISDB_FEATURES
 
 PARAMS = {
     "objective": "lambdarank",
@@ -142,6 +142,11 @@ def uses_libagg(model) -> bool:
 def uses_isdb(model) -> bool:
     """A model trained with any ISDB feature needs the simulated library at inference."""
     return any(name in ISDB_FEATURES for name in model.feature_name())
+
+
+def uses_ev2(model) -> bool:
+    """A model trained with any second-evidence feature (sheet 2026-10-20) needs the EV2 block (RDKit) at inference."""
+    return any(name in EV2_FEATURES for name in model.feature_name())
 
 
 def uses_evidence(model) -> bool:

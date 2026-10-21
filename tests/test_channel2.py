@@ -322,6 +322,37 @@ def test_libagg_model_orders_without_the_gate(tmp_path):
     assert ranked == ["Y", "X"]  # with the gate, X (lib 0.9 >= 0.5) would be first
 
 
+class _Ev2Stub(_LibaggStub):
+    """Gate-free stub that also reads the EV2 block: scores = analog_np."""
+
+    def feature_name(self):
+        from src.ranker_features import EV2_FEATURES
+
+        return super().feature_name() + list(EV2_FEATURES)
+
+    def predict(self, x, num_iteration=None):
+        return x[:, self.feature_name().index("analog_np")]
+
+
+def test_ranker_with_ev2_features_gets_the_ev2_block(tmp_path, monkeypatch):
+    from src import channel1, evidence2
+    from src.ranker_features import EV2_FEATURES
+
+    def fake_ev2(smiles, *args):  # RDKit-free stand-in; X is the only "NP-analog" candidate
+        out = {name: np.zeros(len(smiles)) for name in EV2_FEATURES if name not in ("analog_x_fz", "frag_x_fz")}
+        out["analog_np"] = np.array([1.0 if s == "X" else 0.0 for s in smiles])
+        return out
+
+    monkeypatch.setattr(evidence2, "ev2_columns", fake_ev2)
+    pool, index, query = _setup(tmp_path)
+    params = channel2.Channel2Params()
+    evidence = channel2.gather_evidence(query, pool, index, params)
+    detail = channel1.LibraryDetail(1, {"X": np.array([0.9])}, {"X": 0.9})
+    ranked = channel2.rank_evidence(evidence, pool, index, {"X": 0.9}, params, model=_Ev2Stub(), lib_detail=detail,
+                                    query_rows=query.assign(ionization_mode="positive"))
+    assert ranked == ["X", "Y"]  # the libagg-only stub orders Y first; here analog_np decides
+
+
 def test_model_without_libagg_keeps_the_gate(tmp_path):
     pool, index, query = _setup(tmp_path)
     params = channel2.Channel2Params(gate_tau=0.5)

@@ -181,6 +181,21 @@ def test_uses_libagg():
     assert not ranker.uses_libagg(Stub(FEATURES))
 
 
+def test_uses_ev2_and_load_accepts_the_ev2_block():
+    from src.ranker_features import EV2_FEATURES, FEATURES, LIBAGG_FEATURES
+
+    class Stub:
+        def __init__(self, names):
+            self.names = names
+
+        def feature_name(self):
+            return list(self.names)
+
+    assert ranker.uses_ev2(Stub(FEATURES + LIBAGG_FEATURES + EV2_FEATURES))
+    assert not ranker.uses_ev2(Stub(FEATURES + LIBAGG_FEATURES))
+    assert set(EV2_FEATURES) <= set(ranker.ALL_FEATURES)  # ranker.load would reject an EV2 model otherwise
+
+
 def test_train_uses_row_weights():
     frame = synthetic(seed=1)
     frame["w"] = np.where(frame["group"] < 100, 5.0, 1.0)

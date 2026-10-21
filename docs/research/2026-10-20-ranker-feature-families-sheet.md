@@ -126,3 +126,48 @@ naturales y las interacciones. Cambios hechos:
 
 Construcción ~2–2,5 h CPU (terminal del usuario). Tres entrenamientos ~3–5 min cada uno. Sin GPU. Un envío solo si
 pasa.
+
+## Resultado (2026-10-21): NO pasa, el bloque EV2 no se adopta
+
+Construcción en el Mac: Clase 2 en 64 min, Clase 1 en 37 min; mismas moléculas, recall y espectros por molécula que
+`ranker_gfi*`. **Control 1:** las 7 tablas con las mismas claves y etiquetas; deriva de máquina en las columnas viejas
+(informativa): lib 0,03–0,24 %, ISDB 0,03–0,17 %, análogos 0,5–2,2 %, fragmentos 0,8–3,3 % de las filas. **Control 2:**
+C0 (`results_ev2_ctrl`) = `results_mk_pm` bit a bit en `oof_rows_report_{a,b}` (diferencia máxima 0). Cada
+entrenamiento tardó ~2 min.
+
+| corte | X − C | X′ − C | ruido X (X′ − X) | ruido C (C100 − C) |
+|---|---|---|---|---|
+| B2 (report B) | +0,0030 [−0,0078, +0,0134] | +0,0039 [−0,0080, +0,0158] | +0,0009 | −0,0031 |
+| A2 | −0,0033 [−0,0146, +0,0075] | −0,0084 [−0,0204, +0,0032] | −0,0051 | −0,0080 |
+| class2 OOF | −0,0011 [−0,0053, +0,0030] | +0,0031 [−0,0015, +0,0077] | +0,0043 | −0,0020 |
+| A1 | +0,0062 | +0,0032 | −0,0030 | +0,0011 |
+| class1_np | +0,0003 | +0,0002 | −0,0001 | −0,0006 |
+
+**Regla:** ni B2 (≥ +0,005 con IC > 0) ni A2 (≥ +0,010 con IC > 0) pasan con ninguna de las dos semillas; la Clase 1
+no se resiente. Sin sonda de LB. Lo único fuera del ruido: Clase 2 con gemelo de la métrica −0,021 y −0,020
+[IC < 0] en las dos semillas (137 moléculas; el total no se mueve). La predicción ("pequeño, cerca del ruido") se
+cumplió por abajo: las 23 columnas no traen información que el ranker no tuviera ya por los análogos, FPNet y los
+fragmentos. Es el fallo 1 de 2 de la línea "familias de variables del ranker".
+
+El cableado de inferencia (`ranker.uses_ev2`, `ALL_FEATURES` con EV2, `with_ev2` en `rank_evidence`, `EV2_BAG` en el
+kernel, sin activar) queda en el código, revisado por un agente independiente sin bloqueantes; tablas
+`ranker_gfi_ev2*` conservadas.
+
+### Revisión del negativo (2026-10-21, pedida por el usuario: "me parece raro que nunca hayamos podido mejorar el ranker")
+
+Sobre report B (clase 2, 1.905 grupos con la verdad), con las puntuaciones OOF del control:
+
+- **Las columnas entraron:** 61 variables frente a 38; sin NaN, rangos razonables.
+- **Techo de la familia de fórmula:** un oráculo que pone delante los candidatos con la fórmula de la verdad lleva el
+  ranker de 0,5326 a 0,5647 en B2 (+0,032) y de 0,6235 a 0,6308 en A2 (+0,007). Mediana del 80 % de los candidatos con
+  la misma fórmula que la verdad (isómeros); solo el 19 % de los grupos de B son 100 % isómeros, pero el ranker ya
+  separa casi todas las fórmulas distintas.
+- **Información residual:** en los 20.196 pares (candidato equivocado por encima de la verdad), las columnas de
+  subfórmula empatan en el 97–98 %; `fp_softmax` ≡ `fp_z` (0,196 ambas); las de análogos repiten el error del ranker
+  (0,40–0,44). La única con algo propio es `fp_nbits` (0,61 a favor de la verdad sin empates), ya presente en el modelo X.
+- **Defecto anotado:** tolerancia fija de 0,005 Da (≈ 25 ppm a m/z 200) sin restricción de hidrógenos por subconjunto;
+  una fórmula C23H36N4O6S explica el 30 % de picos al azar (C11H8O3: 2 %). Irrelevante con un techo de +0,03.
+- **Lectura:** el negativo se mantiene. Lo que coloca a los equivocados delante es FPNet (`fp_z` prefiere al
+  equivocado en el 80 % de esos pares); ninguna columna derivada de FPNet/análogos/fórmula lo corrige. Las mejoras del
+  ranker han venido de cómo se entrena (sin compuerta, sin `class1_tims`) y de lo que se le suma (ISDB, popularidad),
+  no de columnas nuevas. Siguiente palanca: evidencia estructural por candidato independiente de FPNet.

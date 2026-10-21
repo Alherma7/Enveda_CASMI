@@ -313,12 +313,13 @@ def rank_evidence(
         with_evidence = ranker.uses_evidence(model)
         with_libagg = ranker.uses_libagg(model)
         with_isdb = ranker.uses_isdb(model)
+        with_ev2 = ranker.uses_ev2(model)
         if with_isdb and isdb_sims_fn is None:
             raise ValueError("the ranker has ISDB features: it needs the ISDB library")
         arrays = candidate_arrays(evidence, pool, index, lib_hits, params, exclude, z, fp_packed,
                                   z_views=z_views, query_rows=query_rows, with_evidence=with_evidence,
                                   lib_detail=lib_detail, with_libagg=with_libagg,
-                                  isdb_sims_fn=isdb_sims_fn if with_isdb else None)
+                                  isdb_sims_fn=isdb_sims_fn if with_isdb else None, with_ev2=with_ev2)
         if len(arrays.keys) == 0:
             return []
         feats = ranker_features.candidate_features(arrays, evidence.target_mass, n_spectra, params)
