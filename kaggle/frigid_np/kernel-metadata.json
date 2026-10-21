@@ -1,0 +1,14 @@
+{
+  "id": "alherma7/casmi2026-frigid-np-run",
+  "title": "casmi2026-frigid-np-run",
+  "code_file": "frigid_np.py",
+  "language": "python",
+  "kernel_type": "script",
+  "is_private": true,
+  "enable_gpu": true,
+  "enable_tpu": false,
+  "enable_internet": true,
+  "dataset_sources": ["alherma7/casmi2026-frigid-np"],
+  "competition_sources": [],
+  "kernel_sources": ["alherma7/casmi2026-frigid-setup", "alherma7/casmi2026-frigid-np-setup"]
+}
