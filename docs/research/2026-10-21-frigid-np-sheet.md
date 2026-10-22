@@ -75,3 +75,26 @@ Paso A: CPU de Kaggle, sin cuota de GPU. Paso B: 30 espectros; con el modelo de 
 espectro como mucho → ≤ 1 h de GPU; sin él (si el paso A fallara) ~5 min por espectro → ~2,5 h. Tope: los controles y las 20 van en
 dos bloques; las 20 no empiezan pasadas las 3 h. Sin envíos a la competición. El push de cada kernel se pide al usuario con
 su URL.
+
+## Resultado (2026-10-22): PASA
+
+Kernel `alherma7/casmi2026-frigid-np-run` v2 (v1 falló a los 6 min sin generar nada: el repositorio de FRIGID cambió
+el formato del checkpoint de MIST el 21-10 por la tarde y nuestro clon no estaba fijado; v2 fija `d242a2c`, el mismo
+commit que el kernel del modelo de longitudes). Salida en `data/external/frigid_np_run_out/`.
+
+- **Parada de tubería:** 7 de 10 controles en el top-25 (6 en top-1; RR@25 0,65) → la medida vale.
+- **Decisión:** **5 de 20** no vistos con la estructura exacta en el top-25 (25 %) → **pasa** (umbral 3). Top-1 4,
+  top-10 5, RR@25 medio 0,225. Dentro de la predicción (2–6).
+- **Aciertos:** np_004 (C23H36N2O2, finasterida), np_011 (C29H39NO9, homoharringtonina), np_014 (C37H67NO13,
+  eritromicina, rango 2), np_016 (C45H72O16, dioscina), np_018 (C19H35N3O5, actinonina). Huella de MIST media 0,72 en
+  las 20 (la herramienta) frente a 0,74 en los controles.
+- **Sesgo anotado:** 3 de los 5 son fármacos muy conocidos (finasterida, homoharringtonina, eritromicina): casi
+  seguro estaban entre los 230 M de estructuras de preentrenamiento del generador. La Clase 3 del test, fuera de
+  PubChem, no estará ahí. El pase dice "la vía funciona en el mejor caso", no cuánto dará en el test.
+- **Coste:** 334 s por espectro en las 20 (155 s en los controles); el modelo de longitudes apenas redujo intentos
+  (249 de media con tope 300; ~10 intentos por acierto de fórmula frente a ~14 con el reparto uniforme). 1 de 20 no
+  generó ninguna molécula con la fórmula. GPU total ≈ 2,4 h.
+- **Qué significa para el proyecto:** primera evidencia de que generar estructuras puede acertar moléculas que MIST
+  no vio. Siguiente paso, según la regla: hoja de viabilidad en el envío (a qué moléculas del test aplicarlo, cuánto
+  tiempo cabe en el kernel de envío a ~5 min por espectro, cómo insertar las propuestas en la lista, sonda del LB).
+  Antes de esa hoja, revisión independiente.
