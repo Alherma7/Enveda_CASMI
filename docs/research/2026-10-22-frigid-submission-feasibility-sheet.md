@@ -1,0 +1,155 @@
+# Hoja de viabilidad: FRIGID dentro del envío (2026-10-22)
+
+Sigue a `2026-10-21-frigid-np-sheet.md` (pasó: 5 de 20 productos naturales no vistos por MIST con la estructura
+exacta en el top-25, 4 en top-1; controles 7/10). Esa hoja fijaba como siguiente paso esta hoja. Pedida por el usuario
+("yes prepare it"). **Estado: revisada por un agente independiente y enmendada (sección final); sin ejecutar.** La
+línea FRIGID lleva 1 fallo de 2 (el 0/97 del 17-10).
+
+## Qué es, en llano
+
+En la prueba de ayer le dimos a FRIGID **la fórmula verdadera** y tiempo de sobra. En el envío real no hay fórmula,
+hay 9 h para todo y 400 moléculas. Esta hoja pregunta si la vía cabe en el envío y cuánto puede dar, y lo mide en
+pasos baratos antes de construir nada caro (instalar FRIGID sin internet dentro del kernel de envío).
+
+## Lo que ya sabemos
+
+| Hecho | Fuente |
+|---|---|
+| 5/20 no vistos en top-25 con fórmula verdadera (4 en top-1); 3 de los 5 son fármacos famosos (sesgo a favor) | hoja 10-21, resultado |
+| 333 s por espectro de media en los 20 (42–919 s); el tiempo crece con el tamaño, no con acertar (331 s aciertos, 336 s fallos) | `data/external/frigid_np_run_out/frigid_out_unseen/detailed_results.csv` |
+| Los 5 aciertos salieron en rango 1, 1, 2, 1, 1 | `frigid_scores_unseen.csv` |
+| El kernel de envío actual (v43, CPU) tarda 56 min **en el test visible (dummy)**; en el oculto no lo vemos | log de la última versión de `alherma7/casmi2026-fpnet-submission` (3.360 s) |
+| Límite del envío: 9 h, sin internet | reglas |
+| Pesos de FRIGID (Zenodo 19685145) permitidos citando el código de entrenamiento; el modelo de longitudes es nuestro (código en el repo, datos de MassSpecGym) | aclaraciones del host, 10-16/10-17 |
+| LB público ≈ 130 moléculas: 1 molécula ≈ 0,008 | medida propia 10-12 |
+
+## Los cinco obstáculos
+
+1. **Fórmula.** FRIGID genera moléculas *con una fórmula dada*, y la entrada de MIST (la anotación de subfórmulas de
+   los picos) también depende de ella: una fórmula errónea estropea a la vez la huella y la generación. En el test
+   hay que estimarla. Probar 3 fórmulas por molécula triplica el coste.
+2. **Tiempo.** 9 h − ~1 h de la tubería actual − ~10 min de instalación − 1 h de margen ≈ 6,5 h ≈ **70 espectros** a
+   333 s. FRIGID solo cabe para ~1 de cada 6 moléculas del test. Riesgo: el test oculto tiene moléculas más grandes
+   (157–1.159 Da) que el visible (246–439 Da) y el tiempo de FRIGID crece con el tamaño; ni ese tiempo ni el de la
+   tubería en el oculto se observan nunca.
+3. **Qué moléculas.** Las ~70 donde más probable es que acertemos con FRIGID y fallemos sin él: las que no tienen buen
+   candidato de librería ni del pool (posible Clase 3) y tienen un espectro [M+H]+ (FRIGID se probó solo en [M+H]+;
+   se usa el de más picos, como el 10-21).
+4. **Instalación.** El kernel de envío no tiene internet ni GPU hoy. La imagen de GPU es Python 3.13 y la instalación
+   de FRIGID baja numpy a 1.26 y quita jax/tensorflow: puede romper la tubería v43 si comparten entorno.
+5. **Dónde poner las propuestas.** En el rango 1 gana más si acierta, pero quita el rango 1 a nuestro candidato
+   cuando el nuestro era correcto. En el rango 2 casi no cuesta (nuestros rangos 2–24 bajan uno) y, si acierta,
+   vale 0,5.
+
+## Cuánto puede dar (cuenta antes de medir)
+
+Ganancia en MRR ≈ N × s × h × f × r / 400 (N = moléculas procesadas, s = fracción en que hoy fallamos, h = acierto
+de FRIGID con la fórmula buena en moléculas de verdad nuevas, f = fracción con fórmula buena, r = valor del rango
+donde se inserta).
+
+- **Caso central:** N 70, s 0,8, h 0,10 (el 20 % de top-1 de ayer, rebajado por el sesgo de fármacos famosos), f 0,5,
+  r 0,5 (rango 2) → **+0,0035**.
+- **Rango:** +0,001 (h 0,03, f 0,3) a +0,015 (h 0,2, f 0,7, r 0,75).
+- **Sesgo de la cuenta (a favor de seguir):** s, h y f se multiplican como si fueran independientes; las moléculas
+  difíciles que elige el selector probablemente tienen también peor fórmula y son más grandes (más lentas).
+- **En el LB público:** de las ~23 moléculas procesadas que caerían en él, esperamos ~0,5–0,9 aciertos; **hay un 40–50 %
+  de probabilidad de 0 aciertos públicos** aunque la vía funcione. Lo que importa es el privado (~270 moléculas).
+
+## Plan por pasos
+
+### Paso 0: premisas baratas (CPU local, sin GPU, ~1–2 h)
+
+- **P0a, fórmula.** En report A (243 moléculas × 5 sorteos = 1.213 grupos, `data/processed/ranker_gfi/parts/report_a_000*.parquet`;
+  la columna `candidate` es InChIKey14 → SMILES por `data/processed/pool/pool.parquet` → fórmula con RDKit). Para
+  simular la Clase 3 se quita **la verdad y todo candidato con Tanimoto ≥ 0,7 a ella** (Morgan; sus vecinos
+  cercanos, que en la Clase 3 tampoco estarían). Se mide con qué frecuencia la fórmula de la verdad es: (i) la del
+  mejor candidato restante; (ii) una de las 3 fórmulas distintas más altas. **En todo report A y, sobre todo, en el
+  subconjunto que elegiría el selector (P0c).** Intervalo por bootstrap por molécula.
+  Comprobación previa del revisor: quitando solo la verdad, (i) 88,8 % y (ii) 94,6 % → sin quitar vecinos el proxy
+  pasa por construcción. **Predicción con vecinos quitados, en el subconjunto del selector:** (i) 45–70 %, (ii) 65–85 %.
+- **P0b, [M+H]+.** En enveda-np-examples (lo más parecido al test oculto): fracción de moléculas con al menos un
+  espectro [M+H]+, y fracción con solo espectros negativos.
+- **P0c, selector.** Con la puntuación **fuera de pliegue** del ranker (`data/processed/ranker_gfi/results_with_ra_notims_0.615/oof_rows_report_a.parquet`,
+  columna `score`; v43 se entrenó con report A, así que su puntuación sobre report A no vale). Primero se comprueba
+  que sus filas casan con las de `parts/` (grupo + orden) para recuperar el `candidate`. Se mide, entre el 17 % de
+  moléculas con la puntuación de top-1 más baja, la fracción en que nuestro top-1 es erróneo (s). Se anota: el orden
+  final de v43 añade la z de ISDB y la popularidad sobre esa puntuación; y report A no tiene Clase 3 real, así que esto
+  mide "fallamos", no "es Clase 3".
+- **P0d, inserción.** Sobre las 30 moléculas de ayer (están en report A; tenemos nuestra lista y la de FRIGID):
+  simular "FRIGID top-1 en rango 1", "en rango 2" y "rango 1 solo si nuestro top-1 tiene puntuación baja",
+  deduplicando las propuestas de FRIGID por InChIKey14 contra nuestra lista. En todo report A: coste de desplazar
+  nuestros rangos 2–24 un puesto (debe ser ≥ −0,003).
+
+**Regla del paso 0** (en el subconjunto del selector, con vecinos quitados):
+- **Sigue con 1 fórmula** si P0a(i) ≥ 60 %.
+- **Sigue con 3 fórmulas** si P0a(i) < 60 % pero P0a(ii) ≥ 75 % (N se divide por 3 en la cuenta).
+- **Para** en otro caso, o si P0b < 40 %, o si la cuenta rehecha con s, f y cobertura medidas da un caso central
+  < +0,002. **Una parada aquí cuenta como fallo 2 de 2 de la línea FRIGID: queda cerrada** (no hay otra forma de usar
+  FRIGID en la competición que dentro del envío).
+
+### Paso 1: velocidad (GPU de Kaggle, ~1 h de cuota)
+
+Mismo kernel `casmi2026-frigid-np-run`, mismos 30 espectros, con `--formula-matches 10 --max-attempts 150` y, si la
+máquina tiene 2 GPU, `--n-gpus 2`; se registra `nvidia-smi` (el tipo de GPU no consta en los logs del 10-21).
+**Regla:** se adopta la configuración rápida si conserva ≥ 4 de los 5 aciertos no vistos **y** ≥ 6 de los 7 aciertos
+de control **y** baja el tiempo por espectro ≥ 40 %; si no, se queda la actual. Con la elegida se recalcula N.
+
+### Paso 2: construcción (sin cuota de GPU salvo la prueba)
+
+- **Dataset privado** con: el código de FRIGID en `d242a2c` (copiado, no clonado), ruedas de pip para Python 3.13
+  construidas en la misma imagen de GPU, el tokenizador de Hugging Face ya descargado (el 10-21 salió "Error loading
+  tokenizer from HF cache": hay que fijar su ruta), checkpoints y modelo de longitudes (se comprueba que carga con el
+  sklearn/ngboost de esa imagen).
+- **Entorno aislado:** FRIGID se instala en una carpeta aparte (`pip install --target`) y corre en un subproceso
+  **después** de que v43 haya escrito `submission.csv`; la tubería v43 nunca ve el numpy 1.26.
+- **Kernel de envío con GPU:** (1) tubería v43 igual que hoy, escribe `submission.csv`; (2) elige las moléculas
+  (P0c), estima la fórmula (P0a), anota subfórmulas y genera con FRIGID por orden de prioridad; (3) inserta (regla de
+  P0d) y reescribe `submission.csv` tras cada molécula; (4) solo empieza una molécula si quedan > 1,5 × 919 s (el
+  espectro más lento) más la escritura final antes de 8 h 30.
+- **Pruebas:** (a) ensayo completo con internet desactivado; (b) sobre el test visible, las moléculas no procesadas
+  dan la misma lista que v43; (c) inyección de fallos: un error al importar FRIGID o un tiempo agotado dejan un
+  `submission.csv` idéntico byte a byte al de v43; (d) las filas procesadas están bien formadas (≤ 25 SMILES
+  distintos, sin nulos, un `molecule_id` por fila).
+
+### Paso 3: sonda al LB (1 envío, ~7–9 h de GPU en la ejecución de commit)
+
+**Pre-registro:** referencia v43 = 0,369. Predicción 0,365–0,377. Se registran los `molecule_id` modificados.
+
+**Criterio (se mantiene la barra de siempre para "adoptar"):** pasa a ser la nueva referencia solo si LB ≥ 0,369 con
+al menos una molécula pública ganada. Como la ganancia esperada está por debajo de lo que el LB público puede mostrar,
+**la decisión de fondo es otra: usar la segunda selección final de Kaggle para v43 + FRIGID** y mantener v43 (o la
+referencia de ese momento) como la primera, salvo que el LB baje más de una molécula (< 0,361, fallo). Así no se
+rebaja la barra para esta línea y no se apuesta la primera selección a una mejora invisible. Lo decide el usuario
+cuando lleguemos.
+
+## Coste
+
+- Paso 0: CPU local, 1–2 h, sin GPU.
+- Paso 1: ~1 h de cuota de GPU (30 h/semana).
+- Paso 2: 1–2 días de trabajo; ~1–2 h de GPU para el ensayo sin internet.
+- Paso 3: **la ejecución de commit sobre el test visible (400 moléculas) gasta ~7–9 h de cuota de GPU** (no sé si la
+  re-ejecución sobre el test oculto también cuenta). Como mucho 2–3 sondas por semana.
+- Fecha límite de envío final: 2026-12-14.
+
+## Riesgos y reglas de la competición
+
+- Pesos oficiales (Zenodo 19685145) + nuestro modelo de longitudes; para un envío final se adjunta la referencia al
+  código de entrenamiento de FRIGID/MIST y nuestro `kaggle/frigid_np_setup/`.
+- La GPU del envío puede no ser la de nuestras pruebas: el paso 1 registra cuál es.
+- Sesgo ya anotado: los aciertos de ayer son el mejor caso. El paso 3 es la única medida en Clase 3 real, y con ~23
+  moléculas públicas procesadas.
+
+## Enmiendas tras la revisión independiente (2026-10-22, antes de ejecutar nada)
+
+- **Bloqueante, arreglado:** P0a no era calculable tal cual (`candidate` es InChIKey14; hace falta el pool para la
+  fórmula) y pasaba por construcción (88,8 % quitando solo la verdad). Ahora quita también los vecinos cercanos, se
+  mide en el subconjunto del selector, lleva predicción y el umbral sube a 60 % / 75 %.
+- **Bloqueante, arreglado:** P0c era dentro de muestra (v43 se entrenó con report A). Ahora usa la puntuación fuera
+  de pliegue.
+- **Bloqueante, arreglado:** el criterio del paso 3 (adoptar con LB ≥ 0,366) rebajaba la barra solo para esta línea.
+  Ahora se mantiene ≥ 0,369 para adoptar y se propone la segunda selección final.
+- **Arreglado:** la cuenta (rango 2 → r 0,5, central +0,0035; techo +0,015; sesgo por dependencia; probabilidad de
+  0 aciertos públicos), la regla del paso 1 (controles, aceleración mínima, tipo de GPU), el tiempo (tamaño del test
+  oculto, guarda de 1,5 × el espectro más lento), los huecos del paso 2 (tokenizador, Python 3.13, entorno aislado,
+  ensayo sin internet, inyección de fallos, deduplicación), P0b (solo negativos), cómo cuenta una parada (fallo 2 de
+  2), report A = 243 moléculas.
