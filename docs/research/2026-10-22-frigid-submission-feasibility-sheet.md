@@ -279,3 +279,19 @@ Kernel `alherma7/casmi2026-frigid-np-run` v3 (59 min, 2 × Tesla T4 en la sesió
 - **Anotado, sin cambiar:** si FRIGID no encuentra ninguna molécula con la fórmula, su primera propuesta es la de
   relleno (otra fórmula); se mantiene como en lo medido. El orden de los espectros cambia el estado aleatorio: el 3/4
   es una expectativa, no reproducible exacto.
+
+## Ensayo del paso 2 (2026-10-22): funciona de punta a punta
+
+- Kernel de entorno `casmi2026-frigid-env` v1 (24 min en cola, 5 min de ejecución): 27 paquetes como ruedas cp313
+  (numpy 1.26.4 incluido, versiones medidas comprobadas), todo se resuelve sin red, FRIGID en `d242a2c`, tokenizador
+  sin enlaces simbólicos (carga sin red), RDKit del calificador cp313; 92 MB. Salida en `data/external/frigid_env_out/`.
+- **Ensayo** `casmi2026-frigid-submission` v1 (GPU, sin internet, 29 min): parte v43 1.339 s; 400 moléculas con
+  puntuación, 358 elegibles; instalación sin red 58 s; FRIGID 73 / 38 / 81 s en las 3 moléculas del commit (10, 12 y 6
+  coincidencias de fórmula); fusión: 3 filas cambiadas, 0 rechazadas; en las 3, rangos 1–2 intactos, la propuesta en
+  el 3 y el resto desplazado uno; las otras 397 filas idénticas byte a byte. Salida en `data/external/frigid_rehearsal_out/`.
+- **Efecto de la imagen:** la parte v43 en la imagen de GPU frente al kernel de CPU (v45 = configuración v43, 36 min,
+  salida en `data/external/v43_cpu_out/`): rango 1 idéntico en las 400; 37 filas con otro orden a partir del rango
+  2–24 (casi siempre ≥ 5). Probablemente empates casi exactos que otras versiones de librerías (Python 3.13) ordenan
+  distinto. En el test oculto, con más moléculas de Clase 2/3 y puntuaciones más apretadas, puede pesar más. **Para no
+  mezclar ese efecto con FRIGID:** interruptor `FRIGID_SKIP` = el mismo kernel de GPU sin generación, como línea base
+  en el LB.

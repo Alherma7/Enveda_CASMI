@@ -144,6 +144,9 @@ RANKER_POP = 0.15  # v43, LB 0.369 (2026-10-17): adopted (>= 0.363), new referen
 # sure about until FRIGID_DEADLINE and put each first proposal at rank FRIGID_RANK. Any failure leaves the v43 file
 # untouched. The commit run (dummy test) does FRIGID_COMMIT_N molecules only; the hidden rerun uses the clock.
 FRIGID_RANK, FRIGID_COMMIT_N = 3, 3
+# True = the GPU-image baseline: same kernel, same image, v43 on the CPU, no generation (isolates the image's effect on
+# the lists: on the dummy test 37 of 400 rows differ from the CPU kernel below rank 1, rank 1 identical)
+FRIGID_SKIP = False
 FRIGID_DEADLINE = T_START + 8 * 3600 + 20 * 60
 VIEWS, FP_NAME = RUNS[RUN]
 params = channel2.SHIPPED_PARAMS if V_PROBE is None else dataclasses.replace(channel2.SHIPPED_PARAMS, v=V_PROBE)
@@ -340,7 +343,9 @@ def frigid_stage():
                    env=env, cwd=str(package_root), check=True)
 
 
-if FRIGID:
+if FRIGID and FRIGID_SKIP:
+    print("[frigid] FRIGID_SKIP: GPU-image baseline, v43 lists only", flush=True)
+elif FRIGID:
     try:
         frigid_stage()
     except Exception as exc:  # noqa: BLE001  the v43 submission.csv stays as written above
