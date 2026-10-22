@@ -295,3 +295,20 @@ Kernel `alherma7/casmi2026-frigid-np-run` v3 (59 min, 2 × Tesla T4 en la sesió
   distinto. En el test oculto, con más moléculas de Clase 2/3 y puntuaciones más apretadas, puede pesar más. **Para no
   mezclar ese efecto con FRIGID:** interruptor `FRIGID_SKIP` = el mismo kernel de GPU sin generación, como línea base
   en el LB.
+
+## Paso 3: pre-registro de las sondas (2026-10-22, antes de enviar)
+
+Cuota de GPU al empezar: 25 h 58 min de 30 h (usuario). Referencia v43 = 0,369.
+
+- **Sonda B** (`casmi2026-frigid-submission` con `FRIGID_SKIP = True`: misma imagen de GPU, v43 en la CPU, sin
+  generación). Predicción 0,364–0,374. Si |B − 0,369| ≤ 0,004 el efecto de la imagen se da por nulo; si no, F se
+  compara con B.
+- **Sonda F** (mismo kernel con FRIGID: ~7 h 30 de generación en la re-ejecución oculta, ~180–190 moléculas a
+  ~125 s). Predicción B + 0,000 a B + 0,010 (caso central +0,004 ≈ media molécula pública: lo más probable es que el LB
+  público no lo distinga).
+  - **Nueva referencia** solo si F ≥ max(0,369, B) con al menos una molécula pública ganada (barra de siempre,
+    medida contra B por el efecto de la imagen).
+  - **Segunda selección final** si F está entre B − 0,008 y esa barra.
+  - **Fallo** (línea FRIGID cerrada, 2 de 2) si F < B − 0,008 (más de una molécula pública perdida).
+  - Se registran: moléculas procesadas, tiempo por espectro en el test oculto y si la ejecución terminó en plazo
+    (`[frigid] total` en el log no se ve en la re-ejecución; se infiere de que el envío puntúe).
