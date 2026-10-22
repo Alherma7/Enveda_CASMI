@@ -43,7 +43,10 @@ def run(cmd, **kw):
 # 1. code + dependencies (no ms-pred: FRIGID-base needs no ICEBERG)
 Path("/kaggle/tmp").mkdir(exist_ok=True)
 if not REPO.exists():
-    run(["git", "clone", "--depth", "1", "https://github.com/coleygroup/FRIGID", str(REPO)])
+    run(["git", "clone", "https://github.com/coleygroup/FRIGID", str(REPO)])
+# pinned: upstream 5d879f9 (2026-10-21) switched to a new MIST checkpoint format that rejects our Zenodo 19685145
+# checkpoints; d242a2c is the commit the premise run and the token-model kernel used
+run(["git", "-C", str(REPO), "checkout", "-q", "d242a2c06d671e0fb6fbc1a5b31f0e19e24b456d"])
 run("git -C /kaggle/tmp/FRIGID log -1 --format=%H")
 run([sys.executable, "-m", "pip", "install", "-q", "--retries", "10", "--timeout", "120", "rdkit", "safe-mol==0.1.13", "datamol", "transformers==4.52.4",
      "datasets==2.18.0", "lightning==2.5.1", "hydra-core==1.3.2", "omegaconf==2.3.0", "bionemo-moco==0.0.2.1",
