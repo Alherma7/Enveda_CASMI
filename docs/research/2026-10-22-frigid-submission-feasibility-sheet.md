@@ -226,3 +226,56 @@ Kernel `alherma7/casmi2026-frigid-np-run` v3 (59 min, 2 × Tesla T4 en la sesió
 - **Condición del usuario (≥ +0,003): cumplida** → siguiente = paso 2 (construcción). Advertencias que siguen en pie:
   h no está medido en Clase 3 real (es lo que más mueve la cuenta) y el tiempo por espectro en el test oculto, con
   moléculas más grandes, puede ser mayor (menos N).
+
+## Paso 2: diseño construido (2026-10-22, antes de revisión y de ejecutar)
+
+- **`src/channel2.py` / `src/submission.py`:** argumento opcional `diagnostics` que guarda, por molécula, la mayor
+  puntuación cruda del ranker (el selector de P0c). Sin él, nada cambia (test nuevo: mismo orden con y sin él).
+- **`src/frigid_stage.py`** (entorno de la tubería): `select` ordena por esa puntuación ascendente las moléculas con
+  [M+H]+ (el de más picos) y una fórmula neutra válida para MIST entre nuestros 3 primeros candidatos; `write_inputs`
+  escribe la carpeta de FRIGID (comprobado: mismos picos y misma anotación que la ejecución medida, salvo el 7.º
+  decimal de las intensidades por el redondeo del `.ms` usado en la comprobación); `merge` pone la primera propuesta
+  de FRIGID en el rango 3 (si su clave de la métrica ya está en los rangos 1–2 no hace nada; si está más abajo la
+  sube) y reescribe `submission.csv` de forma atómica solo si cambia algo y pasan las comprobaciones de formato.
+  9 tests.
+- **`src/frigid_driver.py`** (entorno de FRIGID, subproceso): los mismos pasos que `benchmark_spec2mol.py` en una GPU
+  (codificador → huella binarizada → `generate_with_formula_filter` con el modelo de longitudes, semilla 42, 10/150),
+  pero carga los modelos una vez, sigue el orden del selector, solo empieza un espectro si quedan ≥ 1.200 s (el más
+  lento del paso 1: 419 s) y escribe cada resultado al momento. Comprobado en el código de FRIGID: las propuestas se
+  ordenan por similitud con la huella **predicha**, nunca con la verdad (sin fuga en las medidas del 10-21/10-22).
+- **Kernel `alherma7/casmi2026-frigid-env`** (`kaggle/frigid_env/`, GPU con internet, ~10 min): instala como el
+  kernel medido, apunta qué paquetes añadió o cambió (pip freeze antes/después), descarga esas versiones como ruedas,
+  empaqueta FRIGID en `d242a2c` y guarda el tokenizador SAFE de Hugging Face; comprueba que todo se resuelve sin red.
+- **Kernel `alherma7/casmi2026-frigid-submission`** (`kaggle/frigid_submission/`, GPU sin internet): el script de v43
+  con la etapa FRIGID, que se enciende sola si el entorno está montado. Orden: v43 escribe `submission.csv` → entradas
+  de FRIGID → instalación sin red en el sistema (baja numpy a 1.26; la tubería ya terminó) → generación y fusión en
+  subprocesos nuevos → plazo 8 h 20 desde el arranque, con tiempo máximo en el subproceso. Cualquier excepción deja el
+  `submission.csv` de v43. **Ejecución de commit (test de prueba): solo 3 moléculas** (`KAGGLE_IS_COMPETITION_RERUN`
+  ausente) = ensayo sin internet barato (~1,3 h de GPU); la re-ejecución sobre el test oculto usa el reloj.
+- **Desviación de la revisión anterior:** no se instala en una carpeta aislada (`--target`) sino en el sistema
+  después de que v43 haya escrito su fichero, porque es exactamente la instalación probada en los kernels medidos y
+  todo lo que corre después lo hace en procesos nuevos.
+
+### Paso 2: enmiendas tras la revisión del código (2026-10-22, antes de ejecutar)
+
+- **Bloqueante, arreglado:** la imagen de GPU es Python 3.13 y la rueda de RDKit del calificador solo estaba en cp312
+  → el kernel habría muerto sin `submission.csv`. El kernel de entorno descarga también `rdkit==2026.3.3` cp313 y
+  `ensure_rdkit` busca exactamente esa versión para la Python en uso (nunca la RDKit de FRIGID).
+- **Bloqueante, arreglado:** la fusión importaba `src.evaluate`, que exige la RDKit del calificador; tras instalar
+  FRIGID (RDKit 2026.09.1) habría fallado siempre y se habría enviado v43 sin avisar. Ahora `frigid_stage` tiene su
+  propia clave de la métrica sin esa comprobación (solo decide qué SMILES son repetidos; el calificador recalcula).
+- **Arreglado:** la parte v43 corre en la CPU también en el kernel de GPU (`CUDA_VISIBLE_DEVICES=""`; FPNet en CUDA usa
+  fp16 y daría otras listas); el subproceso de FRIGID recupera la GPU. Se guarda `submission_v43.csv` antes de la
+  fusión: en el ensayo se compara con la salida del kernel de CPU (tienen que coincidir; las versiones de lightgbm /
+  pandas de la imagen 3.13 pueden diferir).
+- **Arreglado:** caché del tokenizador copiada sin enlaces simbólicos (y comprobado); la comprobación sin red usa
+  `pip download --no-index` (el `--dry-run` no miraba la carpeta); versiones medidas fijadas y comprobadas (numpy
+  1.26.4, sklearn 1.6.1, ngboost 0.3.12, transformers 4.52.4, rdkit 2026.09.1, torch sin cambiar); el marcador guarda
+  Python y torch y el envío los compara antes de instalar; el conductor comprueba las versiones del modelo de
+  longitudes.
+- **Arreglado:** una fila inválida ya no tumba toda la fusión (se queda con su lista v43 y se cuenta); se ignora una
+  última línea cortada por un `kill`; fórmulas solo con los elementos de FRIGID (C, O, P, N, S, Cl, F, H); sin
+  moléculas elegibles no se instala nada.
+- **Anotado, sin cambiar:** si FRIGID no encuentra ninguna molécula con la fórmula, su primera propuesta es la de
+  relleno (otra fórmula); se mantiene como en lo medido. El orden de los espectros cambia el estado aleatorio: el 3/4
+  es una expectativa, no reproducible exacto.

@@ -7,10 +7,21 @@ Runs offline. The project's `src/` package comes from the private
 """
 import dataclasses
 import glob
+import os
 import shutil
+import subprocess
 import sys
 import time
 from pathlib import Path
+
+T_START = time.time()
+# FRIGID stage (docs/research/2026-10-22-frigid-submission-feasibility-sheet.md, step 2): on only when the offline FRIGID
+# environment (kernel alherma7/casmi2026-frigid-env) is mounted, i.e. in kaggle/frigid_submission/ (GPU); the CPU kernel
+# of this folder never runs it. The v43 part then runs on the CPU exactly as in the CPU kernel (FPNet on CUDA uses fp16
+# autocast and would give other lists); only the FRIGID subprocess gets the GPU back.
+FRIGID = bool(glob.glob("/kaggle/input/**/frigid_env_marker.txt", recursive=True))
+if FRIGID:
+    os.environ["CUDA_VISIBLE_DEVICES"] = ""
 
 
 def find_one(pattern: str) -> Path:
@@ -129,6 +140,11 @@ TOP_K = None
 # alherma7/casmi2026-popularity, pool_popularity.parquet from scripts/build_pubchem_popularity.py): order by
 # z(ranker) + ISDB term + RANKER_POP * (log(1 + substances) + log(1 + PubMed articles)). None = v42.
 RANKER_POP = 0.15  # v43, LB 0.369 (2026-10-17): adopted (>= 0.363), new reference; None = v42 (0.363)
+# FRIGID stage (see the top): after the v43 submission.csv is written, generate for the molecules the ranker is least
+# sure about until FRIGID_DEADLINE and put each first proposal at rank FRIGID_RANK. Any failure leaves the v43 file
+# untouched. The commit run (dummy test) does FRIGID_COMMIT_N molecules only; the hidden rerun uses the clock.
+FRIGID_RANK, FRIGID_COMMIT_N = 3, 3
+FRIGID_DEADLINE = T_START + 8 * 3600 + 20 * 60
 VIEWS, FP_NAME = RUNS[RUN]
 params = channel2.SHIPPED_PARAMS if V_PROBE is None else dataclasses.replace(channel2.SHIPPED_PARAMS, v=V_PROBE)
 if FP_MAX_LIB is not None:
@@ -150,7 +166,9 @@ def ensure_rdkit():
     import subprocess
 
     if importlib.util.find_spec("rdkit") is None:  # the Kaggle image has no RDKit; the wheel ships in casmi2026-mist
-        wheel = find_one("rdkit-*.whl")
+        # the grader's pinned version (src/config.py RDKIT_VERSION_REQUIRED) for this Python: cp312 in casmi2026-mist
+        # (CPU image), cp313 in casmi2026-frigid-env (GPU image); never FRIGID's own RDKit wheel
+        wheel = find_one(f"rdkit-2026.3.3-cp{sys.version_info[0]}{sys.version_info[1]}-*.whl")
         subprocess.run([sys.executable, "-m", "pip", "install", "--no-index", "--no-deps", str(wheel)], check=True)
 
 
@@ -244,6 +262,7 @@ frame = submission.build_channel2_submission(
     **({"metric_dedup": True} if METRIC_DEDUP else {}),  # the argument exists only in src versions after 2026-10-12
     **({"popularity_path": find_one("pool_popularity.parquet")} if RANKER_POP is not None else {}),
     **({"pubchem_pop_path": pubchem_pop_path} if PUBCHEM_POP is not None else {}),
+    **({"diagnostics": (frigid_diag := {})} if FRIGID else {}),
 )
 if TOP_K is not None:
     frame["smiles"] = frame["smiles"].str.split(";").str[:TOP_K].str.join(";")
@@ -253,3 +272,77 @@ frame.to_csv("/kaggle/working/submission.csv", index=False)
 guesses = frame["smiles"].str.count(";") + 1
 print(f"wrote {len(frame):,} rows; guesses per molecule min={guesses.min()} max={guesses.max()}")
 print(frame.head())
+
+
+def frigid_stage():
+    """Feasibility sheet, step 2. Inputs are written with the pipeline's own environment; then FRIGID's offline
+    environment is installed into the system (it downgrades numpy: nothing of the pipeline runs after this point) and
+    both the generation and the merge run in fresh subprocesses."""
+    import pandas as pd
+
+    from src import frigid_stage as fs
+    from src import mist_model
+
+    import gc
+
+    import torch
+
+    rerun = bool(os.environ.get("KAGGLE_IS_COMPETITION_RERUN"))
+    env_dir = find_one("frigid_env_marker.txt").parent
+    marker = dict(line.split(" ", 1) for line in (env_dir / "frigid_env_marker.txt").read_text().splitlines())
+    here = {"python": sys.version.split()[0], "torch": torch.__version__}
+    if any(marker[k] != v for k, v in here.items()):  # the wheels were built for another image
+        raise RuntimeError(f"FRIGID environment built for {marker}, image has {here}")
+    test_df = pd.read_parquet(find_one("test.parquet"))
+    selected = fs.select(test_df, frigid_diag, frame,
+                         valid_formula=lambda f: fs.frigid_formula_ok(f) and mist_model.has_valid_els(f))
+    inputs = Path("/kaggle/tmp/frigid_inputs")
+    order = fs.write_inputs(selected, inputs)
+    print(f"[frigid] rerun {rerun}; {len(frigid_diag)} molecules scored, {len(selected)} selectable, {len(order)} "
+          f"written; first top_raw {order['top_raw'].head(3).round(3).tolist()}", flush=True)
+    del test_df
+    gc.collect()
+    if order.empty:
+        print("[frigid] nothing to generate", flush=True)
+        return
+    repo = Path("/kaggle/tmp/FRIGID")
+    repo.mkdir(parents=True, exist_ok=True)
+    subprocess.run(["tar", "-xzf", str(env_dir / "FRIGID.tar.gz"), "-C", str(repo)], check=True)
+    t = time.time()
+    subprocess.run([sys.executable, "-m", "pip", "install", "-q", "--no-index", "--no-deps", "--find-links",
+                    str(env_dir / "wheels"), "-r", str(env_dir / "frigid_requirements.txt")], check=True)
+    subprocess.run([sys.executable, "-m", "pip", "uninstall", "-y", "-q", "jax", "jaxlib", "tensorflow", "tf-keras",
+                    "flax"], check=False)
+    patch = ("import importlib.util; from pathlib import Path; p = Path(importlib.util.find_spec('safe').origin); "
+             "t = p.read_text(); line = 'from .converter import SAFEConverter, decode, encode'; "
+             "t.splitlines()[-1:] == [line] or p.write_text(''.join(f'# {x}\\n' for x in t.splitlines()) + line + '\\n')")
+    subprocess.run([sys.executable, "-c", patch], check=True)  # env/fix_safe_imports.sh, as in kaggle/frigid_np/
+    hf = Path("/kaggle/tmp/hf")
+    if not hf.exists():
+        shutil.copytree(env_dir / "hf", hf)
+    print(f"[frigid] offline install {time.time() - t:.0f}s", flush=True)
+    env = {**{k: v for k, v in os.environ.items() if k != "CUDA_VISIBLE_DEVICES"}, "USE_TF": "0", "USE_JAX": "0", "USE_FLAX": "0", "USE_TORCH": "1",
+           "TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD": "1", "HF_HOME": str(hf), "HF_HUB_OFFLINE": "1",
+           "TRANSFORMERS_OFFLINE": "1", "HF_DATASETS_OFFLINE": "1"}
+    proposals = Path("/kaggle/working/frigid_proposals.csv")
+    driver = [sys.executable, str(package_dir / "frigid_driver.py"), "--repo", str(repo), "--inputs", str(inputs),
+              "--mist", str(find_one("casmi2026-frigid-setup/mist_msg.pt")),  # the copy the measured runs used
+              "--dlm", str(find_one("casmi2026-frigid-setup/DLM.ckpt")),
+              "--token-model", str(find_one("token_model.joblib")), "--deadline", str(FRIGID_DEADLINE),
+              "--out", str(proposals)] + ([] if rerun else ["--limit", str(FRIGID_COMMIT_N)])
+    try:  # a hang must not run into Kaggle's limit: the timeout ends it, the proposals written so far still count
+        subprocess.run(driver, env=env, check=False, timeout=max(FRIGID_DEADLINE - time.time() + 900, 60))
+    except subprocess.TimeoutExpired:
+        print("[frigid] driver timed out", flush=True)
+    shutil.copy("/kaggle/working/submission.csv", "/kaggle/working/submission_v43.csv")  # rehearsal: diff vs CPU kernel
+    subprocess.run([sys.executable, "-m", "src.frigid_stage", "merge", "--submission", "/kaggle/working/submission.csv",
+                    "--proposals", str(proposals), "--order", str(inputs / "order.csv"), "--rank", str(FRIGID_RANK)],
+                   env=env, cwd=str(package_root), check=True)
+
+
+if FRIGID:
+    try:
+        frigid_stage()
+    except Exception as exc:  # noqa: BLE001  the v43 submission.csv stays as written above
+        print(f"[frigid] stage failed, v43 submission kept: {exc!r}", flush=True)
+    print(f"[frigid] total {time.time() - T_START:.0f}s", flush=True)

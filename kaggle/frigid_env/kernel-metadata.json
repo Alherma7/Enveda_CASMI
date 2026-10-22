@@ -1,0 +1,14 @@
+{
+  "id": "alherma7/casmi2026-frigid-env",
+  "title": "casmi2026-frigid-env",
+  "code_file": "frigid_env.py",
+  "language": "python",
+  "kernel_type": "script",
+  "is_private": true,
+  "enable_gpu": true,
+  "enable_tpu": false,
+  "enable_internet": true,
+  "dataset_sources": [],
+  "competition_sources": [],
+  "kernel_sources": []
+}

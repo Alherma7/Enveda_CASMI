@@ -206,6 +206,22 @@ def test_model_path_without_fpnet_logits_and_empty_molecule(tmp_path):
     assert channel2.predict_channel2(query, pool, index, {}, channel2.Channel2Params(), model=model)["m1"] == []
 
 
+def test_diagnostics_record_the_top_raw_score_without_changing_the_order(tmp_path):
+    from src import ranker
+
+    pool, index, query = _setup(tmp_path)
+    model = _fp_model()
+    plain = channel2.predict_channel2(query, pool, index, {}, channel2.Channel2Params(), model=model)
+    diag = {}
+    traced = channel2.predict_channel2(query, pool, index, {}, channel2.Channel2Params(), model=model, diagnostics=diag)
+    assert traced == plain and set(diag) == {"m1"}
+    evidence = channel2.gather_evidence(query, pool, index, channel2.Channel2Params())
+    arrays = channel2.candidate_arrays(evidence, pool, index, {}, channel2.Channel2Params())
+    from src import ranker_features
+    feats = ranker_features.candidate_features(arrays, evidence.target_mass, 1, channel2.Channel2Params())
+    assert np.isclose(diag["m1"]["top_raw"], ranker.predict(model, feats).max())
+
+
 def test_fp_term_z_without_mist_is_todays_fpnet_term():
     fp = np.array([3.0, 1.0, 2.0, 5.0])
     assert np.array_equal(channel2.fp_term_z(fp, None), channel2.standardize(fp))

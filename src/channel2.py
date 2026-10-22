@@ -295,8 +295,10 @@ def rank_evidence(
     simlib_fn=None,
     isdb_sims_fn=None,
     popularity: dict | None = None,
+    diag: dict | None = None,
 ) -> list[str]:
-    """`simlib_fn(keys) -> term`: the ISDB library term (`src.simlib`; formula only, weighted by params.u).
+    """`diag`: filled with {"top_raw": the highest raw ranker score} on the ranker path (FRIGID's selector,
+    `src.frigid_stage`); nothing else changes. `simlib_fn(keys) -> term`: the ISDB library term (`src.simlib`; formula only, weighted by params.u).
     `isdb_sims_fn(keys) -> uncentred ISDB similarities` (NaN = uncovered): added to the gate-free ranker's
     standardized score with weight params.ranker_u (second-engine sheet 2026-10-06, ISDB step 1).
     Without `model`: the shipped formula (unchanged). With a trained ranker (sub-project C):
@@ -324,6 +326,8 @@ def rank_evidence(
             return []
         feats = ranker_features.candidate_features(arrays, evidence.target_mass, n_spectra, params)
         scores = ranker.predict(model, feats)
+        if diag is not None:
+            diag["top_raw"] = float(np.max(scores))
         if params.ranker_u:
             if not with_libagg or isdb_sims_fn is None:
                 raise ValueError("params.ranker_u needs a gate-free ranker and the ISDB library")
@@ -390,8 +394,10 @@ def predict_channel2(
     lib_details: dict | None = None,
     simlib=None,
     popularity: dict | None = None,
+    diagnostics: dict | None = None,
 ) -> dict[str, list[str]]:
-    """`fp_view_logits`: {view: {molecule_id: z}} per FPNet view, for the evidence ranker. `lib_details`:
+    """`diagnostics`: if given, {molecule_id: {"top_raw": ...}} is filled for the ranker path (`rank_evidence`).
+    `fp_view_logits`: {view: {molecule_id: z}} per FPNet view, for the evidence ranker. `lib_details`:
     {molecule_id: channel1.LibraryDetail} for the gate-free ranker. `simlib`: a `simlib.SimLibrary` / `MultiLibrary`, the
     ISDB term (used when params.u > 0, or by a gate-free ranker when params.ranker_u > 0)."""
     ranked = {}
@@ -413,5 +419,6 @@ def predict_channel2(
             simlib_fn=None if simlib is None or not params.u else _simlib_fn(simlib, molecule_rows),
             isdb_sims_fn=_isdb_sims_fn(simlib, molecule_rows) if ranker_isdb else None,
             popularity=popularity,
+            diag=None if diagnostics is None else diagnostics.setdefault(molecule_id, {}),
         )
     return ranked
