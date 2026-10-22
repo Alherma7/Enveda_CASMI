@@ -193,3 +193,17 @@ medido en Clase 3 real (con h 0,05 la vía no gana nada). El paso 1 es la palanc
 el caso central sube a ~+0,004. **Propuesta para el usuario:** hacer el paso 1 (~1 h de GPU) y no construir (paso 2)
 salvo que, con su N, el caso central llegue a ≥ +0,003; si no, cerrar la línea (fallo 2 de 2). Este umbral es nuevo y
 más estricto que el de la hoja; lo decide el usuario.
+
+## Paso 1: enmiendas tras la revisión del código (2026-10-22, antes de subir)
+
+- **Bloqueante, arreglado:** sin `--n-gpus`. En `d242a2c` el camino de varias GPU desempaqueta 7 de los 8 valores que
+  devuelve la generación: cada proceso muere y el principal espera para siempre (habría quemado cuota hasta el límite
+  de 12 h). La velocidad se mide en una GPU, que es además lo que el envío puede reproducir.
+- **Arreglado, la regla cuenta top-1:** el envío inserta solo la primera propuesta (`pred_smiles_1`, ordenada por
+  similitud con la huella), así que la regla pasa a ser: conserva ≥ 3 de los 4 top-1 no vistos (np_004, np_011,
+  np_016, np_018) **y** ≥ 5 de los 6 top-1 de control **y** ≥ 40 % más rápido en los no vistos. El top-25 se registra
+  solo como información. Con 10 propuestas por espectro, "top-25" es en la práctica top-10.
+- **Coste real:** la ejecución v2 tardó 2,4 h; con un 40 % menos, ~1,5 h de GPU (no ~1 h).
+- **Condición del usuario (2026-10-22):** se construye el envío (paso 2) solo si, con la N que salga de esta velocidad
+  (espectros en ~6,5 h a los segundos por espectro de los no vistos), el caso central llega a ≥ +0,003; si no, línea
+  FRIGID cerrada (fallo 2 de 2).

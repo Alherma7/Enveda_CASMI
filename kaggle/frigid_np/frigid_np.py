@@ -19,8 +19,18 @@ from pathlib import Path
 # torch >= 2.6 defaults torch.load to weights_only=True, FRIGID's loaders predate that
 os.environ.update({"USE_TF": "0", "USE_JAX": "0", "USE_FLAX": "0", "USE_TORCH": "1",
                    "TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD": "1"})
-FORMULA_MATCHES, MAX_ATTEMPTS = 30, 300
+# STEP1 (docs/research/2026-10-22-frigid-submission-feasibility-sheet.md, paso 1): the faster configuration on the same 30
+# spectra; False = the 2026-10-21 run (v2: 30 / 300, 5 of 20 unseen and 7 of 10 controls in the top-25)
+STEP1 = True
+FORMULA_MATCHES, MAX_ATTEMPTS = (10, 150) if STEP1 else (30, 300)
 BUDGET = 3 * 3600  # sheet: hard stop at 3 h
+V2_HITS = {"unseen": {"np_004", "np_011", "np_014", "np_016", "np_018"},  # frigid_scores_*.csv of v2
+           "control": {"np_020", "np_022", "np_024", "np_025", "np_027", "np_028", "np_029"}}
+V2_TOP1 = {"unseen": {"np_004", "np_011", "np_016", "np_018"},  # the submission inserts only pred_smiles_1
+           "control": {"np_020", "np_024", "np_025", "np_027", "np_028", "np_029"}}
+V2_SECONDS = {"unseen": 334.0, "control": 155.0}  # per spectrum, v2 log
+# no --n-gpus: at d242a2c the multi-GPU worker unpacks 7 of the 8 values generate_with_formula_filter returns, every
+# worker dies and the main process waits forever on its result queue
 WORK = Path("/kaggle/working")
 REPO, DATA = Path("/kaggle/tmp/FRIGID"), Path("/kaggle/tmp/data")
 T0 = time.time()
@@ -66,6 +76,10 @@ run([sys.executable, "-c", "import sys; sys.path.insert(0, '/kaggle/tmp/FRIGID/s
      "rdkit; from dlm.sampler import Sampler; from mist.models import SpectraEncoderGrowing; print('FRIGID imports OK', "
      "torch.__version__, torch.cuda.is_available(), transformers.__version__, rdkit.__version__)"])
 GPU = __import__("torch").cuda.is_available()
+N_GPUS = __import__("torch").cuda.device_count() if GPU else 0
+if GPU:
+    run("nvidia-smi --query-gpu=name,memory.total --format=csv")
+log(f"GPUs: {N_GPUS}")
 
 # 2. checkpoints: output of the CPU kernel alherma7/casmi2026-frigid-setup (downloaded once from Zenodo 19685145)
 mist = [Path(p) for p in glob.glob("/kaggle/input/**/mist_msg.pt", recursive=True)]
@@ -175,7 +189,9 @@ def group_stage(group, tag):
                  ).to_csv(split, sep="\t", index=False)
     t = time.time()
     res = stage(None, tag, split)
-    log(f"{tag}: {time.time() - t:.0f}s for {len(res)} spectra ({(time.time() - t) / max(len(res), 1):.0f} s each)")
+    secs = (time.time() - t) / max(len(res), 1)
+    log(f"{tag}: {time.time() - t:.0f}s for {len(res)} spectra ({secs:.0f} s each)")
+    res.attrs["seconds"] = secs
     return res
 
 
@@ -200,3 +216,15 @@ unseen = group_stage("unseen", "unseen")
 pd.concat([control, unseen], ignore_index=True).to_csv(WORK / "frigid_scores_full.csv", index=False)
 log(f"RULE (sheet): pass if >= 3 of 20 unseen in the top-25 -> {'PASS' if hits(unseen) >= 3 else 'FAIL'} "
     f"({hits(unseen)} of {len(unseen)}; top-1 {hits(unseen, 1)}, top-10 {hits(unseen, 10)})")
+if STEP1:  # paso 1 rule (amended): keep >= 3 of the 4 unseen top-1 AND >= 5 of the 6 control top-1 AND >= 40 % faster
+    pairs = (("unseen", unseen), ("control", control))
+    kept25 = {g: set(r.loc[r["rank"].notna() & (r["rank"] <= 25), "spec"]) & V2_HITS[g] for g, r in pairs}
+    kept1 = {g: set(r.loc[r["rank"] == 1, "spec"]) & V2_TOP1[g] for g, r in pairs}
+    new1 = {g: sorted(set(r.loc[r["rank"] == 1, "spec"]) - V2_TOP1[g]) for g, r in pairs}
+    speed = {g: 1 - r.attrs["seconds"] / V2_SECONDS[g] for g, r in pairs}
+    ok = len(kept1["unseen"]) >= 3 and len(kept1["control"]) >= 5 and speed["unseen"] >= 0.40
+    log(f"STEP1 top-1 kept unseen {sorted(kept1['unseen'])} ({len(kept1['unseen'])}/4), control "
+        f"{len(kept1['control'])}/6; new top-1 {new1}; top-25 kept unseen {len(kept25['unseen'])}/5, control "
+        f"{len(kept25['control'])}/7; seconds per spectrum unseen {unseen.attrs['seconds']:.0f} (faster by "
+        f"{speed['unseen']:.0%}), control {control.attrs['seconds']:.0f} ({speed['control']:.0%}) -> "
+        f"{'ADOPT fast config' if ok else 'KEEP 30/300'}")
