@@ -207,3 +207,22 @@ más estricto que el de la hoja; lo decide el usuario.
 - **Condición del usuario (2026-10-22):** se construye el envío (paso 2) solo si, con la N que salga de esta velocidad
   (espectros en ~6,5 h a los segundos por espectro de los no vistos), el caso central llega a ≥ +0,003; si no, línea
   FRIGID cerrada (fallo 2 de 2).
+
+## Resultado del paso 1 (2026-10-22): configuración rápida adoptada; condición del usuario cumplida
+
+Kernel `alherma7/casmi2026-frigid-np-run` v3 (59 min, 2 × Tesla T4 en la sesión, se usó una). Salida en
+`data/external/frigid_np_step1_out/`.
+
+- **Regla del paso 1:** top-1 conservados 3 de 4 no vistos (np_004, np_011, np_016; se pierde np_018) y 5 de 6
+  controles; ningún top-1 nuevo; **125 s por espectro en los no vistos (63 % más rápido)**, 69 s en los controles →
+  **se adopta 10/150.** Top-25 (informativo): 3 de 5 no vistos, 6 de 7 controles.
+- **Cuenta rehecha** (`scripts/frigid_feasibility_step1_recount.py`, salida `data/processed/frigid_feasibility/step1_recount.txt`):
+  N = 6,5 h / 125 s = **187 espectros (47 % del test)**; con esa profundidad el selector coge moléculas menos difíciles,
+  así que s, f y el coste se vuelven a medir: a 47 % s 0,70, f 0,82, coste de una inserción errónea en rango 3 −0,012
+  por molécula. h se rebaja en proporción a lo perdido (0,10 × 3/4 = 0,075).
+  **Caso central (h 0,075, p3 0,5, rango 3): +0,0042** (+0,0035 si el selector se queda en el 25 %; +0,0039 a 65 %).
+  Con h 0,05: +0,0012–0,0019. Con h 0,15: +0,010–0,011. El rango 3 sigue siendo el mejor o casi en todos los casos; el
+  rango 1 pierde salvo con h alto.
+- **Condición del usuario (≥ +0,003): cumplida** → siguiente = paso 2 (construcción). Advertencias que siguen en pie:
+  h no está medido en Clase 3 real (es lo que más mueve la cuenta) y el tiempo por espectro en el test oculto, con
+  moléculas más grandes, puede ser mayor (menos N).
