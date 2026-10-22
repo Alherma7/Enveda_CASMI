@@ -153,3 +153,43 @@ cuando lleguemos.
   oculto, guarda de 1,5 × el espectro más lento), los huecos del paso 2 (tokenizador, Python 3.13, entorno aislado,
   ensayo sin internet, inyección de fallos, deduplicación), P0b (solo negativos), cómo cuenta una parada (fallo 2 de
   2), report A = 243 moléculas.
+
+## Resultado del paso 0 (2026-10-22): pasa por la letra de la regla, en el límite
+
+`scripts/frigid_feasibility_step0.py` (20 s) y `scripts/frigid_feasibility_insert_curve.py`; salida en
+`data/processed/frigid_feasibility/` (`step0.json`, `step0_groups.parquet`, `insert_curve.txt`). Comprobado antes de
+leer: las filas fuera de pliegue casan 1:1 con las de `parts/` (molécula, etiqueta, `fp_raw`, error de masa);
+`formula_score` es el nombre de una puntuación combinada, no la fórmula molecular; el error de masa de la verdad
+nunca es 0 (masas medidas, mediana 1,5 ppm) → no hay fuga de la fórmula verdadera.
+
+- **P0a, fórmula (T = 0,7, cuarto del selector):** (i) **73,9 % [64,3, 83,1]**, (ii) 81,4 % [71,5, 90,0]. En todo
+  report A 90,2 % / 94,5 %. Quitar vecinos casi no cambia nada (T 0,6: 77,2 %; solo la verdad: 76,9 %): en estas
+  listas casi no hay candidatos con Tanimoto ≥ 0,6 a la verdad; lo que baja la cifra es el selector (moléculas
+  difíciles), no los vecinos. Por encima de la predicción (45–70 %). **Sigue con 1 fórmula (≥ 60 %).**
+- **P0b, [M+H]+:** 84,0 % de las 250 moléculas de np-examples tienen un [M+H]+; 7,2 % solo negativos. **Pasa
+  (≥ 40 %).** Cubre ~336 de 400 → N lo limita el tiempo, no la cobertura.
+- **P0c, selector (fuera de pliegue):** en el 25 % de puntuación más baja nuestro top-1 falla en el **78,3 %
+  [69,6, 85,8]** (17 %: 85,1 %; todos: 51,4 %). s = 0,78, como se supuso (0,8).
+- **P0d, inserción, el dato que cambia la cuenta:** insertar una propuesta **errónea** cuesta, por molécula elegida:
+  rango 1 −0,154, **rango 2 −0,046**, rango 3 −0,015, rango 5 −0,003, rango 10 −0,0005. En el cuarto elegido la verdad
+  está en el rango 2–5 en el 36 % de los casos, así que desplazarla duele. Aplicado al 17,5 % del test, el rango 2
+  costaría ≈ −0,008 si FRIGID fallase siempre: **el criterio de la hoja (rango 2, coste ≥ −0,003) falla**; el rango 3
+  (−0,0026) lo cumple. Elegir el rango 3 se decide después de ver esta curva; la curva usa solo nuestras listas, no
+  resultados de FRIGID. En las 30 moléculas del 10-21 nuestra tubería ya acierta casi todas (RR base 0,75 en las no
+  vistas: están en el pool), así que no representan la Clase 3; FRIGID en rango 1 las empeora (0,53).
+- **Cuenta rehecha con coste** (`ganancia = N/400 × [s·h·f/k + (1 − p3)·coste_k·(1 − h·f)]`, N 70, s 0,78, f 0,74;
+  p3 = parte de Clase 3 entre las elegidas, sin coste porque la verdad no está en nuestra lista):
+
+  | h | p3 | rango 1 | rango 2 | rango 3 | rango 5 |
+  |---|---|---|---|---|---|
+  | 0,05 | 0,5 | −0,008 | −0,001 | +0,0005 | +0,0007 |
+  | **0,10** | **0,5** | −0,002 | +0,001 | **+0,0022** | +0,0018 |
+  | 0,10 | 0,7 | +0,003 | +0,003 | +0,0027 | +0,0019 |
+  | 0,20 | 0,5 | +0,009 | +0,007 | +0,0057 | +0,0038 |
+
+**Lectura según la regla:** P0a y P0b pasan con margen; el caso central con el coste medido es **+0,0022 en rango 3,
+justo sobre el corte de +0,002** → por la letra, sigue al paso 1. Pero el margen es nulo y depende de h, que no está
+medido en Clase 3 real (con h 0,05 la vía no gana nada). El paso 1 es la palanca: si la configuración rápida dobla N,
+el caso central sube a ~+0,004. **Propuesta para el usuario:** hacer el paso 1 (~1 h de GPU) y no construir (paso 2)
+salvo que, con su N, el caso central llegue a ≥ +0,003; si no, cerrar la línea (fallo 2 de 2). Este umbral es nuevo y
+más estricto que el de la hoja; lo decide el usuario.
