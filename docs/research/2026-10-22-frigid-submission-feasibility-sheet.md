@@ -312,3 +312,11 @@ Cuota de GPU al empezar: 25 h 58 min de 30 h (usuario). Referencia v43 = 0,369.
   - **Fallo** (línea FRIGID cerrada, 2 de 2) si F < B − 0,008 (más de una molécula pública perdida).
   - Se registran: moléculas procesadas, tiempo por espectro en el test oculto y si la ejecución terminó en plazo
     (`[frigid] total` en el log no se ve en la re-ejecución; se infiere de que el envío puntúe).
+
+### Sonda B: 0,369 (2026-10-22)
+
+Kernel v2, tercer intento. Los dos primeros terminaron en "Kaggle Error" (error del sistema) mientras otra sesión de
+GPU del mismo kernel (F v3, atascada 2 h 30 sin escribir una línea de log) seguía viva; canceladas todas las
+sesiones, B solo puntuó **0,369 = v43** (1 h 30 de puntuación, cola incluida). Efecto de la imagen nulo
+(|B − 0,369| = 0 ≤ 0,004) → F se compara con 0,369. Regla operativa desde aquí: una sola sesión de GPU a la vez
+(nada de commits mientras puntúa un envío de GPU).
