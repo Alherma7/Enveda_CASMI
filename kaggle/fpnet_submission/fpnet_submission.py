@@ -142,8 +142,9 @@ TOP_K = None
 RANKER_POP = 0.15  # v43, LB 0.369 (2026-10-17): adopted (>= 0.363), new reference; None = v42 (0.363)
 # FRIGID stage (see the top): after the v43 submission.csv is written, generate for the molecules the ranker is least
 # sure about until FRIGID_DEADLINE and put each first proposal at rank FRIGID_RANK. Any failure leaves the v43 file
-# untouched. The commit run (dummy test) does FRIGID_COMMIT_N molecules only; the hidden rerun uses the clock.
-FRIGID_RANK, FRIGID_COMMIT_N = 3, 3
+# untouched. The commit run (dummy test) does FRIGID_COMMIT_N molecules only; the hidden rerun does FRIGID_RERUN_N,
+# None = the clock. F (v5, clock) ended in a Kaggle 'system error' (2026-10-23): 3 = probe of the rerun path alone.
+FRIGID_RANK, FRIGID_COMMIT_N, FRIGID_RERUN_N = 3, 3, 3
 # True = the GPU-image baseline: same kernel, same image, v43 on the CPU, no generation (isolates the image's effect on
 # the lists: on the dummy test 37 of 400 rows differ from the CPU kernel below rank 1, rank 1 identical)
 FRIGID_SKIP = False
@@ -332,9 +333,13 @@ def frigid_stage():
               "--mist", str(find_one("casmi2026-frigid-setup/mist_msg.pt")),  # the copy the measured runs used
               "--dlm", str(find_one("casmi2026-frigid-setup/DLM.ckpt")),
               "--token-model", str(find_one("token_model.joblib")), "--deadline", str(FRIGID_DEADLINE),
-              "--out", str(proposals)] + ([] if rerun else ["--limit", str(FRIGID_COMMIT_N)])
+              "--out", str(proposals)] + ([] if rerun and FRIGID_RERUN_N is None
+                                        else ["--limit", str(FRIGID_RERUN_N if rerun else FRIGID_COMMIT_N)])
     try:  # a hang must not run into Kaggle's limit: the timeout ends it, the proposals written so far still count
-        subprocess.run(driver, env=env, check=False, timeout=max(FRIGID_DEADLINE - time.time() + 900, 60))
+        limit = None if "--limit" not in driver else int(driver[-1])  # a capped run must not hang for hours either
+        timeout = FRIGID_DEADLINE - time.time() + 900 if limit is None else min(FRIGID_DEADLINE - time.time() + 900,
+                                                                                limit * 1200 + 600)
+        subprocess.run(driver, env=env, check=False, timeout=max(timeout, 60))
     except subprocess.TimeoutExpired:
         print("[frigid] driver timed out", flush=True)
     shutil.copy("/kaggle/working/submission.csv", "/kaggle/working/submission_v43.csv")  # rehearsal: diff vs CPU kernel

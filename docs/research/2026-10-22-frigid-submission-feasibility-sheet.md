@@ -320,3 +320,18 @@ GPU del mismo kernel (F v3, atascada 2 h 30 sin escribir una línea de log) segu
 sesiones, B solo puntuó **0,369 = v43** (1 h 30 de puntuación, cola incluida). Efecto de la imagen nulo
 (|B − 0,369| = 0 ≤ 0,004) → F se compara con 0,369. Regla operativa desde aquí: una sola sesión de GPU a la vez
 (nada de commits mientras puntúa un envío de GPU).
+
+## Paso 3, intento F (v5, 2026-10-22): ERROR de Kaggle
+
+Envío 57533408 → `SubmissionStatus.ERROR`, texto "A system error. Please try resubmitting" (el mismo de los dos errores
+de B, pero esta vez sin otra sesión del kernel viva). El `submission.csv` del commit está bien: 400 filas, 25 candidatos
+por fila, sin vacíos ni duplicados, 3 filas cambiadas con la propuesta en el rango 3, fórmulas coherentes con su lista;
+log limpio (1.804 s). El fallo está en la re-ejecución oculta, que no se ve. Lo único que esa re-ejecución hace y el
+commit no: FRIGID hasta la hora límite (~8 h, peor caso ~8 h 35 + arranque frente al límite de 9 h) sobre moléculas
+más grandes (157–1.159 Da).
+
+**Sonda F3 (idea del usuario):** misma v5 con `FRIGID_RERUN_N = 3` (la re-ejecución oculta también hace solo 3
+moléculas). Pre-registro: predicción LB 0,361–0,377 (3 moléculas cambian a lo sumo ~1 molécula pública); no es una
+medida de FRIGID sino del camino de re-ejecución. Lectura: COMPLETE → el camino funciona en el test oculto y el fallo
+de F fue el tiempo o Kaggle → siguiente envío con reloj y margen (hora límite 7 h 30); ERROR otra vez → el fallo no es
+el tiempo: buscar en el camino de re-ejecución (datos ocultos) antes de gastar más GPU.
