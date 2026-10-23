@@ -143,12 +143,13 @@ RANKER_POP = 0.15  # v43, LB 0.369 (2026-10-17): adopted (>= 0.363), new referen
 # FRIGID stage (see the top): after the v43 submission.csv is written, generate for the molecules the ranker is least
 # sure about until FRIGID_DEADLINE and put each first proposal at rank FRIGID_RANK. Any failure leaves the v43 file
 # untouched. The commit run (dummy test) does FRIGID_COMMIT_N molecules only; the hidden rerun does FRIGID_RERUN_N,
-# None = the clock. F (v5, clock) ended in a Kaggle 'system error' (2026-10-23): 3 = probe of the rerun path alone.
-FRIGID_RANK, FRIGID_COMMIT_N, FRIGID_RERUN_N = 3, 3, 3
+# None = the clock. F (v5, clock, 8h20) ended in a Kaggle 'system error'; F3 (v6, 3) scored 0.369 = v43 (2026-10-23):
+# the rerun path works, so F is retried on the clock with a 7h30 deadline (~1 h of margin to the 9 h limit).
+FRIGID_RANK, FRIGID_COMMIT_N, FRIGID_RERUN_N = 3, 3, None
 # True = the GPU-image baseline: same kernel, same image, v43 on the CPU, no generation (isolates the image's effect on
 # the lists: on the dummy test 37 of 400 rows differ from the CPU kernel below rank 1, rank 1 identical)
 FRIGID_SKIP = False
-FRIGID_DEADLINE = T_START + 8 * 3600 + 20 * 60
+FRIGID_DEADLINE = T_START + 7 * 3600 + 30 * 60
 VIEWS, FP_NAME = RUNS[RUN]
 params = channel2.SHIPPED_PARAMS if V_PROBE is None else dataclasses.replace(channel2.SHIPPED_PARAMS, v=V_PROBE)
 if FP_MAX_LIB is not None:
