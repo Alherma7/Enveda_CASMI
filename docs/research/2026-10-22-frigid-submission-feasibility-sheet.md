@@ -335,3 +335,8 @@ moléculas). Pre-registro: predicción LB 0,361–0,377 (3 moléculas cambian a 
 medida de FRIGID sino del camino de re-ejecución. Lectura: COMPLETE → el camino funciona en el test oculto y el fallo
 de F fue el tiempo o Kaggle → siguiente envío con reloj y margen (hora límite 7 h 30); ERROR otra vez → el fallo no es
 el tiempo: buscar en el camino de re-ejecución (datos ocultos) antes de gastar más GPU.
+
+**Resultado F3 (2026-10-23, envío 57556120, kernel v6):** COMPLETE, **LB 0,369** (= v43, dentro de la predicción
+0,361–0,377). Puntuó en ~55 min. El camino de re-ejecución oculta (instalación sin internet, MIST/DLM, generación,
+fusión) funciona sobre los datos ocultos → el error de F fue el tiempo (peor caso ~8 h 35 + arranque frente a 9 h) o
+un fallo de Kaggle. Siguiente según lo pre-registrado: F con reloj y hora límite 7 h 30 (misma regla del paso 3).
