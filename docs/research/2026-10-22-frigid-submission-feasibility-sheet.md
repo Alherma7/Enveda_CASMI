@@ -340,3 +340,10 @@ el tiempo: buscar en el camino de re-ejecución (datos ocultos) antes de gastar 
 0,361–0,377). Puntuó en ~55 min. El camino de re-ejecución oculta (instalación sin internet, MIST/DLM, generación,
 fusión) funciona sobre los datos ocultos → el error de F fue el tiempo (peor caso ~8 h 35 + arranque frente a 9 h) o
 un fallo de Kaggle. Siguiente según lo pre-registrado: F con reloj y hora límite 7 h 30 (misma regla del paso 3).
+
+**Resultado F con reloj (2026-10-23, envío 57558500, kernel v7, hora límite 7 h 30):** COMPLETE, **LB 0,367**
+(−0,002 frente a B = v43 = 0,369; ≈ un cuarto de molécula pública, dentro del ruido). La ejecución completa con
+FRIGID terminó dentro del límite de 9 h en el test oculto (confirma que el error de F v5 fue el tiempo o Kaggle).
+Aplicando la regla pre-registrada: no llega a nueva referencia (< 0,369, ninguna molécula pública ganada visible);
+tampoco es fallo (≥ 0,361) → **candidata a la segunda selección final de Kaggle (v43 + FRIGID)**, con v43 como primera.
+La decisión de usar ese hueco es del usuario. Línea FRIGID: no cerrada, sin mejora demostrada en el LB público.
