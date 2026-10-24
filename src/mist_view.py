@@ -58,6 +58,19 @@ def load_encoder(path, device: str = "cpu") -> torch.nn.Module:
     return model.eval().to(device)
 
 
+def load_scaled_encoder(path, device: str = "cpu") -> torch.nn.Module:
+    """A coleygroup/MIST EMA checkpoint (Zenodo 23303289, MIT): FRIGID 5adba44
+    src/mist/models/checkpoint.load_mist_checkpoint; model code vendored in src/mist_scaled."""
+    from src.mist_scaled import ScaledMIST
+
+    checkpoint = torch.load(Path(path), map_location="cpu", weights_only=False)
+    if not isinstance(checkpoint, dict) or not {"ema_model", "config"} <= checkpoint.keys():
+        raise ValueError("Expected a coleygroup/MIST checkpoint with config and ema_model")
+    model = ScaledMIST(**checkpoint["config"]["model"])
+    model.load_state_dict(checkpoint["ema_model"], strict=True)
+    return model.eval().to(device)
+
+
 # our adduct names -> MIST's ION_LST names; every other adduct (all negative ones) is not usable
 MIST_ION = {"[M+H]+": "[M+H]+", "[M+NH4]+": "[M+H3N+H]+", "[M-H2O+H]+": "[M-H2O+H]+",
             "[M-2H2O+H]+": "[M-H4O2+H]+", "[M+Na]+": "[M+Na]+", "[M+K]+": "[M+K]+"}
@@ -83,15 +96,21 @@ def annotate(mz, intensity, precursor_mz: float, adduct: str, formula: str) -> d
     return None if tree["output_tbl"] is None else tree
 
 
-def featurize(tree: dict) -> dict:
-    """FRIGID PeakFormula._featurize at inference (no augmentation, cls "ms1", float intensities)."""
+def featurize(tree: dict, max_peaks: int | None = None) -> dict:
+    """FRIGID PeakFormula._featurize at inference (no augmentation, cls "ms1", float intensities).
+    `max_peaks` keeps the most intense fragments, most intense first (FRIGID 5adba44 `max_peaks: 10`,
+    the off-by-one fixed); None keeps them all in table order (d242a2c, `max_peaks: null`)."""
     table = tree["output_tbl"]
-    forms = [mist_model.formula_to_dense(f) for f in table["formula"]] + [mist_model.formula_to_dense(tree["cand_form"])]
+    order = np.arange(len(table["formula"]))
+    if max_peaks is not None:
+        order = np.argsort(list(table["ms2_inten"]))[::-1][:max_peaks]
+    frags, intens, ions = ([list(table[k])[i] for i in order] for k in ("formula", "ms2_inten", "ions"))
+    forms = [mist_model.formula_to_dense(f) for f in frags] + [mist_model.formula_to_dense(tree["cand_form"])]
     return {
         "form_vec": np.array(forms),
-        "frag_intens": np.array(list(table["ms2_inten"]) + [1.0]),
-        "ion_vec": [mist_model.get_ion_idx(i) for i in table["ions"]] + [mist_model.get_ion_idx(tree["cand_ion"])],
-        "peak_type": np.array([PEAK_TYPE_FRAG] * len(table["formula"]) + [PEAK_TYPE_CLS]),
+        "frag_intens": np.array(intens + [1.0]),
+        "ion_vec": [mist_model.get_ion_idx(i) for i in ions] + [mist_model.get_ion_idx(tree["cand_ion"])],
+        "peak_type": np.array([PEAK_TYPE_FRAG] * len(frags) + [PEAK_TYPE_CLS]),
         "instrument": 0,  # embed_instrument is False for the MSG encoder
     }
 

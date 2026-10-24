@@ -203,3 +203,5 @@ Apache License 2.0:
    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
    See the License for the specific language governing permissions and
    limitations under the License.
+src/mist_scaled/ is vendored from https://github.com/coleygroup/FRIGID (commit 5adba44,
+src/mist/models/scaled), itself from coleygroup/MIST; MIT License, see src/mist_scaled/LICENSE.
