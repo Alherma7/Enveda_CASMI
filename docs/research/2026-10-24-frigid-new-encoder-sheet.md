@@ -174,3 +174,42 @@ brazo viejo):
   devuelve las filas en el orden del fichero, no en el pedido (hay que ordenar por `row`).
 - **Anotado, no resuelto:** no está comprobado que el `DLM.ckpt` nuevo sea igual al viejo (los tamaños sugieren que sí);
   sin brazo viejo no confunde la regla.
+
+## Resultado del paso 1 (2026-10-24): no pasa → línea FRIGID cerrada (fallo 2 de 2)
+
+`scripts/frigid_new_encoder_step1.py` (commit 6bf968c); salida en `data/processed/frigid_new_encoder/`
+(`check.json`, `cohort.parquet`, `results.parquet`, `report.json`). Coste: ~5 min de CPU local, sin GPU.
+
+- **Equivalencias:** el viejo reproduce 0,702 en las 20 del 22-10 (exacto). Nuestra lectura de espectros = las cachés
+  de MIST en 100 espectros de test de MassSpecGym y 100 de NPLIB1 (diferencia ≤ 0,001).
+- **Conjuntos:** H_A 9, H_L 51 (402 disponibles tras la clave de la métrica), A16 16, R0 10, L56 56, C_msg 10, C_np 10.
+- **Huella, Tanimoto medio a 0,187:**
+
+| Conjunto | n | ciego | viejo | msg_noaug | canopus_noaug | msg_aug | canopus_aug |
+|---|---|---|---|---|---|---|---|
+| **H (decide)** | 60 | 0,183 | 0,648 | 0,192 | **0,284** | 0,494 | 0,355 |
+| H_A (timsTOF) | 9 | 0,146 | 0,769 | 0,192 | 0,348 | 0,660 | 0,452 |
+| H_L | 51 | 0,189 | 0,627 | 0,192 | 0,273 | 0,464 | 0,338 |
+| L56 (de ninguna parte) | 56 | 0,183 | 0,335 | 0,195 | 0,316 | 0,444 | 0,343 |
+| A16 | 16 | 0,173 | 0,768 | 0,188 | 0,592 | 0,696 | 0,669 |
+| C_msg / C_np | 10/10 | — | 0,735 / 0,854 | 0,215 / 0,205 | 0,627 / 0,775 | 0,836 / 0,963 | 0,673 / 0,833 |
+
+- **msg_noaug: parada de tubería, investigada.** El checkpoint publicado está colapsado: da la misma salida para
+  cualquier espectro, también en su propia caché de entrenamiento (variación por bit 0,0000, siempre 36 bits). Con el
+  propio código de evaluación de MIST en su validación: 0,179. El sha256 coincide con el catálogo de MIST
+  (`artifacts.json`): es la versión oficial, no un fallo nuestro. No es medible.
+- **Regla:** canopus_noaug +0,101 sobre el ciego (barra +0,20) → **no pasa → línea FRIGID cerrada, fallo 2 de 2.**
+  Fracción ≥ 0,65 (secundaria): ver `report.json`.
+- **Auditoría independiente del negativo** (regla del proyecto antes de cerrar una línea): entradas correctas (20 ppm,
+  fusión, raíz, 10 fragmentos, sin instrumento, iones como MIST); fusionar todos los espectros de la molécula como en el
+  entrenamiento de CANOPUS no mejora (0,276; fusionando solo misma biblioteca y precursor 0,289); umbral calibrado de
+  MIST (0,110): 0,280; sin errores de alineación ni de huella verdadera. Por qué cuesta: H está lejos del train de
+  NPLIB1 (vecino más cercano mediana 0,39 frente a 0,68 de su propio test); en su propio test, por tramos de similitud,
+  canopus_noaug da lo mismo que en H (por debajo de 0,4: 0,21 frente a 0,19); reponderado a la mezcla de H espera
+  ~0,33 (+0,15): tampoco llegaría. Scripts en el scratchpad de la sesión (`audit/`).
+- **Lectura para el envío:** el viejo, en moléculas que no están en ninguna parte de MassSpecGym (L56), lee 0,335
+  (+0,15), cuando todos los aciertos de FRIGID del 22-10 tenían huella ≥ 0,66: la *h* de la hoja de viabilidad venía
+  de la contaminación val/test del codificador viejo. **v43 + FRIGID (LB 0,367) deja de estar justificado como segunda
+  selección final.** msg_aug lee 0,49 en H, pero sus sintéticos incluyen moléculas de PubChem como las de H y la Clase 3
+  está fuera de PubChem: no decide (pre-registrado).
+- **Reabrir solo si:** se publica un msg_noaug que funcione (o un codificador limpio equivalente) y supera +0,20 en H.
