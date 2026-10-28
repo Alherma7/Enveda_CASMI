@@ -19,6 +19,22 @@ TOLERANCE = 0.01
 TOP_K = 5
 
 
+@dataclass(frozen=True)
+class PropagationParams:
+    """The submission's switch (sheet, step 2). form "M": best neighbour, confidence-weighted over the anchor's top
+    `top_k` (5); form "N": NAP Consensus, sum over neighbours of sig(sim * max Tanimoto to the anchor's top `top_k` (10))."""
+
+    form: str = "M"
+    u: float = 4.0
+    tau: float = 1.0
+    floor: float = SIM_FLOOR
+    top_k: int = TOP_K
+
+    def __post_init__(self):
+        if self.form not in ("M", "N"):
+            raise ValueError(f"unknown propagation form {self.form!r}")
+
+
 @dataclass
 class Neighbour:
     molecule: str
@@ -109,6 +125,40 @@ def term_nap(candidate_fps: np.ndarray, anchors: list) -> np.ndarray:
         if len(fps):
             out += nap_sigmoid(sim * pool_mod.tanimoto(candidate_fps, fps).max(axis=1))
     return out
+
+
+def rerank(query_df: pd.DataFrame, scored: dict, fingerprints_of, params: PropagationParams) -> tuple[dict, dict]:
+    """Second pass over a whole test set. `scored`: {molecule_id: (keys, final scores, mass errors)} from the ranker
+    path (`channel2.rank_evidence(scored=...)`); `fingerprints_of(keys) -> (n, FP_BYTES)` (pool fingerprints).
+    Returns ({molecule_id: reordered keys} for every scored molecule, stats). Each molecule's anchors are its
+    neighbours' top `params.top_k` candidates (softmax at `params.tau` for form M, equal weight for form N); its order =
+    scores + u * T, ties by mass error (the gate-free order)."""
+    from src import ranker  # the ranker path is already loaded when this runs
+
+    members = {m: rows for m, rows in query_df.groupby("molecule_id", sort=False) if m in scored}
+    near = neighbours(members, floor=params.floor)
+    top = {}
+    for m, (keys, scores, _err) in scored.items():
+        if len(keys):
+            pos, probs = softmax_top(scores, params.top_k, params.tau)
+            top[m] = (fingerprints_of(keys[pos]), probs)
+    out, touched, changed_top1 = {}, 0, 0
+    for m, (keys, scores, err) in scored.items():
+        scores = np.asarray(scores, dtype=np.float64)
+        anchors = [(n.sim, *top[n.molecule]) for n in near.get(m, []) if n.molecule in top]
+        if not len(keys) or not anchors:
+            out[m] = list(keys[ranker.order_candidates_free(scores, err)]) if len(keys) else []
+            continue
+        fps = fingerprints_of(keys)
+        t = term(fps, anchors) if params.form == "M" else term_nap(fps, [(s, a) for s, a, _p in anchors])
+        before = ranker.order_candidates_free(scores, err)
+        after = ranker.order_candidates_free(scores + params.u * t, err)
+        touched += 1
+        changed_top1 += int(before[0] != after[0])
+        out[m] = list(keys[after])
+    stats = {"molecules": len(scored), "with_neighbours": sum(bool(v) for v in near.values()),
+             "reordered": touched, "top1_changed": changed_top1}
+    return out, stats
 
 
 def has_relative(neigh: list, truth_fp: dict, molecule: str, threshold: float = 0.7) -> bool | None:

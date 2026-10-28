@@ -88,3 +88,27 @@ def test_has_relative_uses_true_fingerprints_and_threshold():
     assert tp.has_relative(near, truth, "A", threshold=0.8) is False
     assert tp.has_relative([tp.Neighbour("C", 0.9)], truth, "A") is False
     assert tp.has_relative(near, truth, "Z") is None
+
+
+def test_rerank_lifts_the_candidate_that_resembles_a_confident_neighbour():
+    members = pd.concat([_rows(300.0, [50.0, 60.0, 70.0], 0).assign(molecule_id="A"),
+                         _rows(300.0, [50.0, 60.0, 70.0], 1).assign(molecule_id="B"),
+                         _rows(300.0, [91.0, 92.0, 93.0], 2).assign(molecule_id="C")])
+    fps = {"x": _fp(1, 2), "y": _fp(3, 4), "z": _fp(3, 4, 5), "w": _fp(9)}
+    scored = {"A": (np.array(["x", "y"], dtype=object), np.array([1.0, 0.9]), np.array([0.0, 0.0])),
+              "B": (np.array(["z", "w"], dtype=object), np.array([5.0, 0.0]), np.array([0.0, 0.0])),  # sure of z
+              "C": (np.array(["x", "y"], dtype=object), np.array([1.0, 0.9]), np.array([0.0, 0.0]))}  # no neighbour
+    lookup = lambda keys: np.stack([fps[k] for k in keys])  # noqa: E731
+    out, stats = tp.rerank(members, scored, lookup, tp.PropagationParams(form="M", u=4.0))
+    assert out["A"] == ["y", "x"]  # y resembles B's confident answer z
+    assert out["C"] == ["x", "y"]  # untouched
+    assert stats["top1_changed"] >= 1
+    out_n, _ = tp.rerank(members, scored, lookup, tp.PropagationParams(form="N", u=4.0, top_k=10))
+    assert out_n["A"] == ["y", "x"]
+
+
+def test_propagation_params_reject_unknown_forms():
+    import pytest
+
+    with pytest.raises(ValueError):
+        tp.PropagationParams(form="X")

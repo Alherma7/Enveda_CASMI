@@ -313,3 +313,27 @@ daños (A2 −0,005, A1 −0,005).
 por pliegue). El reparto por pliegues hacía falta para las anclas reales (paso 1), no para el oráculo, cuyas anclas
 son las respuestas verdaderas. La medida, tal como se fijó, no puede ver el beneficio; sí muestra que donde no hay
 parientes el término apenas mueve nada con u ≤ 4 (los vecinos no emparentados no hacen daño apreciable).
+
+### Cambio de plan tras el paso 0a (2026-10-28, usuario): el LB decide
+
+El usuario: "recuerda que tenemos muchas submissions para hacer test si es necesario para validar nuestras
+suposiciones". Lo local no puede ver la densidad de familias del test (lección FPNet: si el filtro local dice no,
+preguntar al LB es barato). Se saltan los pasos 0b y 1 y se envían las dos formas directamente, con los parámetros
+que eligió el procedimiento fijado en los pliegues 0–2 de `tuning` (u = 4 en las dos; τ = 1 sin ajustar, porque el
+paso 1 no se ejecutó). El techo en tablas completas (opción 1 del paso 0a) queda como información, si se hace.
+
+**Pre-registro de las dos sondas (fijado antes de construir y enviar):**
+
+| Sonda | `TEST_PROPAGATION` | Resto |
+|---|---|---|
+| **TP-M** | `{"form": "M", "u": 4.0, "tau": 1.0, "top_k": 5}` | igual que v43 (kernel CPU, FRIGID desconectado) |
+| **TP-N** | `{"form": "N", "u": 4.0, "top_k": 10}` | igual que v43 |
+
+- **Predicción:** 0,369–0,378 cada una (la lectura de NAP y el techo local ~0 empujan hacia abajo; el test puede
+  tener más familias que report A, donde el 10 % de las moléculas tiene pariente).
+- **Adopción:** la de mayor LB si ≥ 0,369; empate → TP-M (preferida en local). Mejora demostrada solo si ≥ 0,382.
+  Aviso de selección: el máximo de dos notas ruidosas sale ~0,006 alto sin efecto real.
+- **Fallo de la línea** (fallo 1 de 2) si las dos < 0,361. Entre 0,361 y 0,369: no se adopta, no cuenta como fallo.
+- **Registro del kernel:** cuántas moléculas tienen vecinos, cuántas listas se reordenan y en cuántas cambia el
+  primer puesto (del commit con el test de relleno; el oculto no deja registro).
+- Orden: TP-M primero; TP-N cuando TP-M esté puntuada o en cola sin errores (una sesión de Kaggle a la vez).

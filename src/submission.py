@@ -201,6 +201,7 @@ def build_channel2_submission(
     popularity_path: Path | None = None,
     pubchem_pop_path: Path | None = None,
     diagnostics: dict | None = None,
+    propagation=None,
 ) -> pd.DataFrame:
     """Channel 1 + Channel 2 (Channel 2 spec, Section 3.2): the same Channel 1
     steps as `build_channel1_submission`, then pool candidates (plus every
@@ -232,7 +233,9 @@ def build_channel2_submission(
     `popularity_path`: the pool's PubChem counts (`src.popularity`), required when `params.ranker_pop > 0`.
     `pubchem_pop_path`: the tier's row-aligned popularity (tier_pop.npy, `scripts/build_tier_popularity.py`), required
     when `pubchem_params.pop_weight > 0`. `diagnostics`: if given, filled per molecule by `channel2.predict_channel2`
-    (FRIGID's selector, `src.frigid_stage`); the submission does not change.
+    (FRIGID's selector, `src.frigid_stage`); the submission does not change. `propagation`: a
+    `src.propagation.PropagationParams`, the test-to-test second pass over the gate-free ranker's lists (sheet
+    2026-10-28), applied before the PubChem channel; None = off.
     """
     params = params or channel2.SHIPPED_PARAMS
     if mist_checkpoint is not None and not Path(mist_checkpoint).exists():
@@ -346,7 +349,7 @@ def build_channel2_submission(
                                        fp_packed=fp_packed, model=ranker_model, mist_scorer=mist_scorer,
                                        fp_view_logits=view_logits or None,
                                        lib_details=lib_details, simlib=library_sim, popularity=pop_table,
-                                       diagnostics=diagnostics)
+                                       diagnostics=diagnostics, propagation=propagation, log=log)
     log(f"channel 2 done with {params}")
     masses = molecule_masses(test_df)
     keep = topn + DEDUP_SPARE if metric_dedup else topn  # spare candidates refill the slots the de-duplication frees

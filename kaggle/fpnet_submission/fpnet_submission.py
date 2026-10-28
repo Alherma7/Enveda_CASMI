@@ -40,7 +40,7 @@ for source_file in find_one("submission.py").parent.glob("*.py"):
 (package_dir / "__init__.py").touch()
 sys.path.insert(0, str(package_root))
 
-from src import channel2, submission  # noqa: E402
+from src import channel2, propagation, submission  # noqa: E402
 
 # Which FPNet weights to submit. The shipped configuration is R1+R2 (our retrain, LB 0.317) at
 # channel2.SHIPPED_PARAMS.v (LB-selected, README 2026-09-27); "public" = the public reference weights.
@@ -140,6 +140,13 @@ TOP_K = None
 # alherma7/casmi2026-popularity, pool_popularity.parquet from scripts/build_pubchem_popularity.py): order by
 # z(ranker) + ISDB term + RANKER_POP * (log(1 + substances) + log(1 + PubMed articles)). None = v42.
 RANKER_POP = 0.15  # v43, LB 0.369 (2026-10-17): adopted (>= 0.363), new reference; None = v42 (0.363)
+# Test-to-test propagation (sheet docs/research/2026-10-28-test-propagation-sheet.md, step 2, LB probes): after every
+# molecule is ranked, reorder each list by + u * T, T from the molecule's spectral neighbours among the test molecules
+# (similarity >= 0.5) and their top candidates. Form "M" (ours): best neighbour, softmax over its top 5 (tau 1); form
+# "N" (NAP Consensus): sum over neighbours of sig(sim * max Tanimoto to their top 10). u = 4 for both (chosen on tuning
+# folds 0-2 in step 0a). Host 2026-10-26: automated unsupervised processing across test spectra is allowed.
+# None = v43.
+TEST_PROPAGATION = None  # e.g. {"form": "M", "u": 4.0, "tau": 1.0, "top_k": 5} / {"form": "N", "u": 4.0, "top_k": 10}
 # FRIGID stage (see the top): after the v43 submission.csv is written, generate for the molecules the ranker is least
 # sure about until FRIGID_DEADLINE and put each first proposal at rank FRIGID_RANK. Any failure leaves the v43 file
 # untouched. The commit run (dummy test) does FRIGID_COMMIT_N molecules only; the hidden rerun does FRIGID_RERUN_N,
@@ -268,6 +275,7 @@ frame = submission.build_channel2_submission(
     **({"popularity_path": find_one("pool_popularity.parquet")} if RANKER_POP is not None else {}),
     **({"pubchem_pop_path": pubchem_pop_path} if PUBCHEM_POP is not None else {}),
     **({"diagnostics": (frigid_diag := {})} if FRIGID else {}),
+    **({"propagation": propagation.PropagationParams(**TEST_PROPAGATION)} if TEST_PROPAGATION is not None else {}),
 )
 if TOP_K is not None:
     frame["smiles"] = frame["smiles"].str.split(";").str[:TOP_K].str.join(";")

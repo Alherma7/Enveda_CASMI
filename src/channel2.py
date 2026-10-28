@@ -296,8 +296,10 @@ def rank_evidence(
     isdb_sims_fn=None,
     popularity: dict | None = None,
     diag: dict | None = None,
+    scored: dict | None = None,
 ) -> list[str]:
-    """`diag`: filled with {"top_raw": the highest raw ranker score} on the ranker path (FRIGID's selector,
+    """`scored`: on the gate-free ranker path, filled with {"keys", "scores" (final, after the ISDB and popularity
+    terms), "mass_error"} for the test-propagation second pass (`src.propagation.rerank`). `diag`: filled with {"top_raw": the highest raw ranker score} on the ranker path (FRIGID's selector,
     `src.frigid_stage`); nothing else changes. `simlib_fn(keys) -> term`: the ISDB library term (`src.simlib`; formula only, weighted by params.u).
     `isdb_sims_fn(keys) -> uncentred ISDB similarities` (NaN = uncovered): added to the gate-free ranker's
     standardized score with weight params.ranker_u (second-engine sheet 2026-10-06, ISDB step 1).
@@ -340,6 +342,8 @@ def rank_evidence(
                 raise ValueError("params.ranker_pop needs a gate-free ranker and the popularity table")
             pop = np.array([popularity.get(key, 0.0) for key in arrays.keys], dtype=np.float64)
             scores = (scores if params.ranker_u else standardize(scores)) + params.ranker_pop * pop
+        if scored is not None and with_libagg:
+            scored.update(keys=arrays.keys, scores=np.asarray(scores, dtype=np.float64), mass_error=arrays.mass_error)
         if with_libagg:
             order = ranker.order_candidates_free(scores, arrays.mass_error)
         elif with_evidence:
@@ -395,12 +399,22 @@ def predict_channel2(
     simlib=None,
     popularity: dict | None = None,
     diagnostics: dict | None = None,
+    propagation=None,
+    log=None,
 ) -> dict[str, list[str]]:
-    """`diagnostics`: if given, {molecule_id: {"top_raw": ...}} is filled for the ranker path (`rank_evidence`).
+    """`propagation`: a `src.propagation.PropagationParams` -- after every molecule is ranked, a second pass reorders
+    the gate-free ranker's lists with the test-to-test propagation term (sheet 2026-10-28); needs a gate-free ranker.
+    `diagnostics`: if given, {molecule_id: {"top_raw": ...}} is filled for the ranker path (`rank_evidence`).
     `fp_view_logits`: {view: {molecule_id: z}} per FPNet view, for the evidence ranker. `lib_details`:
     {molecule_id: channel1.LibraryDetail} for the gate-free ranker. `simlib`: a `simlib.SimLibrary` / `MultiLibrary`, the
     ISDB term (used when params.u > 0, or by a gate-free ranker when params.ranker_u > 0)."""
     ranked = {}
+    scored = {} if propagation is not None else None
+    if propagation is not None:
+        from src import ranker  # lightgbm only on the model path
+
+        if model is None or not ranker.uses_libagg(model):
+            raise ValueError("test propagation needs the gate-free ranker")
     ranker_isdb = False
     if model is not None and simlib is not None:
         from src import ranker  # lightgbm only on the model path
@@ -420,5 +434,15 @@ def predict_channel2(
             isdb_sims_fn=_isdb_sims_fn(simlib, molecule_rows) if ranker_isdb else None,
             popularity=popularity,
             diag=None if diagnostics is None else diagnostics.setdefault(molecule_id, {}),
+            scored=None if scored is None else scored.setdefault(molecule_id, {}),
         )
+    if propagation is not None:
+        from src import propagation as propagation_mod
+
+        triples = {m: (s["keys"], s["scores"], s["mass_error"]) for m, s in scored.items() if s}
+        reordered, stats = propagation_mod.rerank(query_df, triples, lambda keys: pool.fingerprints[
+            [pool.row_of[k] for k in keys]], propagation)
+        ranked.update(reordered)
+        if log is not None:
+            log(f"test propagation {propagation}: {stats}")
     return ranked
