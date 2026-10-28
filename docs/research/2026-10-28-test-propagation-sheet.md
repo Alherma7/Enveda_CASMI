@@ -7,6 +7,11 @@ processing across test spectra at inference", `discussion/CLARIFICATIONS/`). Pet
 por línea, revisión de la hoja y del código por un agente nuevo antes de ejecutar, envíos con predicción y vara
 escritas antes de subir, notebook en castellano al cerrar.
 
+**v3 (2026-10-28), tras leer NAP completo** (decisión del usuario: "añade las dos formas... podríamos hacer dos
+submissions"): se fijan dos formas del término, la nuestra y la de NAP tal como está publicada; la elección entre
+ellas se hace en los mismos pliegues de ajuste que u, y al LB van las dos. Predicción de LB rebajada (ver "Lectura
+de NAP").
+
 **v2 (2026-10-28), tras la revisión independiente** (resumen al final): se añaden al pseudo-test las moléculas cuya
 respuesta no está en nuestra lista (sin ellas no se mide el daño), los pseudo-tests pasan a ser los pliegues del
 ranker, u y la temperatura se eligen en unos pliegues y se juzgan en otros, y hay un umbral mínimo de similitud.
@@ -51,6 +56,18 @@ seguridad, y ese primer candidato es falso por fuerza.
   en un extracto de planta (16,2 veces en el artículo, "más o menos a la mitad" en el resumen de sus autores; no lo
   hemos comprobado). Test-time training (arXiv 2510.23746, nuestras notas de Clase 3): agrupar las huellas predichas
   del test ayuda en NPLIB1 (top-1 del 3,8 % al 12,2 %).
+- **Lectura de NAP (texto completo, PMC5927460, 2026-10-28).** Dos modos: *Fusion* (el vecino tiene coincidencia
+  de librería y su estructura hace de ancla) y *Consensus* (sin librería: se usan los 10 primeros candidatos del
+  vecino). Puntuación: `0,3·MetFrag + 0,7·Σ_vecinos sig(coseno · Tanimoto)`; en Consensus el Tanimoto es el máximo
+  frente a esos 10 candidatos (n = 10 por defecto, probado de 1 a 20, "hay que ajustarlo en cada estudio"). La
+  sigmoide sale de MetFusion (β = −9, γ = 0,6; en la página no está definida del todo: la leemos como
+  `1/(1+exp(−9(x−0,6)))`, inferencia nuestra). Resultados en una red de NIST de 5.467 espectros: puesto medio de la
+  respuesta 14,7 → 4,7 (Fusion) / 6,3 (Consensus); primeros puestos +29 % / +19,8 %. En CASMI 2016, 157 / 101
+  primeros. **Límites:** la red de prueba se eligió para que todos tuvieran un vecino (la premisa venía hecha); no
+  informan de casos en que dañe; rinde peor en familias con muchos isómeros (flavonoides); buena parte del acierto
+  es de familia (subestructura correcta en el 84 %), más que de molécula exacta. **Consecuencia para nosotros:**
+  nuestros candidatos de una molécula ya tienen todos la misma masa y muchos son de la misma familia; ahí el término
+  separa poco. La predicción de LB baja de 0,369–0,385 a 0,369–0,378.
 - **Foro:** los equipos 28.º y 44.º preguntaron por esto pensando en su selección final. Ningún notebook público lo
   usa (búsqueda en `discussion/SOLUTIONS/`, 2026-10-28).
 - **No es una línea cerrada:** la fusión por posiciones y las reglas de combinación del registro de decisiones son
@@ -74,7 +91,8 @@ guardarlas (paso 0b).
 **Pseudo-tests = pliegues.** Un pseudo-test es el conjunto de moléculas de una cohorte que caen en el mismo pliegue del
 ranker y el mismo sorteo de espectros (`draw`). Así todas las moléculas del conjunto se puntúan con los mismos
 modelos, que no vieron a ninguna (si no, el ancla j vendría de un modelo que entrenó con la respuesta de i). `tuning`
-da 5 conjuntos de ~293 moléculas por sorteo (el test tiene ~400).
+da 5 conjuntos por sorteo; con las tablas de hoy solo entran las 892 moléculas con lista (~178 por conjunto; el test
+tiene ~400). En el paso 0b entran todas (~293).
 
 **Mezcla de clases en `tuning` y report A.** 28 % de las moléculas en régimen Clase 1 (reparto del foro ajustado al
 LB), elegidas al azar con semilla 0 **entre las que tienen tabla de Clase 1** (681 de 1.465 en `tuning`; las 250 en
@@ -109,17 +127,28 @@ probabilidad mediana del primero es 0,49 (A1) / 0,38 (A2) y está mal calibrada 
 ajusta en `tuning` pliegues 0–2** (pérdida logarítmica de "el primero es la respuesta", incluidas las moléculas sin
 respuesta en la lista, donde el primero siempre es falso), rejilla {0,5, 1, 2, 4}.
 
-**Término de propagación (brazo T).** Para cada candidato c de i:
-`T_i(c) = max_j  s_ij · Σ_k π_jk · Tanimoto(c, c_jk)` (j con `s_ij ≥ 0,5`; potencia de la similitud 1,0 como los
-análogos enviados), con las huellas del pool. Orden final = referencia + **u · T_i(c)**. Una sola vuelta. Si i no
-tiene vecinos sobre el umbral, su lista no cambia.
+**Término de propagación: dos formas fijadas antes de ver datos.** En las dos, j recorre los vecinos con
+`s_ij ≥ 0,5`, las huellas son las del pool, orden final = referencia + **u · T_i(c)**, una sola vuelta, y si i no
+tiene vecinos sobre el umbral su lista no cambia.
+
+- **Forma M (la nuestra):** `T_i(c) = max_j  s_ij · Σ_{k≤5} π_jk · Tanimoto(c, c_jk)`. El mejor vecino manda; cada
+  ancla pesa según lo segura que es (π, con temperatura τ).
+- **Forma N (NAP Consensus, tal como está publicada):**
+  `T_i(c) = Σ_j sig(s_ij · max_{k≤10} Tanimoto(c, c_jk))`, `sig(x) = 1/(1+exp(−9(x−0,6)))`. Suman todos los
+  vecinos; los 10 primeros candidatos de cada vecino cuentan igual (sin pesar la seguridad, sin τ). Diferencias
+  con NAP que no se pueden evitar: nuestra similitud es la de entropía (no coseno), el umbral 0,5 sustituye a las
+  aristas de la red de GNPS, y la base sobre la que se suma es la referencia v43, no MetFrag.
+
+Las moléculas del test con coincidencia de librería (el modo Fusion de NAP) no llevan un tratamiento aparte: entran
+como anclas muy seguras en la forma M y como anclas normales en la forma N.
 
 **Brazo X (solo información).** Si j está segura (π_j1 ≥ 0,5) de que es la estructura c, se resta x = 1,0 a c en la
 lista de i (dos `molecule_id` distintos serían estructuras distintas). Supuesto **sin confirmar** para el test. En
 local casi no se activará (las respuestas retenidas de fuera de COCONUT no están en ninguna lista). No se envía.
 
-**Ajuste.** u en {0,25, 0,5, 1, 2, 4, 8} y τ, elegidos juntos en `tuning` pliegues 0–2 (máximo MRR). Los jueces
-solo se miran con esa pareja; el resto, información.
+**Ajuste.** Para cada forma, sus parámetros se eligen en `tuning` pliegues 0–2 (máximo MRR): forma M, u en
+{0,25, 0,5, 1, 2, 4, 8} y τ; forma N, u en la misma rejilla. La forma "preferida" es la de mayor MRR en esos mismos
+pliegues. Los jueces solo se miran con los parámetros elegidos de cada forma; el resto, información.
 
 ## Pasos y reglas (fijadas antes de ver datos)
 
@@ -135,8 +164,9 @@ Barata y sin riesgo; sus cifras de beneficio son un **techo optimista** (faltan 
   parecido al test), se aplica la regla del informe de Clase 3: **< 5 % → se descarta la línea** (fallo 1 de 2, se le
   presenta al usuario antes de cerrar); ≥ 20 % → señal fuerte; entre medias, se sigue. Se informa también en
   `tuning`, B y E.
-- **P0b — techo con anclas perfectas:** el brazo T con π = respuesta verdadera de j (con su huella calculada aunque no
-  esté en el pool), u elegida en `tuning` pliegues 0–2 y leída en los pliegues 3–4. Si el techo es **< +0,005**, las
+- **P0b — techo con anclas perfectas:** cada forma con la respuesta verdadera de j como único candidato del ancla
+  (con su huella calculada aunque no esté en el pool), u elegida en `tuning` pliegues 0–2 y leída en los pliegues
+  3–4. Decide la mejor de las dos formas en los pliegues 0–2. Si su techo en los pliegues 3–4 es **< +0,005**, las
   cohortes locales no tienen parientes suficientes para medir el beneficio: se para y se le presenta al usuario (no
   cuenta como fallo; quedaría una sonda de LB a ciegas, que decide el usuario).
 
@@ -156,12 +186,13 @@ Barata y sin riesgo; sus cifras de beneficio son un **techo optimista** (faltan 
   por molécula en ≥ 99 % de las moléculas. Todas las puntuaciones del paso 1 salen de esta ejecución nueva (no se
   mezclan dos ejecuciones).
 
-### Paso 1 — brazo T con etiquetas provisionales reales (CPU local)
+### Paso 1 — las dos formas con etiquetas provisionales reales (CPU local)
 
-- Pseudo-tests con todas las moléculas (con y sin respuesta en la lista); u y τ elegidos en `tuning` pliegues 0–2.
-- **Pasa** si en `tuning` pliegues 3–4 la ganancia es **≥ +0,003 con IC > 0** y no hay veto.
+- Pseudo-tests con todas las moléculas (con y sin respuesta en la lista); parámetros de cada forma elegidos en
+  `tuning` pliegues 0–2.
+- **Cada forma pasa** si en `tuning` pliegues 3–4 su ganancia es **≥ +0,003 con IC > 0** y no tiene veto.
 - **Veto:** A1 < −0,005, A2 < −0,005, B2 < −0,005 o E < −0,010 (varas de la hoja de popularidad).
-- **Falla** (fallo 1 de 2) si la ganancia no llega o hay veto.
+- Al LB va cada forma que pase. **Falla** la línea (fallo 1 de 2) si no pasa ninguna.
 - Se informa: cuántas listas toca el término; cuántas veces cambia el primer puesto, cuántas lo arregla y cuántas lo
   estropea; el resultado según la seguridad del ancla (π_j1 en tercios) y según si el ancla tenía la respuesta en su
   lista.
@@ -169,20 +200,25 @@ Barata y sin riesgo; sus cifras de beneficio son un **techo optimista** (faltan 
   entre la mitad y un tercio del techo; E es el juez de riesgo (`enveda-180` tiene series sintéticas y anclas muy
   seguras).
 
-### Paso 2 — sonda de LB (kernel CPU, sin GPU)
+### Paso 2 — sondas de LB, una por forma que pase (kernel CPU, sin GPU)
 
 - **Requiere un cambio en `src`**, no solo un interruptor: hoy `predict_channel2` devuelve solo las listas ordenadas
   (`submission.py:345-350`). La segunda pasada necesita, por candidato, la puntuación de referencia, la clave, su
   huella y el error de masa (desempate de `order_candidates_free`). El reordenado va **antes** del canal de PubChem
-  (que lee `ranked[:topn]`, `submission.py:366`). Interruptor `TEST_PROPAGATION_U` (None = v43). Revisión
-  independiente del código antes de subir.
+  (que lee `ranked[:topn]`, `submission.py:366`). Interruptores `TEST_PROPAGATION_FORM` ("M", "N" o None = v43)
+  y sus parámetros. Revisión independiente del código antes de subir.
+- **Dos envíos** (uno por forma, el mismo día si caben en la cuota, uno detrás de otro: una sesión de Kaggle a la
+  vez). Si solo pasa una forma en local, un envío.
 - El dataset de FRIGID **desconectado** del kernel (se activa solo si está, `fpnet_submission.py:22`).
 - Comprobación del commit: con el test de relleno, CSV válido y cambios solo en las moléculas con vecinos sobre el
   umbral.
-- **Pre-registro (fijado aquí antes de enviar):** predicción LB 0,369–0,385 (abajo si el test tiene pocas familias,
-  arriba si tiene muchas). **Se adopta si LB ≥ 0,369** (misma vara "no peor que la referencia" que v43 frente a
-  v42); mejora demostrada solo si ≥ 0,382 (vara de ruido 0,013). Si LB < 0,361, fallo de la línea aunque lo local
-  pasara.
+- **Pre-registro (fijado aquí antes de enviar):** predicción LB 0,369–0,378 para cada forma (rebajada tras leer NAP;
+  abajo si el test tiene pocas familias o muchos isómeros). **Se adopta la forma con mayor LB si ese LB ≥ 0,369**
+  (misma vara "no peor que la referencia" que v43 frente a v42); si empatan, la preferida en local. Mejora demostrada
+  solo si ≥ 0,382 (vara de ruido 0,013). **Aviso de selección:** quedarse con la mejor de dos notas ruidosas
+  favorece al azar (con ruido de ~0,011 por envío, el máximo de dos sale ~0,006 por encima sin ningún efecto real);
+  por eso la vara de mejora demostrada no se rebaja y la otra forma queda anotada como alternativa, no descartada.
+  Si las dos dan < 0,361, fallo de la línea aunque lo local pasara.
 
 ## Coste
 
@@ -190,8 +226,8 @@ Barata y sin riesgo; sus cifras de beneficio son un **techo optimista** (faltan 
   pseudo-test).
 - Paso 0b: ~1,5–2 h de CPU en la terminal del usuario, más un cambio pequeño en dos scripts.
 - Paso 1: minutos.
-- Paso 2: cambio en `src` + revisión, una versión del kernel de envío (CPU, ~40 min de commit) y 1 envío de los 5
-  diarios.
+- Paso 2: cambio en `src` + revisión, una o dos versiones del kernel de envío (CPU, ~40 min de commit cada una) y
+  1–2 envíos de los 5 diarios.
 - Sin GPU.
 
 ## Qué queda fuera (posibles continuaciones, no parte de esta hoja)
@@ -213,6 +249,17 @@ cohorte entera y prueba ISDB; almacén de espectros sin huellas; u y τ elegidos
 deciden; τ ajustada en vez de 1; regla < 5 % de P0a recuperada del informe de Clase 3; alcance real del paso 2
 (cambio en `src`, FRIGID desconectado). Matiz comprobado por nosotros: `src/ranker.py:26` ya fija
 `deterministic: True`; la comprobación laxa se mantiene por si cambió la versión de LightGBM.
+
+## Revisión del código del paso 0a (2026-10-28)
+
+Sin bloqueantes. La revisión comprobó con datos sintéticos que los vecinos salen idénticos a los de la vía de
+análogos de `train`, y que los sorteos, la referencia v43 y los pliegues coinciden con el constructor de las tablas.
+Corregido: (1) en las porciones de `tuning` que se puntúan hoy, el 54 % de las moléculas están en régimen Clase 1 (el
+28 % del sorteo pesa más porque casi todas las de Clase 1 tienen lista y solo un tercio de las de Clase 2); la regla
+no cambia, pero se informan aparte "pliegues 3–4, solo Clase 2" y "solo Clase 1", y los recuentos van a `run.json`;
+(2) en el paso 0a, que el ranker reentrenado no reproduzca el guardado (hecho en Windows) es un aviso, no una parada
+(`--strict-ranker` la activa; en el paso 0b es obligatoria); (3) comprobaciones nuevas: los sorteos de report A son los
+mismos en los dos regímenes, todas las respuestas están en el pool, y P0a de report A por sorteo (mínimo y máximo).
 
 ## Resultado
 

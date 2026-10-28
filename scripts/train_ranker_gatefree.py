@@ -157,6 +157,9 @@ def main(argv=None):
     parser.add_argument("--ev2", action="store_true",
                         help="also the second evidence block (tables built with --ev2; sheet 2026-10-20-ranker-feature-families)")
     parser.add_argument("--seed-offset", type=int, default=0, help="OOF seeds = offset + range(--oof-seeds) (seed control)")
+    parser.add_argument("--dump-rows", action="store_true",
+                        help="also write oof_rows_all.parquet (every candidate row with its out-of-fold score) and "
+                             "folds.json (test-propagation sheet 2026-10-28)")
     args = parser.parse_args(argv)
     t0 = time.time()
     log = lambda msg: print(f"[{time.time() - t0:7.0f}s] {msg}", flush=True)  # noqa: E731
@@ -209,6 +212,14 @@ def main(argv=None):
         (out / "folds.json").write_text(json.dumps(folds))
     oof_seeds = [args.seed_offset + s for s in range(args.oof_seeds)]
     scores, iters = oof(train_frame, folds, features, oof_seeds, log, fold_dir)
+    if args.dump_rows:
+        keep = [c for c in ("group", "cohort", "molecule", "regime", "draw", "candidate", "label", "lib",
+                            "mass_error_da", "isdb_sim") if c in frame.columns]
+        rows = frame[keep].copy()
+        rows["score"] = scores
+        rows.to_parquet(out / "oof_rows_all.parquet", index=False)
+        (out / "folds.json").write_text(json.dumps(folds))
+        log(f"dumped {len(rows):,} out-of-fold rows and the folds")
     model_rr = keyed(frame, ranker_eval.group_rr(frame, scores, TAU, free=True))
     base_rr = keyed(frame, rr_formula)
     rows = [delta(model_rr, base_rr, "all")]
