@@ -1,0 +1,27 @@
+Odim David Emeka · 28th in this Competition · Posted 4 days ago (exported 2026-10-28, so ~2026-10-24)
+Rules question: automated processing across test spectra at inference
+Hi David,
+
+A quick rules clarification. Is it permitted for a submission notebook to apply automated, unsupervised processing that uses relationships across the test spectra at inference time? Examples would be clustering test spectra by similarity, or using a confidently identified test molecule to help rank candidates for similar test molecules.
+
+Everything would be fully automated inside the notebook, with no hand labelling and no human prediction (Rule 2.5.b), and no external information about the test set.
+
+A yes/no would be very helpful. Thank you!
+
+4 Comments
+
+Marie Killian
+Competition Host
+Posted 2 days ago (~2026-10-26)
+
+Yes, automated, unsupervised processing across test spectra at inference time is allowed.
+
+PC Jimmmy
+Posted 4 days ago · 981st in this Competition
+
+Its always been ok to use test data in fashion you describe, see no reason this would be different.
+
+Vitalii Neibauer
+Posted 4 days ago · 44th in this Competition
+
++1, a short yes/no here would help many teams plan their final selections. Specifically: is it allowed for a notebook to use, fully automatically and label-free, the similarity between test spectra of different molecule_ids at inference (e.g. letting a confidently identified test molecule inform the ranking of candidates for a spectrally related test molecule)? Thank you!
