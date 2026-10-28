@@ -357,3 +357,23 @@ escala, no representa al test oculto.
 Kernel v46, envío 57739369. Commit con el test de relleno: CSV válido (400 × 25), 137 de 400 moléculas con vecinos
 y lista reordenada, 0 primeros puestos cambiados. **LB 0,366** frente a 0,369 de v43: −0,003, menos de media
 molécula del LB público; dentro de la franja 0,361–0,369 → por la regla, ni se adopta ni es fallo. Sigue TP-N.
+
+### Sonda TP-N (2026-10-28): LB 0,366 → lectura conjunta de las dos sondas
+
+Kernel v47, envío 57741692. Commit: CSV válido, 137 listas reordenadas, 0 primeros puestos cambiados (< 30 %: se
+envió con u = 4, como estaba fijado). **LB 0,366**, igual que TP-M.
+
+**Regla:** la mejor de las dos (0,366) no llega a 0,369 → **no se adopta**; ninguna baja de 0,361 → **no es fallo**
+(contador de la línea sigue en 0 de 2). Kernel de vuelta a `TEST_PROPAGATION = None` (v43).
+
+**Lectura.** Dos formas distintas dan exactamente la misma nota, 0,003 por debajo de v43 (menos de media molécula de
+las ~130 del LB público). Lo más probable es que en el test oculto el término cambie muy pocos primeros puestos y
+que esos pocos cambios se compensen o caigan fuera de las moléculas públicas. Con el LB no se puede ver un efecto
+menor de ~0,008; lo que sí queda descartado es una ganancia grande: si el test tuviera muchas familias que nuestro
+término aprovechara, se habría visto en alguna de las dos. Coherente con lo local: los vecinos espectrales casi
+nunca son parientes estructurales (1 de cada 5 en report A) y nuestros candidatos de una molécula ya son de la misma
+familia (la advertencia de NAP).
+
+**Estado:** línea aparcada sin fallo. Se reabriría solo con algo nuevo: anclas de librería tratadas aparte (modo
+Fusion de NAP), un umbral de similitud más estricto medido antes, o usar a los hermanos del test para generar
+candidatos de Clase 3 (fuera de esta hoja).
