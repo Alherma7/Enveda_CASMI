@@ -281,4 +281,35 @@ mismos en los dos regímenes, todas las respuestas están en el pool, y P0a de r
 
 ## Resultado
 
-Pendiente.
+### Paso 0a (2026-10-28): P0a sigue, P0b para (no es fallo; decide el usuario)
+
+Comprobaciones: ranker idéntico al guardado; sorteos idénticos en las seis tablas; ISDB distinto en 130 de 12.599
+grupos, 128 con empate en el corte y 2 sin explicar (≤ 0,001, aceptados con `--accept-isdb-drift 0.01`; el segundo,
+IECPWNUMDGFDKC sorteo 3 de A1, apareció en esta ejecución); cohorte E sin ninguna diferencia. `tuning`: 420 de
+1.500 moléculas en régimen Clase 1; puntuadas en los pliegues 3–4, 171 de 313 (55 %).
+
+**P0a (densidad de parientes, Tanimoto ≥ 0,7 con un vecino de similitud ≥ 0,5):**
+
+| Conjunto | Con algún vecino | Con un pariente |
+|---|---|---|
+| report A, 250 juntas | 49,4 % | **10,3 %** (sorteos 9,6–11,6 %) |
+| report A, por pliegue (~50) | 21,6 % | 1,1 % |
+| `tuning`, por pliegue | 17,1 % | 0,9 % |
+| report B, por pliegue | 17,8 % | 0,05 % |
+| E, por trozo | 8,7 % | 0 % |
+
+Regla: 10,3 % → **se sigue** (entre 5 % y 20 %). Dos lecturas: (1) en el sustituto más parecido al test, una de cada
+diez moléculas tiene un pariente en su conjunto; (2) solo una de cada cinco moléculas con un vecino espectral
+≥ 0,5 lo tiene: el resto de los vecinos no son parientes estructurales.
+
+**P0b (techo con anclas perfectas), elegida en `tuning` pliegues 0–2:** forma M u = 4 (+0,0017), forma N u = 4
+(+0,0009); preferida M. **Pliegues 3–4: M −0,0006 [−0,0027, +0,0010]** → **< +0,005: PARA** (no cuenta como fallo).
+Información con u = 4: M — solo Clase 2 −0,0014, solo Clase 1 0,0000, A2 −0,0012, A1 +0,0002, B2 +0,0016, E
++0,0004; N — −0,0026, 0,0000, −0,0022, −0,0003, +0,0003, 0,0000. Todo dentro de ±0,003; con u = 8 empiezan los
+daños (A2 −0,005, A1 −0,005).
+
+**Lectura.** Con anclas perfectas el techo es ~0, pero por una razón de diseño: los pseudo-tests por pliegue tienen
+~1 % de moléculas con pariente (repartir report A en 5 pliegues de 50 rompe sus parejas: 10,3 % juntas frente a 1,1 %
+por pliegue). El reparto por pliegues hacía falta para las anclas reales (paso 1), no para el oráculo, cuyas anclas
+son las respuestas verdaderas. La medida, tal como se fijó, no puede ver el beneficio; sí muestra que donde no hay
+parientes el término apenas mueve nada con u ≤ 4 (los vecinos no emparentados no hacen daño apreciable).
