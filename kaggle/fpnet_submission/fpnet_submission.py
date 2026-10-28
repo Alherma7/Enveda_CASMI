@@ -146,7 +146,7 @@ RANKER_POP = 0.15  # v43, LB 0.369 (2026-10-17): adopted (>= 0.363), new referen
 # "N" (NAP Consensus): sum over neighbours of sig(sim * max Tanimoto to their top 10). u = 4 for both (chosen on tuning
 # folds 0-2 in step 0a). Host 2026-10-26: automated unsupervised processing across test spectra is allowed.
 # None = v43.
-TEST_PROPAGATION = {"form": "M", "u": 4.0, "tau": 1.0, "top_k": 5}  # TP-M probe; None = v43. e.g. {"form": "M", "u": 4.0, "tau": 1.0, "top_k": 5} / {"form": "N", "u": 4.0, "top_k": 10}
+TEST_PROPAGATION = {"form": "N", "u": 4.0, "top_k": 10}  # TP-N probe (TP-M v46: LB 0.366); None = v43. e.g. {"form": "M", "u": 4.0, "tau": 1.0, "top_k": 5} / {"form": "N", "u": 4.0, "top_k": 10}
 # FRIGID stage (see the top): after the v43 submission.csv is written, generate for the molecules the ranker is least
 # sure about until FRIGID_DEADLINE and put each first proposal at rank FRIGID_RANK. Any failure leaves the v43 file
 # untouched. The commit run (dummy test) does FRIGID_COMMIT_N molecules only; the hidden rerun does FRIGID_RERUN_N,

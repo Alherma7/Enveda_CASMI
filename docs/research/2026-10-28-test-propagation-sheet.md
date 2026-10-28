@@ -351,3 +351,9 @@ registro del commit de TP-N cambia el primer puesto en > 30 % de las moléculas,
 antes de enviarla (el test de relleno no tiene etiquetas: es una comprobación de escala, no un ajuste). El registro
 del commit sale del test de relleno (filas de `enveda-180`, casi todo Clase 1): sirve de prueba de que corre y de
 escala, no representa al test oculto.
+
+### Sonda TP-M (2026-10-28): LB 0,366 → no se adopta, no cuenta como fallo
+
+Kernel v46, envío 57739369. Commit con el test de relleno: CSV válido (400 × 25), 137 de 400 moléculas con vecinos
+y lista reordenada, 0 primeros puestos cambiados. **LB 0,366** frente a 0,369 de v43: −0,003, menos de media
+molécula del LB público; dentro de la franja 0,361–0,369 → por la regla, ni se adopta ni es fallo. Sigue TP-N.
