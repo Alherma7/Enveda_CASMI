@@ -8,8 +8,11 @@ ranker tables, no rebuild. Run by the user, after the out-of-fold dump:
 1. Same ranker: the new out-of-fold scores are compared with the saved v42/v43 reading (results_with_ra_notims_0.615):
    report A / B MRR within 0.002 and the same reciprocal rank for >= 99 % of molecules. A mismatch is a warning here
    (step 0a only needs one consistent run; the saved one was made on Windows) and a stop with --strict-ranker.
-2. Same spectra: the query draws are rebuilt with the whole cohort (`iceberg_ranker_posthoc.query_draws`) and must
-   reproduce every stored `isdb_sim`, else it stops.
+2. Same spectra: the query draws are rebuilt with the whole cohort (`iceberg_ranker_posthoc.query_draws`); each
+   (molecule, draw) must have the builder's number of spectra (groups.parquet) and the same ISDB coverage, else it
+   stops. ISDB values may differ only where a spectrum has a tie at the 256-peak cut (`clean_spectrum` uses an
+   unstable argsort, so the kept peaks depend on the machine: the tables were built on Windows); any other
+   difference stops it. First Mac run: tuning class 2 differed by up to 0.0094.
 3. Pseudo-tests = one cohort x one ranker fold x one draw (cohort E: 5 random chunks). In `tuning` 28 % of the molecules
    take the Class-1 regime (drawn among those that have one, seed 0). Neighbours: `src.propagation.neighbours`
    (floor 0.5).
@@ -86,22 +89,58 @@ def check_same_ranker(new: pd.DataFrame, log, strict: bool) -> dict:
     return out
 
 
-def check_isdb(frame: pd.DataFrame, queries: dict, isdb, label: str) -> None:
-    """Raises unless the rebuilt queries reproduce the stored isdb_sim of every group."""
+def check_draws(groups: pd.DataFrame, queries: dict, label: str) -> None:
+    """Same draws: every (molecule, draw) of the builder's groups table (all groups, with or without candidate rows) is
+    rebuilt with the same number of spectra, and nothing else is."""
+    want = {(m, int(d)): int(n) for m, d, n in groups[["molecule", "draw", "n_spectra"]].itertuples(index=False)}
+    got = {key: len(rows) for key, rows in queries.items()}
+    if want != got:
+        bad = [k for k in set(want) | set(got) if want.get(k) != got.get(k)]
+        raise SystemExit(f"{label}: rebuilt draws differ from the table's groups in {len(bad)} cases, e.g. {bad[:3]}")
+
+
+def tie_at_cut(rows: pd.DataFrame, max_peaks: int = 256, floor: float = 0.002) -> bool:
+    """Does any spectrum keep its top `max_peaks` peaks across a tie (as `similarity.clean_spectrum` filters them)?
+    There the unstable `np.argsort` may keep different peaks on different machines / numpy builds."""
+    for mz, it, prec in zip(rows["ms2_mzs"], rows["ms2_normalized_intensities"], rows["precursor_mz"]):
+        mz, it = np.asarray(mz, dtype=np.float64), np.asarray(it, dtype=np.float64)
+        it = it[mz <= float(prec) + 2.0] if not np.isnan(prec) else it
+        if len(it) == 0 or it.max() <= 0:
+            continue
+        it = np.sort(it[it >= floor * it.max()])[::-1]
+        if len(it) > max_peaks and it[max_peaks - 1] == it[max_peaks]:
+            return True
+    return False
+
+
+def check_isdb(frame: pd.DataFrame, queries: dict, isdb, label: str) -> dict:
+    """Coverage must be identical (else stop). Value differences > 1e-5 are accepted only where a query spectrum has a
+    tie at the 256-peak cut (machine-dependent peak choice); any unexplained difference stops the run."""
     keys, stored = frame["candidate"].to_numpy(), frame["isdb_sim"].to_numpy(np.float64)
     molecule, draw = frame["molecule"].to_numpy(), frame["draw"].to_numpy()
-    start, worst = 0, 0.0
+    start, n_groups, n_diff, n_tie, worst, unexplained = 0, 0, 0, 0, 0.0, []
     for size in ranker.group_sizes(frame["group"].to_numpy()):
         part = slice(start, start + size)
-        again = isdb.max_similarities(keys[part], isdb.queries(queries[(molecule[start], int(draw[start]))]))
+        rows = queries[(molecule[start], int(draw[start]))]
+        again = isdb.max_similarities(keys[part], isdb.queries(rows))
         if not np.array_equal(np.isnan(again), np.isnan(stored[part])):
             raise SystemExit(f"{label}: {molecule[start]} draw {draw[start]}: ISDB coverage differs from the table")
         covered = ~np.isnan(again)
-        if covered.any():
-            worst = max(worst, float(np.abs(again[covered] - stored[part][covered]).max()))
+        diff = float(np.abs(again[covered] - stored[part][covered]).max()) if covered.any() else 0.0
+        n_groups += 1
+        if diff > 1e-5:
+            n_diff += 1
+            worst = max(worst, diff)
+            if tie_at_cut(rows):
+                n_tie += 1
+            else:
+                unexplained.append((molecule[start], int(draw[start]), diff))
         start += size
-    if worst > 1e-5:
-        raise SystemExit(f"{label}: rebuilt queries do not reproduce isdb_sim (max difference {worst:.2g})")
+    stats = {"groups": n_groups, "differing": n_diff, "differing_with_tie": n_tie, "max_difference": worst}
+    if unexplained:
+        raise SystemExit(f"{label}: isdb_sim differs without a tie at the peak cut in {len(unexplained)} groups, "
+                         f"e.g. {unexplained[:3]} ({stats})")
+    return stats
 
 
 def reference(frame: pd.DataFrame, pop: dict) -> np.ndarray:
@@ -177,9 +216,16 @@ def main(argv=None):
     e180 = pd.read_parquet(E180)
     e180["score"] = ranker.predict(ranker.load_bag(BAG), e180)
     frames[("e180", 2)] = e180
+    group_tables = {("tuning", 2): P / "ranker_gfi", ("tuning", 1): P / "ranker_gfi_c1",
+                    ("report_a", 2): P / "ranker_gfi", ("report_a", 1): P / "ranker_gfi_c1",
+                    ("report_b", 2): P / "ranker_gfi", ("e180", 2): P / "ranker_gfi_e180"}
+    isdb_check = {}
     for (cohort, cls), frame in frames.items():
-        check_isdb(frame, (q1 if cls == 1 else q2)[cohort], isdb, f"{cohort} class {cls}")
-    log("same spectra: every stored isdb_sim reproduced")
+        label = f"{cohort} class {cls}"
+        g = pd.read_parquet(group_tables[(cohort, cls)] / "groups.parquet")
+        check_draws(g[g["cohort"] == cohort], (q1 if cls == 1 else q2)[cohort], label)
+        isdb_check[label] = check_isdb(frame, (q1 if cls == 1 else q2)[cohort], isdb, label)
+        log(f"same spectra {label}: draws identical; ISDB {isdb_check[label]}")
 
     rng = np.random.default_rng(0)
     eligible = sorted({m for m, _d in q1["tuning"]})
@@ -289,7 +335,7 @@ def main(argv=None):
                           ("T-decide, class 2 only (info)", "T-decide, class 1 only (info)", "A2", "A1", "B2", "E2")))
     print(f"preferred form (tuning folds 0-2): {preferred}; its tuning folds 3-4 ceiling {decide:+.4f} -> {p0b_verdict}")
     (args.out / "run.json").write_text(json.dumps({
-        "same_ranker": same, "class1_tuning": len(class1_tuning), "eligible_class1": len(eligible),
+        "same_ranker": same, "isdb_check": isdb_check, "class1_tuning": len(class1_tuning), "eligible_class1": len(eligible),
         "scored": scored, "truth_fp_missing": missing, "pseudo_tests": sets, "u_star": u_star,
         "best_select": best_select, "preferred_form": preferred, "p0a_report_a": share_a,
         "p0a_report_a_draws": per_draw.tolist(), "p0a_verdict": p0a_verdict, "p0b_decide": decide,
