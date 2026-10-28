@@ -40,7 +40,7 @@ for source_file in find_one("submission.py").parent.glob("*.py"):
 (package_dir / "__init__.py").touch()
 sys.path.insert(0, str(package_root))
 
-from src import channel2, propagation, submission  # noqa: E402
+from src import channel2, submission  # noqa: E402
 
 # Which FPNet weights to submit. The shipped configuration is R1+R2 (our retrain, LB 0.317) at
 # channel2.SHIPPED_PARAMS.v (LB-selected, README 2026-09-27); "public" = the public reference weights.
@@ -275,7 +275,8 @@ frame = submission.build_channel2_submission(
     **({"popularity_path": find_one("pool_popularity.parquet")} if RANKER_POP is not None else {}),
     **({"pubchem_pop_path": pubchem_pop_path} if PUBCHEM_POP is not None else {}),
     **({"diagnostics": (frigid_diag := {})} if FRIGID else {}),
-    **({"propagation": propagation.PropagationParams(**TEST_PROPAGATION)} if TEST_PROPAGATION is not None else {}),
+    **({"propagation": __import__("src.propagation", fromlist=["x"]).PropagationParams(**TEST_PROPAGATION)}
+       if TEST_PROPAGATION is not None else {}),  # imported only when on: an older src dataset still runs v43
 )
 if TOP_K is not None:
     frame["smiles"] = frame["smiles"].str.split(";").str[:TOP_K].str.join(";")

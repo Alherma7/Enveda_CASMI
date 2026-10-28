@@ -440,3 +440,28 @@ def test_ranker_pop_adds_the_popularity_term_to_the_gate_free_ranker(tmp_path):
     with pytest.raises(ValueError):                                         # gated ranker: not wired
         channel2.rank_evidence(evidence, pool, index, {"Y": 0.9}, channel2.Channel2Params(ranker_pop=0.5),
                                model=_fp_model(), popularity=pop)
+
+
+def test_predict_channel2_propagation_off_by_weight_keeps_v43_and_keeps_every_candidate(tmp_path):
+    from src import channel1
+    from src import propagation as tp
+
+    pool, index, query = _setup(tmp_path)
+    second = query.copy()
+    second["molecule_id"] = "B"
+    second.index = second.index + 1000
+    q = pd.concat([query.assign(molecule_id="A"), second])
+    details = {m: channel1.LibraryDetail(1, {"X": np.array([0.9])}, {"X": 0.9}) for m in q["molecule_id"].unique()}
+    preds = {m: [("X", 0.9)] for m in q["molecule_id"].unique()}
+    params = channel2.Channel2Params()
+    base = channel2.predict_channel2(q, pool, index, preds, params, model=_LibaggStub(), lib_details=details)
+    logs = []
+    zero = channel2.predict_channel2(q, pool, index, preds, params, model=_LibaggStub(), lib_details=details,
+                                     propagation=tp.PropagationParams(u=0.0), log=logs.append)
+    four = channel2.predict_channel2(q, pool, index, preds, params, model=_LibaggStub(), lib_details=details,
+                                     propagation=tp.PropagationParams(form="N", u=4.0), log=logs.append)
+    assert base == zero
+    assert all(sorted(base[m]) == sorted(four[m]) for m in base)
+    assert logs and "test propagation" in logs[0]
+    with pytest.raises(ValueError):
+        channel2.predict_channel2(q, pool, index, preds, params, model=_fp_model(), propagation=tp.PropagationParams())

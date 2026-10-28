@@ -337,3 +337,17 @@ paso 1 no se ejecutó). El techo en tablas completas (opción 1 del paso 0a) que
 - **Registro del kernel:** cuántas moléculas tienen vecinos, cuántas listas se reordenan y en cuántas cambia el
   primer puesto (del commit con el test de relleno; el oculto no deja registro).
 - Orden: TP-M primero; TP-N cuando TP-M esté puntuada o en cola sin errores (una sesión de Kaggle a la vez).
+
+**Revisión del código de las sondas (2026-10-28) y cambios antes de enviar (fijados antes de ver ningún LB):**
+sin bloqueantes; con `TEST_PROPAGATION = None` el kernel es v43 sin cambios (comprobado con peso 0 = v43 en un test
+nuevo). Cambios: (1) el kernel importa `src.propagation` solo si la propagación está encendida; (2) **un candidato
+que es exactamente una de las estructuras ancla de un vecino no recibe impulso de ese vecino** (en las dos formas):
+dos `molecule_id` distintos son estructuras distintas, y el término debe subir parientes, no la respuesta del propio
+vecino (con isómeros en el test, la versión anterior empujaba hacia una respuesta segura y falsa). Es una desviación
+de NAP; (3) `top_k` por defecto según la forma (5 M, 10 N); anclas con puntuaciones no finitas se descartan.
+**Aviso de escala de la forma N:** suma sobre vecinos, y el test (~400 moléculas) tiene más vecinos por molécula que
+los pseudo-tests donde se eligió u = 4 (~50–180); M (un máximo) no tiene ese problema. **Regla fijada ahora:** si el
+registro del commit de TP-N cambia el primer puesto en > 30 % de las moléculas, se vuelve a subir TP-N con u = 1
+antes de enviarla (el test de relleno no tiene etiquetas: es una comprobación de escala, no un ajuste). El registro
+del commit sale del test de relleno (filas de `enveda-180`, casi todo Clase 1): sirve de prueba de que corre y de
+escala, no representa al test oculto.

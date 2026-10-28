@@ -112,3 +112,19 @@ def test_propagation_params_reject_unknown_forms():
 
     with pytest.raises(ValueError):
         tp.PropagationParams(form="X")
+
+
+def test_rerank_gives_no_boost_to_a_neighbours_own_answer():
+    members = pd.concat([_rows(300.0, [50.0, 60.0, 70.0], 0).assign(molecule_id="A"),
+                         _rows(300.0, [50.0, 60.0, 70.0], 1).assign(molecule_id="B")])
+    fps = {"x": _fp(1, 2), "z": _fp(3, 4, 5), "w": _fp(9)}
+    scored = {"A": (np.array(["x", "z"], dtype=object), np.array([1.0, 0.9]), np.array([0.0, 0.0])),
+              "B": (np.array(["z", "w"], dtype=object), np.array([5.0, 0.0]), np.array([0.0, 0.0]))}  # sure of z
+    lookup = lambda keys: np.stack([fps[k] for k in keys])  # noqa: E731
+    out, _ = tp.rerank(members, scored, lookup, tp.PropagationParams(form="M", u=4.0))
+    assert out["A"] == ["x", "z"]  # z is B's answer itself: a different molecule_id cannot be z too
+
+
+def test_propagation_params_default_top_k_depends_on_the_form():
+    assert tp.PropagationParams(form="M").top_k == 5
+    assert tp.PropagationParams(form="N").top_k == 10

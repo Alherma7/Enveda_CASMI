@@ -28,11 +28,14 @@ class PropagationParams:
     u: float = 4.0
     tau: float = 1.0
     floor: float = SIM_FLOOR
-    top_k: int = TOP_K
+    top_k: int | None = None
+    """None = the form's own: 5 for M, 10 for N (NAP's n-first default)."""
 
     def __post_init__(self):
         if self.form not in ("M", "N"):
             raise ValueError(f"unknown propagation form {self.form!r}")
+        if self.top_k is None:
+            object.__setattr__(self, "top_k", TOP_K if self.form == "M" else 10)
 
 
 @dataclass
@@ -139,9 +142,10 @@ def rerank(query_df: pd.DataFrame, scored: dict, fingerprints_of, params: Propag
     near = neighbours(members, floor=params.floor)
     top = {}
     for m, (keys, scores, _err) in scored.items():
-        if len(keys):
+        scores = np.asarray(scores, dtype=np.float64)
+        if len(keys) and np.isfinite(scores).all():
             pos, probs = softmax_top(scores, params.top_k, params.tau)
-            top[m] = (fingerprints_of(keys[pos]), probs)
+            top[m] = (keys[pos], fingerprints_of(keys[pos]), probs)
     out, touched, changed_top1 = {}, 0, 0
     for m, (keys, scores, err) in scored.items():
         scores = np.asarray(scores, dtype=np.float64)
@@ -150,7 +154,16 @@ def rerank(query_df: pd.DataFrame, scored: dict, fingerprints_of, params: Propag
             out[m] = list(keys[ranker.order_candidates_free(scores, err)]) if len(keys) else []
             continue
         fps = fingerprints_of(keys)
-        t = term(fps, anchors) if params.form == "M" else term_nap(fps, [(s, a) for s, a, _p in anchors])
+        # a candidate that IS one of a neighbour's anchor structures gets no boost from it: two molecule_ids are two
+        # structures, and the term is meant to lift relatives, not the neighbour's own answer (review 2026-10-28)
+        t = np.zeros(len(keys))
+        for sim, a_keys, a_fps, probs in anchors:
+            same = np.asarray(keys)[:, None] == np.asarray(a_keys)[None, :]
+            tan = np.where(same, 0.0, pool_mod.tanimoto(fps, a_fps))
+            if params.form == "M":
+                t = np.maximum(t, sim * (tan @ probs))
+            else:
+                t += nap_sigmoid(sim * tan.max(axis=1))
         before = ranker.order_candidates_free(scores, err)
         after = ranker.order_candidates_free(scores + params.u * t, err)
         touched += 1
