@@ -261,6 +261,24 @@ no cambia, pero se informan aparte "pliegues 3–4, solo Clase 2" y "solo Clase 
 (`--strict-ranker` la activa; en el paso 0b es obligatoria); (3) comprobaciones nuevas: los sorteos de report A son los
 mismos en los dos regímenes, todas las respuestas están en el pool, y P0a de report A por sorteo (mínimo y máximo).
 
+## Incidencia en la primera ejecución del paso 0a (2026-10-28): ISDB del Mac frente a las tablas de Windows
+
+- **Ranker:** el reentrenado en el Mac reproduce el guardado en Windows exactamente (mismas iteraciones por pliegue,
+  misma posición de la respuesta en el 100 % de las moléculas de A1, A2 y B2).
+- **Comprobación de espectros:** en `tuning` Clase 2, 56 de 2.431 grupos dan una similitud ISDB distinta de la
+  guardada (máximo 0,0094); 55 tienen picos empatados justo en el corte de 256 picos (la limpieza usa un orden no
+  estable y el pico que entra depende de la máquina; no se puede reproducir el comportamiento de Windows para
+  probarlo del todo). El grupo 56 (AWFZJSUJFSUBQU, sorteo 4; 0,0006 sobre 0,066) quedó **sin explicar** tras el
+  diagnóstico (`scripts/test_propagation_isdb_diag.py`): mismo número de espectros por sorteo, mismas masas
+  precursoras (float32 exactas en los 2.431 grupos), misma cobertura, el código compilado da lo mismo que Python
+  puro, sin empates, sin m/z repetidas, lejos del umbral de entropía y del borde de tolerancia. Hipótesis sin
+  comprobar: el espectro simulado de ese candidato en la librería ISDB no es idéntico en las dos máquinas.
+- **Decisión del usuario (después de ver el fallo): se acepta** con `--accept-isdb-drift 0.01` (diferencias sin
+  empate permitidas hasta 0,01, como aviso guardado en `run.json`). Motivo: la comprobación existe para demostrar que
+  se usan los mismos espectros, y eso está demostrado; la referencia usa los valores ISDB guardados por igual en
+  todas las versiones comparadas, y los vecinos se calculan con espectros idénticos. Efecto esperado en P0a / P0b:
+  nulo.
+
 ## Resultado
 
 Pendiente.

@@ -12,7 +12,9 @@ ranker tables, no rebuild. Run by the user, after the out-of-fold dump:
    (molecule, draw) must have the builder's number of spectra (groups.parquet) and the same ISDB coverage, else it
    stops. ISDB values may differ only where a spectrum has a tie at the 256-peak cut (`clean_spectrum` uses an
    unstable argsort, so the kept peaks depend on the machine: the tables were built on Windows); any other
-   difference stops it. First Mac run: tuning class 2 differed by up to 0.0094.
+   difference stops it unless --accept-isdb-drift <max> is given. First Mac run: tuning class 2, 56 of 2,431 groups
+   differed (max 0.0094), 55 at a tie; the 56th (0.0006) stayed unexplained after the diagnosis (same draws, same
+   float32 masses, numba = pure Python, no edge case): accepted by the user with --accept-isdb-drift 0.01.
 3. Pseudo-tests = one cohort x one ranker fold x one draw (cohort E: 5 random chunks). In `tuning` 28 % of the molecules
    take the Class-1 regime (drawn among those that have one, seed 0). Neighbours: `src.propagation.neighbours`
    (floor 0.5).
@@ -113,9 +115,10 @@ def tie_at_cut(rows: pd.DataFrame, max_peaks: int = 256, floor: float = 0.002) -
     return False
 
 
-def check_isdb(frame: pd.DataFrame, queries: dict, isdb, label: str) -> dict:
-    """Coverage must be identical (else stop). Value differences > 1e-5 are accepted only where a query spectrum has a
-    tie at the 256-peak cut (machine-dependent peak choice); any unexplained difference stops the run."""
+def check_isdb(frame: pd.DataFrame, queries: dict, isdb, label: str, accept_drift: float | None = None) -> dict:
+    """Coverage must be identical (else stop). Value differences > 1e-5 are accepted where a query spectrum has a tie
+    at the 256-peak cut (machine-dependent peak choice); other differences stop the run unless `accept_drift` is set
+    and none exceeds it (then a warning, recorded in the stats)."""
     keys, stored = frame["candidate"].to_numpy(), frame["isdb_sim"].to_numpy(np.float64)
     molecule, draw = frame["molecule"].to_numpy(), frame["draw"].to_numpy()
     start, n_groups, n_diff, n_tie, worst, unexplained = 0, 0, 0, 0, 0.0, []
@@ -136,8 +139,12 @@ def check_isdb(frame: pd.DataFrame, queries: dict, isdb, label: str) -> dict:
             else:
                 unexplained.append((molecule[start], int(draw[start]), diff))
         start += size
-    stats = {"groups": n_groups, "differing": n_diff, "differing_with_tie": n_tie, "max_difference": worst}
-    if unexplained:
+    stats = {"groups": n_groups, "differing": n_diff, "differing_with_tie": n_tie, "max_difference": worst,
+             "unexplained": [list(u) for u in unexplained]}
+    if unexplained and accept_drift is not None and max(u[2] for u in unexplained) <= accept_drift:
+        print(f"WARNING {label}: {len(unexplained)} groups differ without a tie at the peak cut, all <= {accept_drift} "
+              f"(accepted with --accept-isdb-drift): {unexplained[:5]}", flush=True)
+    elif unexplained:
         raise SystemExit(f"{label}: isdb_sim differs without a tie at the peak cut in {len(unexplained)} groups, "
                          f"e.g. {unexplained[:3]} ({stats})")
     return stats
@@ -180,6 +187,9 @@ def main(argv=None):
     parser = argparse.ArgumentParser()
     parser.add_argument("--oof", type=Path, default=P / "ranker_gfi" / "results_tp0a")
     parser.add_argument("--out", type=Path, default=P / "test_propagation" / "step0a")
+    parser.add_argument("--accept-isdb-drift", type=float, default=None,
+                        help="accept ISDB differences without a tie at the peak cut up to this size (user decision "
+                             "2026-10-28: 0.01, after the diagnosis in scripts/test_propagation_isdb_diag.py)")
     parser.add_argument("--strict-ranker", action="store_true",
                         help="stop if the out-of-fold run does not reproduce the saved one (default: warn; step 0b is strict)")
     args = parser.parse_args(argv)
@@ -224,7 +234,7 @@ def main(argv=None):
         label = f"{cohort} class {cls}"
         g = pd.read_parquet(group_tables[(cohort, cls)] / "groups.parquet")
         check_draws(g[g["cohort"] == cohort], (q1 if cls == 1 else q2)[cohort], label)
-        isdb_check[label] = check_isdb(frame, (q1 if cls == 1 else q2)[cohort], isdb, label)
+        isdb_check[label] = check_isdb(frame, (q1 if cls == 1 else q2)[cohort], isdb, label, args.accept_isdb_drift)
         log(f"same spectra {label}: draws identical; ISDB {isdb_check[label]}")
 
     rng = np.random.default_rng(0)
