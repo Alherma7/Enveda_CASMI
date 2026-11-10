@@ -58,8 +58,10 @@ def main(argv=None):
     parser = argparse.ArgumentParser()
     parser.add_argument("--train", type=Path, default=config.TRAIN_PARQUET)
     parser.add_argument("--out", type=Path, default=None, help="default data/processed/ranker (class2) or ranker_c1")
-    parser.add_argument("--condition", choices=("class2", "class1", "class1_tims"), default="class2",
+    parser.add_argument("--condition", choices=("class2", "class1", "class1x", "class1_tims"), default="class2",
                         help="class1: each molecule queries from one library and keeps its other libraries' spectra; "
+                             "class1x: class1 that also hides the molecule's spectra from the query's instrument "
+                             "families, as on the test (sheet 2026-11-10); "
                              "class1_tims: enveda-180 (timsTOF) queries vs other-instrument references (spec 2026-10-01)")
     parser.add_argument("--libagg", action="store_true",
                         help="per-spectrum library aggregates (gate-free ranker, spec 2026-10-01)")
@@ -83,11 +85,11 @@ def main(argv=None):
     parser.add_argument("--all-spectra", action="store_true",
                         help="query every valid spectrum of each molecule (one draw) instead of test-like counts")
     args = parser.parse_args(argv)
-    class1 = args.condition in ("class1", "class1_tims")
+    class1 = args.condition in ("class1", "class1x", "class1_tims")
     if args.e180 and (class1 or args.extra):
         parser.error("--e180 is a Class-2 table of its own: not with --condition class1* or --extra")
     if args.out is None:
-        base = {"class2": "ranker", "class1": "ranker_c1", "class1_tims": "ranker_c1t"}[args.condition]
+        base = {"class2": "ranker", "class1": "ranker_c1", "class1x": "ranker_c1x", "class1_tims": "ranker_c1t"}[args.condition]
         prefix = "ranker_gfi" if args.isdb else "ranker_gf"
         name = ((base.replace("ranker", prefix) if args.libagg else base) + ("_pj" if args.extra else "")
                 + ("_e180" if args.e180 else ""))
@@ -137,15 +139,25 @@ def main(argv=None):
         ref_meta = meta.loc[~query_rows]
     else:
         fpnet_data.assert_no_leak(set(cohorts["train"]), sets)  # FPNet never trained on any of them
-    if args.condition == "class1":
+    if args.condition in ("class1", "class1x"):
         # Class-1 condition: query from one library per molecule, keep its other libraries as
         # public references (report_b structures are single-library by definition: none)
         sets.pop("report_b")
         assignment = {c: ranker_data.class1_assignment(meta, keys, ranker_data.QUERY_LIBS[c]) for c, keys in sets.items()}
-        sets = {c: sorted(a) for c, a in assignment.items()}
         pairs = {f"{key}|{lib}" for a in assignment.values() for key, lib in a.items()}
         query_rows = (meta["inchikey14"] + "|" + meta["ingest_lib"]).isin(pairs).to_numpy()
-        ref_meta = meta.loc[~query_rows]
+        hidden = query_rows
+        if args.condition == "class1x":
+            meta["instrument_type"] = pd.read_parquet(args.train, columns=["instrument_type"])["instrument_type"].to_numpy()
+            merged = {k: lib for a in assignment.values() for k, lib in a.items()}
+            kept, hidden = ranker_data.class1x_assignment(meta, merged)
+            log({c: f"{sum(k in kept for k in a)}/{len(a)} keep a cross-instrument reference" for c, a in assignment.items()})
+            assignment = {c: {k: lib for k, lib in a.items() if k in kept} for c, a in assignment.items()}
+            pairs = {f"{key}|{lib}" for a in assignment.values() for key, lib in a.items()}
+            query_rows = (meta["inchikey14"] + "|" + meta["ingest_lib"]).isin(pairs).to_numpy()
+            meta = meta.drop(columns="instrument_type")
+        sets = {c: sorted(a) for c, a in assignment.items()}
+        ref_meta = meta.loc[~hidden]
     held = set().union(*map(set, sets.values()))
     log({name: len(keys) for name, keys in sets.items()})
 

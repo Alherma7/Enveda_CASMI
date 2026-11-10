@@ -141,6 +141,41 @@ def class1_assignment(meta: pd.DataFrame, keys, query_libs) -> dict:
     return out
 
 
+def instrument_family(instrument_type: pd.Series) -> pd.Series:
+    """Coarse instrument family of each raw `instrument_type` (tims, orbitrap, qtof, qqq, iontrap, unknown); Orbitrap
+    and other FT analysers (QFT, ITFT, Exactive) are one family. Checked in that order, so "LC-ESI-ITFT" is orbitrap."""
+    raw = instrument_type.astype(object).where(instrument_type.notna(), "").astype(str).str.lower()
+    out = pd.Series("unknown", index=instrument_type.index, dtype=object)
+    rules = (("tims", ("tims",)), ("orbitrap", ("orbitrap", "ft", "exactive")), ("qtof", ("tof",)), ("qqq", ("qq",)),
+             ("iontrap", ("trap", "-it", "qit")))
+    for family, needles in reversed(rules):  # first rule wins: apply the last ones first
+        out[raw.str.contains("|".join(needles), regex=True).to_numpy()] = family
+    return out
+
+
+def class1x_assignment(meta: pd.DataFrame, assignment: dict) -> tuple[dict, np.ndarray]:
+    """Cross-instrument Class 1 (idea from a public CASMI 2026 pipeline, sheet 2026-11-10): on the test a timsTOF query
+    only finds references measured on OTHER instruments. On top of `class1_assignment`'s query library, every spectrum
+    of the molecule from the same instrument families as its query rows is hidden as well (unknown instruments stay).
+    Molecules left without any reference spectrum are dropped (no longer queries: their spectra stay references).
+    Returns (kept assignment, mask of `meta` rows hidden from the references = query rows + same-family rows)."""
+    family = instrument_family(meta["instrument_type"]).to_numpy()
+    keys, libs = meta["inchikey14"].to_numpy(), meta["ingest_lib"].to_numpy()
+    held = pd.Series(keys).map(assignment).to_numpy()
+    is_query = libs == held
+    query_fams = {}
+    for key, fam in zip(keys[is_query], family[is_query]):
+        if fam != "unknown":
+            query_fams.setdefault(key, set()).add(fam)
+    same_family = np.array([h is not None and h == h and f in query_fams.get(k, ()) for k, h, f in zip(keys, held, family)])
+    hidden = is_query | same_family
+    in_held = pd.notna(held)
+    has_ref = set(keys[in_held & ~hidden])
+    kept = {k: lib for k, lib in assignment.items() if k in has_ref}
+    hidden &= pd.Series(keys).isin(set(kept)).to_numpy()
+    return kept, hidden
+
+
 def class1_tims_keys(rows: pd.DataFrame) -> list[str]:
     """Test-like Class-1 molecules (gate-free ranker spec, 3.4): an enveda-180 (timsTOF) spectrum to query with and
     at least one spectrum from a non-timsTOF instrument to stay as the public reference."""

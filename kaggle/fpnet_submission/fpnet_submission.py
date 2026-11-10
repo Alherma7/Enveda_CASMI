@@ -75,7 +75,12 @@ GATEFREE_BAG = [f"ranker_gf_ra_c1_{GATEFREE_C1}_s{i}.txt" for i in range(5)]
 # OOF report A vs the v35 arm: A2 +0.014 [-0.002, +0.029], A1 +0.004 [-0.011, +0.019]. LB 0.353 (v37, 2026-10-07) <= 0.353:
 # harm by the pre-fixed bar, NOT adopted (v36 = same file, failed at start with an empty log right after the dataset re-version).
 GATEFREE_ISDB_BAG = [f"ranker_gfi_ra_c1_0.8_s{i}.txt" for i in range(5)]
-RANKER = GATEFREE_BAG  # None = the formula (then ISDB_U = 8.0: v29); GATEFREE_ISDB_BAG = v37 probe (0.353)
+# Class-1 cross-instrument sheet (docs/research/2026-11-10-class1-cross-instrument-sheet.md): two LB probes with the v35
+# config, changing only the bag. (a) NOTIMS_BAG = trained without class1_tims (sheet 2026-10-13, share 0.615);
+# (b) C1X_BAG = the same with Class 1 simulated across instrument families (--data-c1 ranker_gfi_c1x).
+NOTIMS_BAG = [f"ranker_gf_ra_notims_0.615_s{i}.txt" for i in range(5)]
+C1X_BAG = [f"ranker_gf_ra_c1x_0.615_s{i}.txt" for i in range(5)]
+RANKER = C1X_BAG  # reference v35 = GATEFREE_BAG; None = the formula (then ISDB_U = 8.0: v29); GATEFREE_ISDB_BAG = v37 probe (0.353)
 RANKER_CHECKS = {"ranker_r1r2.txt": "ranker_check.parquet",  # self-check sample saved with each model
                  "ranker_r1r2_nolib.txt": "ranker_r1r2_nolib_check.parquet",
                  "ranker_r1r2_mixed.txt": "ranker_r1r2_mixed_check.parquet",
