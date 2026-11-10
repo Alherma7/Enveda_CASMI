@@ -104,7 +104,7 @@ parecida (registro de decisiones, puntos 13-14). Novedad: la simulación ingenua
   pierde la Clase 2 del informe A; bajar el peso lo invierte. Misma conclusión, más marcada.
 
 **LB:** (a) bolsa sin `class1_tims` = kernel v48, enviado; (b) bolsa `class1x` 0,615 (`models/ranker/ranker_gf_ra_c1x_0.615_s*`)
-= kernel v49. Notas: (a) v48 **0,363** (= v42, la bolsa se reproduce); (b) v49 _pendiente a 2026-11-10 tarde_. Recordatorio: la referencia real es v43 (0,369), no v35; ninguna de las dos sondas lleva la popularidad PubChem.
+= kernel v49. Notas: (a) v48 **0,363** (= v42, la bolsa se reproduce); (b) v49 **0,357**. (b) − (a) = **−0,006**, dentro de ±0,013: el LB no distingue (no corrobora ni desmiente), aunque va en la dirección del negativo local. No se adopta; la referencia sigue siendo v43 (0,369). Recordatorio: la referencia real es v43 (0,369), no v35; ninguna de las dos sondas lleva la popularidad PubChem.
 
 **Auditoría independiente (2026-11-10, agente nuevo, a petición del usuario): el negativo se confirma, pero los deltas
 locales de arriba están inflados ~2×.**
