@@ -177,7 +177,7 @@ brazo viejo):
 
 ## Resultado del paso 1 (2026-10-24): no pasa → línea FRIGID cerrada (fallo 2 de 2)
 
-`scripts/frigid_new_encoder_step1.py` (commit 6bf968c); salida en `data/processed/frigid_new_encoder/`
+`scripts/frigid_new_encoder_step1.py` (commit 0a2b3a3); salida en `data/processed/frigid_new_encoder/`
 (`check.json`, `cohort.parquet`, `results.parquet`, `report.json`). Coste: ~5 min de CPU local, sin GPU.
 
 - **Equivalencias:** el viejo reproduce 0,702 en las 20 del 22-10 (exacto). Nuestra lectura de espectros = las cachés
