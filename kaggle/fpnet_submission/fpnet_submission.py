@@ -95,6 +95,9 @@ NOTIMS_BAG = [f"ranker_gf_ra_notims_0.615_s{i}.txt" for i in range(5)]
 # the 23 EV2 features (train_ranker_gatefree.py ... --ev2 --final-bag --save-as ranker_gf_ra_ev2_0.615); probe only if the
 # sheet's pre-registered rule passes, bar LB >= 0.369 (non-inferiority). Needs RDKit (the evidence check below installs it).
 EV2_BAG = [f"ranker_gf_ra_ev2_0.615_s{i}.txt" for i in range(5)]
+# Class-1 cross-instrument bag (docs/research/2026-11-10-class1-cross-instrument-sheet.md, FAILED locally; probed on
+# the old computer as kernel v49 with the v35 config, not with v43). Not used.
+C1X_BAG = [f"ranker_gf_ra_c1x_0.615_s{i}.txt" for i in range(5)]
 RANKER = NOTIMS_BAG  # GATEFREE_BAG = v35 reference (0.359); None = the formula; GATEFREE_ISDB_BAG = v37 probe (0.353)
 RANKER_CHECKS = {"ranker_r1r2.txt": "ranker_check.parquet",  # self-check sample saved with each model
                  "ranker_r1r2_nolib.txt": "ranker_r1r2_nolib_check.parquet",

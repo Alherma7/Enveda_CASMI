@@ -137,3 +137,25 @@ def test_extra_exclusions_leave_each_group_only_its_own_extras():
     selection = pd.DataFrame({"molecule": ["M", "M", "M", "N"], "draw": [0, 0, 1, 0], "inchikey14": ["X", "Y", "Y", "Z"]})
     out = ranker_data.extra_exclusions(selection, ["X", "Y", "Z"])
     assert out[("M", 0)] == {"Z"} and out[("M", 1)] == {"X", "Z"} and out[("N", 0)] == {"X", "Y"}
+
+
+def test_instrument_family_groups_raw_instrument_names():
+    raw = pd.Series(["timsTOF", "Orbitrap", "LC-ESI-QFT", "ESI-QTOF", "LC-ESI-ITFT", "LC-ESI-QQ", "Linear Ion Trap",
+                     None, "Maxis II HD Q-TOF Bruker", "weird"])
+    assert ranker_data.instrument_family(raw).tolist() == [
+        "tims", "orbitrap", "orbitrap", "qtof", "orbitrap", "qqq", "iontrap", "unknown", "qtof", "unknown"]
+
+
+def test_class1x_hides_same_family_references_and_drops_molecules_left_without_one():
+    meta = pd.DataFrame({
+        "inchikey14": ["A", "A", "A", "A", "B", "B", "C", "C", "D"],
+        "ingest_lib": ["riken", "riken", "mona", "gnps", "riken", "mona", "riken", "mona", "mona"],
+        "instrument_type": ["Orbitrap", "QTOF", "Orbitrap", "QTOF", "Orbitrap", "Orbitrap", "QTOF", None, "Orbitrap"],
+    })
+    assignment = {"A": "riken", "B": "riken", "C": "riken"}
+    kept, hidden = ranker_data.class1x_assignment(meta, assignment)
+    # A queries Orbitrap + QTOF from riken: its mona Orbitrap and gnps QTOF rows are hidden too -> nothing left -> out;
+    # B: its only other row is Orbitrap like the query -> out; C: other row has an unknown instrument -> kept;
+    # dropped molecules are no longer queries, so their spectra stay ordinary references (as in class1); D: not held
+    assert kept == {"C": "riken"}
+    assert hidden.tolist() == [False, False, False, False, False, False, True, False, False]
