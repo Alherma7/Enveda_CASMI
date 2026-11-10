@@ -105,3 +105,23 @@ parecida (registro de decisiones, puntos 13-14). Novedad: la simulación ingenua
 
 **LB:** (a) bolsa sin `class1_tims` = kernel v48, enviado; (b) bolsa `class1x` 0,615 (`models/ranker/ranker_gf_ra_c1x_0.615_s*`)
 = kernel v49. Notas: (a) v48 **0,363** (= v42, la bolsa se reproduce); (b) v49 _pendiente a 2026-11-10 tarde_. Recordatorio: la referencia real es v43 (0,369), no v35; ninguna de las dos sondas lleva la popularidad PubChem.
+
+**Auditoría independiente (2026-11-10, agente nuevo, a petición del usuario): el negativo se confirma, pero los deltas
+locales de arriba están inflados ~2×.**
+- Sin defectos de implementación (tests verdes; `class1x_assignment` y el constructor correctos; re-ejecutado: 294/424
+  moléculas, coincide con 300/438). El repo de Roux aplica el mismo concepto y **no publica ninguna ganancia aislada**
+  de `class1x` (su v3 junta ranker + class1x + guarda de identidad ≥ 0,97: 0,305 → 0,313, "dentro del ruido").
+- **Factor de confusión:** quitar moléculas de la Clase 1 cambia el reparto de pliegues (`ranker_eval.assign_folds`
+  permuta la lista ordenada de todas las moléculas; acuerdo de pliegues con el control 0,19 = azar) y concentra el peso
+  fijo de la Clase 1 en menos grupos (~2× por grupo). Control con la Clase 1 **ingenua restringida a las mismas
+  moléculas** (sin `class1x`), frente a `results_with_ra_notims_0.615`: Clase 2 −0,0035, **A2 −0,013** [−0,027, −0,001],
+  A1 +0,011 [−0,002, +0,023]; control de semilla (`--seed-offset 100`): todo ≤ 0,002. Es decir, ~la mitad del efecto
+  medido viene solo de quitar moléculas.
+- Efecto propio de `class1x` (brazo − control restringido, aproximado): Clase 2 −0,005, A2 −0,015, A1 +0,004 →
+  **sigue FALLANDO** la regla (A2 < −0,005; A1 < +0,005). La lectura "misma pared que el 13-10" se mantiene en
+  dirección, con la mitad de magnitud. Lo mismo aplica a la variante `nodup`.
+- Diferencias con Roux no probadas (solo si se reabre): él elige consultas QTOF (más parecidas al timsTOF; las nuestras
+  son a menudo Orbitrap, de ahí 0,69–0,74 frente a 0,84), usa una cuota de Clase 1 de ~0,26 y una guarda de identidad.
+- Comprobación exacta pendiente (~5 min, en el ordenador que tiene `ranker_gfi_c1x`): control `c1sub` = `ranker_gfi_c1`
+  filtrado a las moléculas de `ranker_gfi_c1x`, `train_ranker_gatefree.py --with-report-a --isdb-control --c1-share 0.615
+  --data-c1 <c1sub> --tag _with_ra_c1sub_0.615 --no-save`, y `ranker_c1x_compare.py` contra ese control.
