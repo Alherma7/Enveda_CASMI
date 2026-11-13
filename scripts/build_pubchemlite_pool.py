@@ -18,6 +18,7 @@ build_report.json}. pcl_keys.parquet = every RDKit key of PubChemLite, pool keys
 "in PubChemLite" for structures that are already pool rows from train).
 """
 import argparse
+import hashlib
 import json
 import os
 import sys
@@ -70,9 +71,21 @@ def first_kept(metric_new: list, seen: set) -> np.ndarray:
     return keep
 
 
+def md5(path: Path) -> str:
+    digest = hashlib.md5()
+    with open(path, "rb") as fh:
+        for block in iter(lambda: fh.read(1 << 20), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
 def stage_describe(pool, workers, report, limit, log) -> tuple[pd.DataFrame, np.ndarray]:
     frame_path, morgan_path = OUT_DIR / "stage1_described.parquet", OUT_DIR / "stage1_morgan.npy"
+    stamp_path = OUT_DIR / "stage1_stamp.json"
+    stamp = {"file": PCL.name, "md5": PCL_MD5, "limit": limit}
     if frame_path.exists() and morgan_path.exists():
+        if not stamp_path.exists() or json.loads(stamp_path.read_text()) != stamp:
+            raise SystemExit(f"stage 1 in {OUT_DIR} was built from another input or --limit; delete the directory")
         log("stage 1 on disk, skipped")
         return pd.read_parquet(frame_path), np.load(morgan_path)
     pcl = pubchemlite.read_pubchemlite(PCL)
@@ -95,6 +108,7 @@ def stage_describe(pool, workers, report, limit, log) -> tuple[pd.DataFrame, np.
     report["new_plain_key"] = len(frame)
     frame.to_parquet(frame_path)
     np.save(morgan_path, morgan)
+    stamp_path.write_text(json.dumps(stamp))
     log(f"stage 1: {len(frame):,} new structures by plain key")
     return frame, morgan
 
@@ -139,6 +153,9 @@ def main():
     report = json.loads(report_path.read_text()) if report_path.exists() else {}
     report.update({"pubchemlite_file": PCL.name, "pubchemlite_md5": PCL_MD5, "limit": args.limit})
 
+    if md5(PCL) != PCL_MD5:
+        raise SystemExit(f"{PCL.name}: md5 differs from the Zenodo record ({PCL_MD5})")
+    log("PubChemLite md5 verified")
     pool = pool_mod.load_pool()
     bits = checkpoint_bits()
     with Pool(max(1, (os.cpu_count() or 2) - 1)) as workers:

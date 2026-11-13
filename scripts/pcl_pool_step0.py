@@ -2,10 +2,13 @@
 
 Arms, paired by molecule (current pool vs pool + PubChemLite), with the v43 order: z(ranker) + 0.25 z(ISDB) +
 0.15 popularity, gate-free ranking:
-- A2 / A1 / B2: report A (class 2 and class 1 tables) and report B, scored OUT OF FOLD. The current-pool arm uses the
-  NOTIMS fold models (results_notims_0.615_folds, checked here against the saved OOF scores of
-  results_with_ra_notims_0.615); the PubChemLite arm uses the same fold models (step 0) or the retrained ones
-  (step 1, --pcl-folds).
+- A2 / A1 / B2: report A (class 2 and class 1 tables) and report B, scored OUT OF FOLD. Both arms are built on THIS
+  machine (code review 2026-11-13, B1: the shipped tables were built on Windows and a Mac recompute differs in ~1 % of
+  groups): the current-pool arm from ranker_gfi_mac / ranker_gfi_c1_mac (same build commands without --pool-extra).
+  Its NOTIMS fold-model scores are compared with the saved Windows OOF scores as information only; the pool rows of the
+  two arms must have identical non-relative features (hard check). The current-pool arm uses the NOTIMS fold models
+  (results_notims_0.615_folds, which reproduce the saved OOF scores on the Windows tables exactly); the PubChemLite arm
+  uses the same fold models (step 0) or the retrained ones (step 1, --pcl-folds, same folds.json required).
 - E: cohort e180 with the final bag (NOTIMS, or --pcl-bag in step 1).
 - mix A = 0.83 A2 + 0.17 A1 per molecule, as on 2026-10-02.
 Variants of the PubChemLite arm: `v43` (decides); `no_pop_new` (popularity 0 on the new rows); `no_isdb` (both arms
@@ -34,7 +37,10 @@ ISDB_U, POP_W, MIX_C2 = 0.25, 0.15, 0.83
 NOTIMS_FOLDS = P / "ranker_gfi" / "results_notims_0.615_folds"
 NOTIMS_SAVED = P / "ranker_gfi" / "results_with_ra_notims_0.615"
 NOTIMS_BAG = [ROOT / "models" / "ranker" / f"ranker_gf_ra_notims_0.615_s{i}.txt" for i in range(5)]
-BASE = {"data": P / "ranker_gfi", "data_c1": P / "ranker_gfi_c1", "e180": P / "ranker_gfi_e180"}
+BASE = {"data": P / "ranker_gfi_mac", "data_c1": P / "ranker_gfi_c1_mac", "e180": P / "ranker_gfi_e180"}  # e180: Mac-built
+WINDOWS = {"data": P / "ranker_gfi", "data_c1": P / "ranker_gfi_c1"}
+SAME = ("lib", "fp_raw", "analog_score", "frag_score", "mass_error_da", "isdb_sim")  # do not depend on the other rows
+MIN_BENEFIT = 100
 PCL = {"data": P / "ranker_gfi_pcl", "data_c1": P / "ranker_gfi_c1_pcl", "e180": P / "ranker_gfi_e180_pcl"}
 BENEFIT = P / "ranker_gfi_pclb" / "pcl_benefit.parquet"
 EXTRA = P / "pubchemlite_pool" / "extra_pool.parquet"
@@ -97,6 +103,24 @@ def summary(diff: pd.Series) -> dict:
     return {"mean": float(values.mean()), "ci_low": float(low), "ci_high": float(high), "n": int(len(values))}
 
 
+def check_pairing(base: pd.DataFrame, pcl: pd.DataFrame, extra_keys: set, label: str) -> dict:
+    """Same (molecule, draw) groups in both arms, and the pool rows' non-relative features identical."""
+    groups_b = set(map(tuple, base[["molecule", "draw"]].drop_duplicates().to_numpy()))
+    groups_p = set(map(tuple, pcl[["molecule", "draw"]].drop_duplicates().to_numpy()))
+    if groups_b != groups_p:
+        raise SystemExit(f"{label}: (molecule, draw) groups differ between arms ({len(groups_b ^ groups_p)})")
+    key = ["molecule", "draw", "candidate"]
+    pool_rows = pcl.loc[~pcl["candidate"].isin(extra_keys).to_numpy(), key + list(SAME)]
+    merged = pool_rows.merge(base[key + list(SAME)], on=key, how="outer", suffixes=("_p", "_b"), indicator=True)
+    if not (merged["_merge"] == "both").all():
+        raise SystemExit(f"{label}: pool candidate rows differ between arms ({int((merged['_merge'] != 'both').sum())})")
+    worst = {c: float(np.nanmax(np.abs(merged[f"{c}_p"].to_numpy(np.float64) - merged[f"{c}_b"].to_numpy(np.float64))))
+             if len(merged) else 0.0 for c in SAME}
+    if any(v > 1e-5 for v in worst.values()):
+        raise SystemExit(f"{label}: pool rows' features differ between arms: {worst}")
+    return worst
+
+
 def anchored(pcl: pd.DataFrame, base: pd.DataFrame, extra_keys: set, features: list) -> pd.DataFrame:
     """The PubChemLite table with every pool candidate's features taken from the current-pool table."""
     key = ["molecule", "draw", "candidate"]
@@ -122,6 +146,9 @@ def main():
     args = parser.parse_args()
     if args.step == 1 and (args.pcl_folds is None or args.pcl_bag is None):
         parser.error("--step 1 needs --pcl-folds and --pcl-bag")
+    if args.pcl_folds is not None and (json.loads((args.pcl_folds / "folds.json").read_text())
+                                       != json.loads((NOTIMS_FOLDS / "folds.json").read_text())):
+        raise SystemExit("the retrained fold assignment differs from NOTIMS (exclusions must stay unchanged)")
     pcl_folds = args.pcl_folds or NOTIMS_FOLDS
     pcl_bag = ([ROOT / "models" / "ranker" / f"{args.pcl_bag}_s{i}.txt" for i in range(5)] if args.pcl_bag
                else NOTIMS_BAG)
@@ -145,10 +172,14 @@ def main():
         base = pd.read_parquet(BASE[source] / file)
         pcl = pd.read_parquet(PCL[source] / file)
         base_score = fold_scores(base, NOTIMS_FOLDS)
+        same = check_pairing(base, pcl, extra_keys, label)
+        windows = pd.read_parquet(WINDOWS[source] / file)
+        win_score = fold_scores(windows, NOTIMS_FOLDS)
         saved = pd.read_parquet(NOTIMS_SAVED / saved_file)
         saved = saved[saved["regime"] == regime]
-        if len(saved) != len(base) or not np.allclose(saved["score"].to_numpy(), base_score, atol=1e-6):
+        if len(saved) != len(windows) or not np.allclose(saved["score"].to_numpy(), win_score, atol=1e-6):
             raise SystemExit(f"{label}: fold models do not reproduce the saved NOTIMS OOF scores")
+        win_rr = molecule_rr(windows, order_scores(windows, win_score, ISDB_U, pop_of(windows)))
         pcl_score = fold_scores(pcl, pcl_folds)
         ref = molecule_rr(base, order_scores(base, base_score, ISDB_U, pop_of(base)))
         variants = {
@@ -167,6 +198,10 @@ def main():
             rows.append({"slice": label, "variant": name, **summary(d), "reference_mrr": float(old.mean())})
         groups_old = base.groupby("group").size()
         groups_new = pcl.groupby("group").size()
+        mac_rr = variants["v43"][0]
+        info[label + " machine"] = {"pool_rows_max_abs_diff": same,
+                                    "mac_vs_windows_base_mrr": [float(mac_rr.mean()), float(win_rr.mean())],
+                                    "molecules_differing": int((delta(mac_rr, win_rr).abs() > 1e-9).sum())}
         info[label] = {"candidates_median": [float(groups_old.median()), float(groups_new.median())],
                        "candidates_p90": [float(groups_old.quantile(0.9)), float(groups_new.quantile(0.9))],
                        "new_rows_share": float(pcl["candidate"].isin(extra_keys).mean())}
@@ -177,6 +212,8 @@ def main():
             keys = a2.index.union(a1.index)
             mix = MIX_C2 * a2.reindex(keys, fill_value=0.0) + (1 - MIX_C2) * a1.reindex(keys, fill_value=0.0)
             rows.append({"slice": "mix A", "variant": name, **summary(mix), "reference_mrr": np.nan})
+            info.setdefault("mix A", {"molecules_only_in_A1": int(len(a1.index.difference(a2.index))),
+                                      "note": "a report-A molecule without its truth in the A2 window adds 0.17 dA1 only"})
 
     base_e = BASE["e180"] / "e180.parquet"
     pcl_e = PCL["e180"] / "e180.parquet"
@@ -188,9 +225,9 @@ def main():
     if BENEFIT.exists():
         frame = pd.read_parquet(BENEFIT)
         rr = molecule_rr(frame, order_scores(frame, bag_scores(frame, pcl_bag), ISDB_U, pop_of(frame)))
-        info["benefit"] = {"n": int(len(rr)), "mrr": float(rr.mean()), "top1": float((rr >= 1).mean()),
-                           "in_top25": float((rr > 0).mean()),
-                           "decides": "nothing (informative); dropped if n < 100"}
+        info["benefit"] = ({"n": int(len(rr)), "dropped": f"n < {MIN_BENEFIT} (sheet)"} if len(rr) < MIN_BENEFIT else
+                           {"n": int(len(rr)), "mrr": float(rr.mean()), "top1": float((rr >= 1).mean()),
+                            "in_top25": float((rr > 0).mean()), "decides": "nothing (informative)"})
 
     out = pd.DataFrame(rows)
     out_dir = P / "pubchemlite_pool"
