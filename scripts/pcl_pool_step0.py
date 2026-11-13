@@ -116,7 +116,10 @@ def check_pairing(base: pd.DataFrame, pcl: pd.DataFrame, extra_keys: set, label:
         raise SystemExit(f"{label}: pool candidate rows differ between arms ({int((merged['_merge'] != 'both').sum())})")
     worst = {c: float(np.nanmax(np.abs(merged[f"{c}_p"].to_numpy(np.float64) - merged[f"{c}_b"].to_numpy(np.float64))))
              if len(merged) else 0.0 for c in SAME}
-    if any(v > 1e-5 for v in worst.values()):
+    # float32 dot products over different row blocks differ in the last digits (fp_raw ~300: up to ~2e-4)
+    bad = [c for c in SAME if not np.allclose(merged[f"{c}_p"].to_numpy(np.float64), merged[f"{c}_b"].to_numpy(np.float64),
+                                              rtol=1e-5, atol=1e-3, equal_nan=True)]
+    if bad:
         raise SystemExit(f"{label}: pool rows' features differ between arms: {worst}")
     return worst
 
@@ -162,7 +165,7 @@ def main():
         pop_map.update(popularity.load(path))
 
     def pop_of(frame, zero_new=False):
-        p = frame["candidate"].map(pop_map).fillna(0.0).to_numpy(np.float64)
+        p = frame["candidate"].map(pop_map).fillna(0.0).to_numpy(np.float64).copy()
         if zero_new:
             p[frame["candidate"].isin(extra_keys).to_numpy()] = 0.0
         return p

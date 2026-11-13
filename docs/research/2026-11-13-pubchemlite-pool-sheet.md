@@ -171,3 +171,32 @@ Si salta el veto, cuenta como el **fallo 1 de 2** y se anota la causa.
 - **N6:** estimación de tiempo subida a 4–5 h.
 - **N7:** comando de reentrenamiento completo.
 - **N8:** brazo "anclado".
+
+## Resultado del paso 0 (2026-11-13, A1/A2/B2; e180 y beneficio pendientes)
+
+Construcción: 382.148 estructuras nuevas (469.602 en PubChemLite; 86.537 ya en el pool; 904 gemelas por clave de la
+métrica; 13 ilegibles). Candidatos por ventana en report A: mediana 57 → 92. Brazo base reconstruido en el Mac =
+Windows (A1 idéntico; B2 difiere en 5 moléculas, MRR 0.5225 frente a 0.5223). `fp_raw` de las filas del pool difiere
+≤ 5e-4 entre brazos (redondeo float32), el resto es idéntico. `scripts/pcl_pool_step0.py` →
+`data/processed/pubchemlite_pool/step0.csv`.
+
+| Corte | v43 | sin popularidad en filas nuevas | sin ISDB | anclado |
+|---|---|---|---|---|
+| A2 | −0.014 [−0.026, −0.003] | −0.008 | −0.013 | −0.002 |
+| A1 | −0.006 [−0.014, −0.000] | −0.005 | −0.008 | −0.005 |
+| B2 | −0.024 [−0.032, −0.016] | −0.011 | −0.025 | −0.015 |
+| mezcla A | −0.012 [−0.022, −0.004] | −0.007 | −0.012 | −0.002 |
+
+**Veto del paso 0: P0 no se envía** (A1 −0.0064 < −0.005; B2 −0.024 < −0.005). Según la hoja, esto no es un fallo de
+la línea: se pasa al paso 1.
+
+Lectura:
+- **La popularidad explica la mitad del coste en B2** (−0.024 → −0.011): los señuelos de PubChemLite están muy
+  documentados (mediana de 28 registros en PubChem).
+- **El recálculo de variables relativas explica la mayor parte del coste en A** (anclado: −0.002). Es lo que el
+  reentrenamiento debería arreglar.
+- ISDB no influye.
+
+**Pre-registro añadido antes de medir el paso 1 (2026-11-13):** el paso 1 informa dos órdenes, `v43` y `no_pop_new`
+(popularidad 0 en las filas de PubChemLite). La pieza que va al paquete usa `no_pop_new` si su B2 es mayor que el de
+`v43` y su A1 no es peor en más de 0.002. Si no, usa `v43`. Los vetos del paso 1 se aplican al orden elegido.
