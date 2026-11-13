@@ -1,0 +1,11 @@
+Thread: "How do you check your ideas locally before submitting?" (Md Mobashir Rahman, 583rd) — saved 2026-11-13
+
+Question: local MRR@25 on train holdout disagrees with public LB in both directions; how do you validate (holdout design, removing molecules from library/references, minimum local delta, or just trust LB)?
+
+Sophie (473rd, public LB 0.367, reproducible pipeline):
+- Visible test.parquet overlaps train: all 400 molecules have a library match cosine >= 0.85 vs train.parquet -> local runs on it only check that code works.
+- Add a "truth absent" control. Library matching offline: +0.09 to +0.11 MRR on 234 NP-panel molecules with references in other libraries. With the true structure removed from the library (class-2 proxy) the same bonus cost -0.07 to -0.30 MRR, because 35% of NP queries have a wrong isomer with cosine >= 0.7. On LB it netted to zero (0.360 -> 0.361). Validate library/lookup features in both cases.
+- Single-change LB results on the 0.367 base: simulator weight 1->2 = 0.360; library bonus = 0.361; pool-first ordering (NP catalogue + train structures first, PubChem candidates at fixed slots) = 0.345.
+- ~130 public molecules: treats +/-0.02 as noise.
+
+Pi: points to discussion/748524.

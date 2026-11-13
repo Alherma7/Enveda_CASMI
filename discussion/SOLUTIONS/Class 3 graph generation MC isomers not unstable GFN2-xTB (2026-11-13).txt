@@ -1,0 +1,11 @@
+Thread: "Class 3 graph generation: MC isomers are different from Natural Product not because they are unstable (GFN2-xTB)" (Toshiko Miyake, 1598th, posted ~2026-11-02) — saved 2026-11-13
+
+Pipeline: spectrum -> fingerprint (modified FPNet-like) -> generate candidate graphs -> pick closest to predicted FP. Tried DiffMS first, switched to Monte Carlo: start from known structures with same formula, jump between isomers by rewiring bonds; no chemistry/biosynthesis knowledge. Filter broken graphs (strained, ring systems absent from any DB).
+Result: mixing generated candidates with DB candidates (score discount) = +0.006..+0.011 local, no visible LB change.
+Hypothesis: real molecules need (1) stable, (2) biosynthetically reachable, (3) MS/MS-measurable. Assumes (3) ~constant within a formula. Tests (1).
+Setup: 250 NP held out from train; 1,300 generated structures that reached top 25, 250 correct, 10 random registered isomers per formula (2,139). RDKit ETKDG 5 conformers -> lowest MMFF -> xtb GFN2 opt, gas phase. dE = E - median E of registered isomers of same formula (kcal/mol).
+Results: median dE generated +1.7, registered 0.0, correct -2.7 (SD 19-24). Generated ranked above correct were less stable than it in only 55-56%. Connectivity changed in opt for 0.3%.
+  dE > 20: generated removed 17.0%, registered 15.1%; dE > 50: 5.3% vs 3.9%.
+Takeaway: generated isomers not particularly unstable; correct structure not the most stable (~lower 40% of registered). Stability does not explain failure. Untested guess: biosynthetic reachability (2) matters.
+Cost ~5.5 h Kaggle CPU for 3,689 structures. Caveats: single conformer, gas phase, one split.
+Comment (symmys): asks what the MC transition rule is; fully random rewiring searches all graph space, should narrow transitions.
