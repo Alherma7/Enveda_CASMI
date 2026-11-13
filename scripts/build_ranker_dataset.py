@@ -36,7 +36,7 @@ def _n_bonds(smiles: str) -> int:
 SPEC_COLS = ["inchikey14", "precursor_mz", "adduct", "instrument_type", "ionization_mode", "collision_energy_ev",
              "ms2_mzs", "ms2_normalized_intensities"]
 VIEWS = [(ROOT / "models/fpnet/s_ctr_aug/best.pt", "single"), (ROOT / "models/fpnet/m_ctr_aug/best.pt", "merged")]
-COHORT_ORDER = ("tuning", "report_b", "report_a", "internal_val_np", "class1_tims", "e180")
+COHORT_ORDER = ("tuning", "report_b", "report_a", "internal_val_np", "class1_tims", "e180", "pcl_benefit")
 PART_COLUMNS = [*ranker_features.FEATURES, "label", "gated", "mass_error_da", "candidate", "group", "molecule", "draw"]
 ISDB_LIBRARIES = [config.DATA_PROCESSED_DIR / "isdb" / "isdb_library.parquet",  # [M+H]+ and [M-H]-, as the kernel
                   config.DATA_PROCESSED_DIR / "isdb_ext" / "isdb_library_neg.parquet"]
@@ -75,6 +75,13 @@ def main(argv=None):
                         help="third local judge (plan 2026-10-12, phase 2.2): only the cohort `e180`, 500 FPNet-held-out "
                              "structures seen in enveda-180 alone, as Class 2 (own spectra hidden, the structure stays a "
                              "candidate although its pool row comes from train); tables go to <default>_e180")
+    parser.add_argument("--pool-extra", type=Path, default=None,
+                        help="directory of scripts/build_pubchemlite_pool.py: its structures join the pool for every "
+                             "group (PubChemLite sheet 2026-11-13); exclusions unchanged; tables go to <default>_pcl")
+    parser.add_argument("--pcl-benefit", action="store_true",
+                        help="with --pool-extra: only the cohort `pcl_benefit` (internal_val structures of the natural-"
+                             "product libraries, outside COCONUT, inside PubChemLite) as Class 2 with their truth kept "
+                             "as a candidate, as if found through PubChemLite; tables go to <default>_pclb")
     parser.add_argument("--draws", type=int, default=5)
     parser.add_argument("--chunk", type=int, default=400)
     parser.add_argument("--limit", type=int, default=None, help="molecules per cohort (smoke test only)")
@@ -91,11 +98,16 @@ def main(argv=None):
     class1 = args.condition in ("class1", "class1x", "class1_tims")
     if args.e180 and (class1 or args.extra):
         parser.error("--e180 is a Class-2 table of its own: not with --condition class1* or --extra")
+    if args.pool_extra and args.extra:
+        parser.error("--pool-extra and --extra are two different pool changes")
+    if args.pcl_benefit and (not args.pool_extra or class1 or args.e180):
+        parser.error("--pcl-benefit is a Class-2 table of its own and needs --pool-extra")
     if args.out is None:
         base = {"class2": "ranker", "class1": "ranker_c1", "class1x": "ranker_c1x", "class1_tims": "ranker_c1t"}[args.condition]
         prefix = "ranker_gfi" if args.isdb else "ranker_gf"
         name = ((base.replace("ranker", prefix) if args.libagg else base) + ("_pj" if args.extra else "")
-                + ("_e180" if args.e180 else ""))
+                + ("_e180" if args.e180 else "") + ("_pcl" if args.pool_extra else "")
+                + ("b" if args.pcl_benefit else ""))
         args.out = config.DATA_PROCESSED_DIR / name
     t0 = time.time()
     log = lambda msg: print(f"[{time.time() - t0:7.0f}s] {msg}", flush=True)  # noqa: E731
@@ -114,6 +126,13 @@ def main(argv=None):
                                                      np.load(args.extra / "extra_fpnet.npy"))
         not_for_group = ranker_data.extra_exclusions(pd.read_parquet(args.extra / "selection.parquet"), extra["inchikey14"])
         all_extra = frozenset(extra["inchikey14"])
+    base_pool = pool
+    if args.pool_extra:
+        extra = pd.read_parquet(args.pool_extra / "extra_pool.parquet")
+        pool, fp_packed = ranker_data.augmented_pool(
+            pool, fp_packed, extra[["inchikey14", "smiles", "neutral_mass", "source"]],
+            np.load(args.pool_extra / "extra_morgan.npy"), np.load(args.pool_extra / "extra_fpnet.npy"))
+        log(f"pool + {len(extra):,} PubChemLite structures = {len(pool.inchikey14):,}")
     isdb_library = None
     if args.isdb:
         from src import simlib
@@ -128,6 +147,10 @@ def main(argv=None):
     sets["internal_val_np"] = ranker_data.internal_val_np(meta, cohorts["internal_val"], pool)
     if args.e180:  # its own held-out set: everything else in train stays as reference, as on the test
         sets = {"e180": ranker_data.e180_only(meta, cohorts["internal_val"])}
+    if args.pcl_benefit:  # its own held-out set, as --e180
+        pcl_keys = set(pd.read_parquet(args.pool_extra / "pcl_keys.parquet")["inchikey14"])
+        sets = {"pcl_benefit": ranker_data.pcl_benefit_keys(meta, cohorts["internal_val"], base_pool, pcl_keys)}
+        log(f"pcl_benefit: {len(sets['pcl_benefit'])} structures (the sheet drops the cohort below 100)")
     if args.limit:
         sets = {name: keys[:args.limit] for name, keys in sets.items()}
     if args.condition == "class1_tims":
@@ -175,7 +198,9 @@ def main(argv=None):
     ref_order = np.argsort(ref_mass[ok], kind="stable")
     ref_labels, ref_sorted = ref_meta.index[ok][ref_order], ref_mass[ok][ref_order]
     # Class 1: truth is a known structure. e180: its structures stand for database entries without spectra
-    exclude = frozenset() if class1 or args.e180 else class2eval.pool_exclusions(held, pool)
+    exclude = frozenset() if class1 or args.e180 or args.pcl_benefit else class2eval.pool_exclusions(held, pool)
+    if args.pool_extra and not class1 and not args.pcl_benefit:  # sheet 2026-11-13, B4: the same truths as today
+        assert exclude == class2eval.pool_exclusions(held, base_pool), "the extra rows changed the exclusions"
     counts = pd.read_parquet(config.TEST_PARQUET, columns=["molecule_id"]).groupby("molecule_id").size().to_numpy()
     log(f"analog index {len(index.inchikey14):,}; reference rows {len(ref_labels):,}")
 
@@ -290,6 +315,8 @@ def main(argv=None):
              "test_spectra_per_molecule": float(counts.mean()),
              "condition": args.condition, "libagg": args.libagg, "isdb": args.isdb, "ev2": args.ev2, "e180": args.e180,
              "extra": None if args.extra is None else str(args.extra),
+             "pool_extra": None if args.pool_extra is None else str(args.pool_extra), "pcl_benefit": args.pcl_benefit,
+             "pool_size": int(len(pool.inchikey14)),
              "truth_lib_median": groups.groupby("cohort")["truth_lib"].median().round(4).to_dict(),
              "recall": groups.groupby("cohort")["truth_in_candidates"].mean().round(4).to_dict(),
              "truth_lib_positive": groups.groupby("cohort")["truth_lib"].apply(lambda x: (x > 0).mean()).round(4).to_dict(),

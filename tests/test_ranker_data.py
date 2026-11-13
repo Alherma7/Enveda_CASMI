@@ -15,6 +15,7 @@ def test_query_libs_per_cohort():
         "report_a": (class2eval.REPORT_LIB,),
         "class1_tims": ("enveda-180",),
         "e180": ("enveda-180",),
+        "pcl_benefit": class2eval.TUNING_LIBS,
     }
 
 
@@ -28,6 +29,20 @@ def test_internal_val_np_keeps_coconut_structures_with_a_natural_product_spectru
     # A: coconut + riken -> in; B: only enveda-180 -> out; C: train-only pool source -> out;
     # D: coconut + gnps -> in; E: not in internal_val -> out
     assert ranker_data.internal_val_np(meta, ["A", "B", "C", "D"], pool) == ["A", "D"]
+
+
+def test_pcl_benefit_keys_need_np_spectrum_outside_coconut_and_inside_pubchemlite(tmp_path):
+    frame = pd.DataFrame({"inchikey14": ["A", "B", "C", "D", "F"], "smiles": ["A", "B", "C", "D", "F"],
+                          "neutral_mass": [1.0, 2.0, 3.0, 4.0, 5.0],
+                          "source": ["train", "coconut", "train", "train", "train"]})
+    pool_mod.save_pool(frame, np.zeros((5, pool_mod.FP_BYTES), np.uint8), tmp_path)
+    pool = pool_mod.load_pool(tmp_path)
+    meta = pd.DataFrame({"inchikey14": ["A", "B", "C", "D", "E", "F"],
+                         "ingest_lib": ["riken", "riken", "enveda-180", "gnps", "riken", "massbank"]})
+    # A: train + riken + PubChemLite -> in; B: COCONUT -> out; C: only enveda-180 -> out; D: not in PubChemLite -> out;
+    # E: not in internal_val -> out; F: train + massbank + PubChemLite -> in
+    pcl = {"A", "B", "C", "E", "F"}
+    assert ranker_data.pcl_benefit_keys(meta, ["A", "B", "C", "D", "F"], pool, pcl) == ["A", "F"]
 
 
 def test_mass_chunks_sorted_and_sized():

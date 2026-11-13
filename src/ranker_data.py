@@ -13,6 +13,7 @@ QUERY_LIBS = {
     "report_a": (class2eval.REPORT_LIB,),
     "class1_tims": ("enveda-180",),
     "e180": ("enveda-180",),
+    "pcl_benefit": class2eval.TUNING_LIBS,
 }
 E180_SIZE, E180_SEED = 500, 0
 
@@ -42,6 +43,21 @@ def e180_only(meta: pd.DataFrame, internal_val, size: int = E180_SIZE, seed: int
         return keys
     picked = np.random.default_rng(seed).choice(len(keys), size=size, replace=False)
     return sorted(keys[i] for i in picked)
+
+
+def pcl_benefit_keys(meta: pd.DataFrame, internal_val, pool, pcl_keys) -> list[str]:
+    """Benefit cohort of the PubChemLite sheet (2026-11-13, step 0.5): `internal_val` structures (never trained on by
+    FPNet or the ranker) with a spectrum in a natural-product library (`TUNING_LIBS`), outside COCONUT (pool row from
+    train, or none) and inside PubChemLite (`pcl_keys`). On the test such an answer is reachable only through
+    PubChemLite."""
+    wanted = set(internal_val) & set(pcl_keys)
+    np_keys = set(meta.loc[meta["ingest_lib"].isin(class2eval.TUNING_LIBS), "inchikey14"])
+    keep = []
+    for key in sorted(wanted & np_keys):
+        row = pool.row_of.get(key)
+        if row is None or pool.source[row] != "coconut":
+            keep.append(key)
+    return keep
 
 
 def mass_chunks(masses: dict, size: int) -> list[list[str]]:

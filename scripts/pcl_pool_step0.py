@@ -1,0 +1,213 @@
+"""PubChemLite in the pool: local readings of steps 0 and 1 (sheet docs/research/2026-11-13-pubchemlite-pool-sheet.md).
+
+Arms, paired by molecule (current pool vs pool + PubChemLite), with the v43 order: z(ranker) + 0.25 z(ISDB) +
+0.15 popularity, gate-free ranking:
+- A2 / A1 / B2: report A (class 2 and class 1 tables) and report B, scored OUT OF FOLD. The current-pool arm uses the
+  NOTIMS fold models (results_notims_0.615_folds, checked here against the saved OOF scores of
+  results_with_ra_notims_0.615); the PubChemLite arm uses the same fold models (step 0) or the retrained ones
+  (step 1, --pcl-folds).
+- E: cohort e180 with the final bag (NOTIMS, or --pcl-bag in step 1).
+- mix A = 0.83 A2 + 0.17 A1 per molecule, as on 2026-10-02.
+Variants of the PubChemLite arm: `v43` (decides); `no_pop_new` (popularity 0 on the new rows); `no_isdb` (both arms
+without the ISDB term); `anchored` (step 0 only: pool candidates keep the features of the current-pool table, only the
+new rows are new; separates "decoys beat the truth" from "recomputed relative features").
+Benefit cohort (informative): RR of the truth in ranker_gfi_pclb with the final bag; 0 with the current pool.
+
+    python scripts/pcl_pool_step0.py                                   # step 0
+    python scripts/pcl_pool_step0.py --step 1 --pcl-folds DIR --pcl-bag ranker_gf_ra_notims_pcl_0.615   # step 1
+"""
+import argparse
+import json
+import sys
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from src import channel2, config, evaluate, popularity, ranker, ranker_eval, simlib  # noqa: E402
+
+P = config.DATA_PROCESSED_DIR
+TAU = 0.8
+ISDB_U, POP_W, MIX_C2 = 0.25, 0.15, 0.83
+NOTIMS_FOLDS = P / "ranker_gfi" / "results_notims_0.615_folds"
+NOTIMS_SAVED = P / "ranker_gfi" / "results_with_ra_notims_0.615"
+NOTIMS_BAG = [ROOT / "models" / "ranker" / f"ranker_gf_ra_notims_0.615_s{i}.txt" for i in range(5)]
+BASE = {"data": P / "ranker_gfi", "data_c1": P / "ranker_gfi_c1", "e180": P / "ranker_gfi_e180"}
+PCL = {"data": P / "ranker_gfi_pcl", "data_c1": P / "ranker_gfi_c1_pcl", "e180": P / "ranker_gfi_e180_pcl"}
+BENEFIT = P / "ranker_gfi_pclb" / "pcl_benefit.parquet"
+EXTRA = P / "pubchemlite_pool" / "extra_pool.parquet"
+POP_FILES = [P / "popularity" / "pool_popularity.parquet", P / "popularity_pcl" / "pool_popularity.parquet"]
+# label, table file, directory key, saved OOF rows file, regime of the saved rows
+SLICES = (("A2", "report_a.parquet", "data", "oof_rows_report_a.parquet", "class2_report_a"),
+          ("A1", "report_a.parquet", "data_c1", "oof_rows_report_a.parquet", "class1_report_a"),
+          ("B2", "report_b.parquet", "data", "oof_rows_report_b.parquet", "class2"))
+VETO = {0: {"mix A": -0.03, "A1": -0.005, "B2": -0.005},
+        1: {"mix A": -0.03, "A1": -0.005, "B2": -0.010, "E": -0.010}}
+
+
+def fold_scores(frame: pd.DataFrame, fold_dir: Path) -> np.ndarray:
+    """Out-of-fold scores: each molecule by the 2 seed models of the fold it was held out of (as `oof()`)."""
+    folds = json.loads((fold_dir / "folds.json").read_text())
+    fold = frame["molecule"].map(folds)
+    if fold.isna().any():
+        raise ValueError(f"{int(fold.isna().sum())} rows of molecules outside the folds of {fold_dir}")
+    fold = fold.to_numpy(np.int64)
+    out = np.full(len(frame), np.nan)
+    for k in np.unique(fold):
+        sel = fold == k
+        models = sorted((fold_dir / "fold_models").glob(f"fold{k}_s*.txt"))
+        if not models:
+            raise FileNotFoundError(f"no fold-{k} models in {fold_dir}")
+        out[sel] = np.mean([ranker.predict(ranker.load(m), frame[sel]) for m in models], axis=0)
+    return out
+
+
+def bag_scores(frame: pd.DataFrame, paths) -> np.ndarray:
+    return ranker.predict(ranker.load_bag(paths), frame)
+
+
+def order_scores(frame: pd.DataFrame, score: np.ndarray, isdb_u: float, pop: np.ndarray) -> np.ndarray:
+    """The v43 order within each group: z(score) + isdb_u * z(ISDB) + POP_W * popularity (`channel2` / kernel)."""
+    isdb = frame["isdb_sim"].to_numpy(np.float64)
+    out, start = np.empty(len(frame)), 0
+    for size in ranker.group_sizes(frame["group"].to_numpy()):
+        part = slice(start, start + size)
+        out[part] = channel2.standardize(score[part]) + (isdb_u * simlib.zscore(isdb[part]) if isdb_u else 0.0)
+        start += size
+    return out + POP_W * pop
+
+
+def molecule_rr(frame: pd.DataFrame, scores: np.ndarray) -> pd.Series:
+    rr = ranker_eval.group_rr(frame, scores, TAU, free=True)
+    molecule = frame.groupby("group")["molecule"].first().reindex(rr.index).to_numpy()
+    return rr.groupby(molecule).mean()
+
+
+def delta(new: pd.Series, old: pd.Series) -> pd.Series:
+    """Per molecule, new - old; a molecule missing from one arm has its truth outside the candidates there (RR 0)."""
+    keys = new.index.union(old.index)
+    return new.reindex(keys, fill_value=0.0) - old.reindex(keys, fill_value=0.0)
+
+
+def summary(diff: pd.Series) -> dict:
+    values = diff.to_numpy(np.float64)
+    low, high = evaluate.paired_bootstrap_ci(values, random_state=config.RANDOM_STATE)
+    return {"mean": float(values.mean()), "ci_low": float(low), "ci_high": float(high), "n": int(len(values))}
+
+
+def anchored(pcl: pd.DataFrame, base: pd.DataFrame, extra_keys: set, features: list) -> pd.DataFrame:
+    """The PubChemLite table with every pool candidate's features taken from the current-pool table."""
+    key = ["molecule", "draw", "candidate"]
+    old = base[key + features].drop_duplicates(key)
+    merged = pcl[key].merge(old, on=key, how="left")
+    is_pool = ~pcl["candidate"].isin(extra_keys).to_numpy()
+    missing = is_pool & merged[features[0]].isna().to_numpy()
+    if missing.any():
+        raise ValueError(f"{int(missing.sum())} pool candidate rows missing from the current-pool table")
+    out = pcl.copy()
+    for column in features:
+        values = out[column].to_numpy().copy()
+        values[is_pool] = merged.loc[is_pool, column].to_numpy()
+        out[column] = values
+    return out
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--step", type=int, choices=(0, 1), default=0)
+    parser.add_argument("--pcl-folds", type=Path, default=None, help="step 1: results dir with the retrained fold models")
+    parser.add_argument("--pcl-bag", default=None, help="step 1: file stem of the retrained final bag in models/ranker/")
+    args = parser.parse_args()
+    if args.step == 1 and (args.pcl_folds is None or args.pcl_bag is None):
+        parser.error("--step 1 needs --pcl-folds and --pcl-bag")
+    pcl_folds = args.pcl_folds or NOTIMS_FOLDS
+    pcl_bag = ([ROOT / "models" / "ranker" / f"{args.pcl_bag}_s{i}.txt" for i in range(5)] if args.pcl_bag
+               else NOTIMS_BAG)
+    features = json.loads((NOTIMS_SAVED / "run.json").read_text())["features"]
+    extra_keys = set(pd.read_parquet(EXTRA, columns=["inchikey14"])["inchikey14"])
+    pop_map = {}
+    for path in POP_FILES:
+        if not path.exists():
+            raise SystemExit(f"missing {path} (scripts/build_pubchem_popularity.py --extra-pool ... --out "
+                             f"data/processed/popularity_pcl)")
+        pop_map.update(popularity.load(path))
+
+    def pop_of(frame, zero_new=False):
+        p = frame["candidate"].map(pop_map).fillna(0.0).to_numpy(np.float64)
+        if zero_new:
+            p[frame["candidate"].isin(extra_keys).to_numpy()] = 0.0
+        return p
+
+    rows, deltas, info = [], {}, {}
+    for label, file, source, saved_file, regime in SLICES:
+        base = pd.read_parquet(BASE[source] / file)
+        pcl = pd.read_parquet(PCL[source] / file)
+        base_score = fold_scores(base, NOTIMS_FOLDS)
+        saved = pd.read_parquet(NOTIMS_SAVED / saved_file)
+        saved = saved[saved["regime"] == regime]
+        if len(saved) != len(base) or not np.allclose(saved["score"].to_numpy(), base_score, atol=1e-6):
+            raise SystemExit(f"{label}: fold models do not reproduce the saved NOTIMS OOF scores")
+        pcl_score = fold_scores(pcl, pcl_folds)
+        ref = molecule_rr(base, order_scores(base, base_score, ISDB_U, pop_of(base)))
+        variants = {
+            "v43": (ref, molecule_rr(pcl, order_scores(pcl, pcl_score, ISDB_U, pop_of(pcl)))),
+            "no_pop_new": (ref, molecule_rr(pcl, order_scores(pcl, pcl_score, ISDB_U, pop_of(pcl, zero_new=True)))),
+            "no_isdb": (molecule_rr(base, order_scores(base, base_score, 0.0, pop_of(base))),
+                        molecule_rr(pcl, order_scores(pcl, pcl_score, 0.0, pop_of(pcl)))),
+        }
+        if args.step == 0:
+            anch = anchored(pcl, base, extra_keys, features)
+            variants["anchored"] = (ref, molecule_rr(anch, order_scores(anch, fold_scores(anch, pcl_folds), ISDB_U,
+                                                                        pop_of(anch))))
+        for name, (old, new) in variants.items():
+            d = delta(new, old)
+            deltas[(label, name)] = d
+            rows.append({"slice": label, "variant": name, **summary(d), "reference_mrr": float(old.mean())})
+        groups_old = base.groupby("group").size()
+        groups_new = pcl.groupby("group").size()
+        info[label] = {"candidates_median": [float(groups_old.median()), float(groups_new.median())],
+                       "candidates_p90": [float(groups_old.quantile(0.9)), float(groups_new.quantile(0.9))],
+                       "new_rows_share": float(pcl["candidate"].isin(extra_keys).mean())}
+
+    for name in {v for (_s, v) in deltas}:
+        if ("A2", name) in deltas and ("A1", name) in deltas:
+            a2, a1 = deltas[("A2", name)], deltas[("A1", name)]
+            keys = a2.index.union(a1.index)
+            mix = MIX_C2 * a2.reindex(keys, fill_value=0.0) + (1 - MIX_C2) * a1.reindex(keys, fill_value=0.0)
+            rows.append({"slice": "mix A", "variant": name, **summary(mix), "reference_mrr": np.nan})
+
+    base_e = BASE["e180"] / "e180.parquet"
+    pcl_e = PCL["e180"] / "e180.parquet"
+    if base_e.exists() and pcl_e.exists():
+        base, pcl = pd.read_parquet(base_e), pd.read_parquet(pcl_e)
+        old = molecule_rr(base, order_scores(base, bag_scores(base, NOTIMS_BAG), ISDB_U, pop_of(base)))
+        new = molecule_rr(pcl, order_scores(pcl, bag_scores(pcl, pcl_bag), ISDB_U, pop_of(pcl)))
+        rows.append({"slice": "E", "variant": "v43", **summary(delta(new, old)), "reference_mrr": float(old.mean())})
+    if BENEFIT.exists():
+        frame = pd.read_parquet(BENEFIT)
+        rr = molecule_rr(frame, order_scores(frame, bag_scores(frame, pcl_bag), ISDB_U, pop_of(frame)))
+        info["benefit"] = {"n": int(len(rr)), "mrr": float(rr.mean()), "top1": float((rr >= 1).mean()),
+                           "in_top25": float((rr > 0).mean()),
+                           "decides": "nothing (informative); dropped if n < 100"}
+
+    out = pd.DataFrame(rows)
+    out_dir = P / "pubchemlite_pool"
+    out.to_csv(out_dir / f"step{args.step}.csv", index=False)
+    (out_dir / f"step{args.step}_info.json").write_text(json.dumps(info, indent=1))
+    print(out.round(4).to_string(index=False))
+    print(json.dumps(info, indent=1))
+    pick = out[out["variant"] == "v43"].set_index("slice")
+    vetoes = [s for s, bar in VETO[args.step].items() if s in pick.index and pick.loc[s, "mean"] < bar]
+    missing = [s for s in VETO[args.step] if s not in pick.index]
+    what = "P0 is not sent" if args.step == 0 else "the piece stays out of the package (failure 1 of 2)"
+    verdict = (f"VETO: {what} ({', '.join(vetoes)})" if vetoes else
+               f"INCOMPLETE (missing {missing})" if missing else "no veto")
+    print(f"\nstep {args.step}, v43 variant: " + "; ".join(
+        f"{s} {pick.loc[s, 'mean']:+.4f} [{pick.loc[s, 'ci_low']:+.4f}, {pick.loc[s, 'ci_high']:+.4f}]"
+        for s in VETO[args.step] if s in pick.index) + f" -> {verdict}")
+
+
+if __name__ == "__main__":
+    main()

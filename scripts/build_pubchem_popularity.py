@@ -71,10 +71,17 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--out", type=Path, default=ROOT / "data/processed/popularity")
     parser.add_argument("--limit-lines", type=int, default=None, help="smoke test: read only this many lines per file")
+    parser.add_argument("--extra-pool", type=Path, default=None,
+                        help="extra_pool.parquet of scripts/build_pubchemlite_pool.py: count ONLY its keys (PubChemLite sheet "
+                             "2026-11-13), so the pool's own counts stay those v43 ships; pass a new --out")
     args = parser.parse_args()
     args.out.mkdir(parents=True, exist_ok=True)
 
     pool_keys = pd.read_parquet(ROOT / "data/processed/pool/pool.parquet", columns=["inchikey14"])["inchikey14"]
+    if args.extra_pool is not None:
+        if args.out == ROOT / "data/processed/popularity":
+            raise SystemExit("--extra-pool needs its own --out (the cached CID map there is for the pool alone)")
+        pool_keys = pd.read_parquet(args.extra_pool, columns=["inchikey14"])["inchikey14"]
     pool_keys = pool_keys.drop_duplicates().to_numpy()
     print(f"pool keys: {len(pool_keys):,}")
     cid_map = map_cids(pool_keys, args.out, args.limit_lines)
