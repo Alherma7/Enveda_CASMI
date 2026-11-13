@@ -71,6 +71,11 @@ PubChemLite es una selección curada de PubChem: ~470.000 moléculas bien docume
    - Se reconstruyen `report_a` y `report_b` (clase 2), `report_a` (clase 1) y `e180`, con
      `--evidence --libagg --isdb`, los mismos indicadores que las tablas actuales.
    - **Exclusiones sin cambios:** las mismas verdades que hoy. Las filas de PubChemLite nunca son la respuesta.
+   - **Revisión de código (2026-11-13):** las tablas actuales se construyeron en el Windows antiguo, y el Mac difiere
+     en ~1 % de los grupos. Por eso el brazo "pool actual" **también se reconstruye en el Mac**
+     (`ranker_gfi_mac`, `ranker_gfi_c1_mac`) y es el que se compara. Las filas del pool de los dos brazos deben
+     tener idénticas sus variables no relativas (comprobación que detiene el script), y los dos brazos deben tener
+     los mismos grupos (molécula, sorteo).
 4. **Brazos** (pool actual frente a pool ampliado, configuración v43 completa):
    - **A2, A1:** report A, out-of-fold;
    - **B2:** report B, out-of-fold;
