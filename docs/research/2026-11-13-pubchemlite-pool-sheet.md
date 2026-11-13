@@ -1,0 +1,168 @@
+# PubChemLite en el pool, con el ranker reentrenado (hoja, 2026-11-13)
+
+Dirección 1(a) de la revisión independiente (`2026-11-13-fable-strategic-review.md`). Retoma el punto 5b del registro
+de decisiones ("aparcado como envío futuro", 2026-10-02), que nunca se construyó. La parte (b), dejar que PubChem suba
+al puesto 1–2, **no** entra aquí: tendrá su propia hoja, y solo si esta da señal.
+
+**Versión 2.** Corregida tras la revisión independiente del mismo día: 4 bloqueos y 8 mejoras, todos incorporados.
+Lista al final.
+
+## Pregunta, en simple
+
+En cerca de la mitad del test la respuesta no está en nuestra lista de candidatos, así que esas moléculas puntúan 0.
+PubChemLite es una selección curada de PubChem: ~470.000 moléculas bien documentadas, de las que ~383.000 no tenemos
+(licencia CC BY 4.0). Si la añadimos al pool:
+
+- **gana** con las moléculas del test que están en PubChemLite y no en nuestro pool;
+- **pierde** porque cada molécula nueva que cae en la ventana de masa es un señuelo más que puede adelantar a la
+  respuesta.
+
+¿Qué pesa más en el test? En local solo podemos medir bien la pérdida. La ganancia solo la ve el LB.
+
+## Qué hay de nuevo respecto a lo ya medido
+
+- **2026-10-02** (`2026-10-02-pubchem-reopen.md`): coste en report A de −0.018 con la **fórmula** de entonces. La
+  regla pre-registrada salió GO (+0.079), pero se rebajó con poblaciones que no pueden ver el beneficio. Nunca se
+  envió.
+- **Desde entonces:**
+  - Pipeline nuevo: ranker sin compuerta (bag NOTIMS) + ISDB + popularidad encima; v43 = 0.369. Su coste no está
+    medido.
+  - Senanur (`discussion/SOLUTIONS/2026-10-24/senanuretin-casmi26-a-bigger-candidate-pool-lowered-my-score.ipynb`),
+    con un pipeline de un motor y pool train + COCONUT como el nuestro: LB 0.258 → **0.267**, y **0.273**
+    reentrenando el ranker. Su validación local predijo daño (−0.035). En el mismo experimento, ChEBI + LIPID MAPS
+    (−0.005) y PubChem top-250k (−0.021) restaron.
+- **Estado de la línea:** "catálogos" está abierta, sin evidencia (corrección del 2026-10-20). Este es el **intento 1
+  de 2** con PubChemLite.
+
+## Riesgos de nuestro pipeline (se miden, no se suponen)
+
+1. **Popularidad (RANKER_POP 0.15).** El término se suma sin escalar a una puntuación estandarizada
+   (`src/channel2.py:343-344`). PubChemLite selecciona justo lo más documentado. En report A la respuesta es famosa
+   (popularidad mediana 13.2 frente a 2.3 de un candidato medio), lo que esconde a los señuelos populares; en report
+   B es 4.7 frente a 2.2. **Por eso el juez de este riesgo es report B.**
+2. **ISDB encima del ranker (0.25).** Las filas de PubChemLite nunca tienen espectro simulado y reciben 0, que es la
+   media de las cubiertas (`src/simlib.py:51-59`). Actúa como una marca de origen suave. Ninguna variable del ranker
+   NOTIMS lee el origen del pool (revisado).
+3. **Duplicados** por la clave tautomérica de la métrica: se resuelven por ventana al construir. El coste de hacerlo
+   sobre 383.000 filas se mide en el paso 0 y se anota.
+4. **Canal PubChem de puestos fijos** (5, 10, 15, 20, 25). Hoy solo excluye las 25 primeras claves del ranker
+   (`src/submission.py:370`). Una fila de PubChemLite que el ranker deje en el puesto 30 volvería a entrar en el
+   puesto 5. **Cambio de código:** pasar como exclusión toda la ventana del pool de esa molécula.
+5. **Tiempo del kernel:** no preocupa (el commit de v42 tardó 22 min), pero se mide con 12 moléculas antes de enviar.
+
+## Pasos
+
+### Paso 0 — construcción y coste con el ranker actual (CPU local; ~1 día)
+
+1. **Modelos por pliegue de NOTIMS.** El bag final se entrenó con report A dentro (`train_ranker_gatefree.py:263-266`),
+   así que puntuar report A con él sería medir dentro de la muestra. Se repite la receta NOTIMS con `--save-folds`
+   (~133 s según su `run.json`) y se comprueba que reproduce `oof_groups.parquet` antes de usarlo. Todo report A/B se
+   puntúa con el modelo del pliegue en el que esa molécula quedó fuera. La cohorte e180 se puntúa con el bag final
+   (convención de `scripts/popularity_posthoc.py`).
+2. **PubChemLite:** descarga de Zenodo y md5; si hay versión más nueva que la del 2026-09-25, se usa y se anota.
+   - Filas nuevas: masa con RDKit (fragmento mayor), Morgan-2048, bits FPNet con el build de `fp_fpnet.npy`
+     (comprobando 200 filas del pool idénticas) y popularidad con los ficheros de `pool_popularity.parquet`.
+   - Deduplicación por clave de la métrica, ventana a ventana.
+3. **Opción nueva `--pool-extra` en `scripts/build_ranker_dataset.py`.** Añade las filas al pool antes de buscar
+   candidatos, reutilizando `ranker_data.augmented_pool` (`src/ranker_data.py:68-84`). Las tablas existentes no se
+   pueden reutilizar porque varias variables son relativas al grupo (`fp_rank`, `fp_z`, `n_candidates`…). La opción
+   `--extra` actual no sirve: excluye las filas extra de los grupos sin selección
+   (`build_ranker_dataset.py:233`).
+   - Se reconstruyen `report_a` y `report_b` (clase 2), `report_a` (clase 1) y `e180`, con
+     `--evidence --libagg --isdb`, los mismos indicadores que las tablas actuales.
+   - **Exclusiones sin cambios:** las mismas verdades que hoy. Las filas de PubChemLite nunca son la respuesta.
+4. **Brazos** (pool actual frente a pool ampliado, configuración v43 completa):
+   - **A2, A1:** report A, out-of-fold;
+   - **B2:** report B, out-of-fold;
+   - **E:** cohorte e180, bag final, sensibilidad;
+   - mezcla A 83/17, como el 10-02.
+
+   Se informan además:
+   - candidatos por ventana (mediana, p90);
+   - cada brazo sin popularidad en las filas nuevas y sin ISDB;
+   - un brazo **"anclado"**: los candidatos del pool conservan sus variables relativas de antes. Separa "los
+     señuelos adelantan a la verdad" de "al recalcular las variables relativas el ranker se desorienta", el artefacto
+     del 08-10.
+5. **Cohorte de beneficio (solo informativa).** Estructuras de `internal_val` de librerías de productos naturales
+   (`TUNING_LIBS`; no enveda-180, que es sintética) que están fuera de COCONUT y dentro de PubChemLite. Se tratan
+   como Clase 2 con un modo propio, como `--e180`: conjunto propio, sin exclusiones. Se mide el RR de su respuesta
+   con el pool ampliado; con el actual vale 0.
+   - Sin fuga: FPNet no las vio (`internal_val`, `assert_no_leak`) y el ranker tampoco (solo carga
+     `internal_val_np`, que es COCONUT).
+   - Se imprime n antes de medir; si n < 100, la cohorte se descarta.
+   - Sesgo conocido: favorece a patrones de referencia comerciales. No decide nada.
+
+**Veto del paso 0:** decide **solo si se envía P0**, no la línea. El ranker sin reentrenar ve variables relativas
+fuera de su distribución, y no debe bloquear el reentrenamiento, que es el arreglo. P0 no se envía si la mezcla A <
+−0.03, A1 < −0.005 (el umbral de las hojas anteriores) o B2 < −0.005.
+
+### Paso 1 — reentrenar con el pool ampliado (en la terminal del usuario; ~4–5 h de CPU, reanudable)
+
+- Se reconstruyen `ranker_gfi` y `ranker_gfi_c1` completas con `--pool-extra --evidence --libagg --isdb` en
+  directorios nuevos (`ranker_gfi_pcl`, `ranker_gfi_pcl_c1`).
+  - La última vez tardaron 5.065 s + 2.580 s; ×1.6 ≈ 3.4 h, más e180 (1.559 s hoy) y los report A del paso 0.
+  - El mecanismo de partes ya permite reanudar.
+- **Exclusiones sin cambios** (mismas moléculas, mismos pliegues), para que la comparación con NOTIMS sea entre las
+  mismas moléculas y no repita el problema de la auditoría de class1x.
+- Comando:
+
+  ```
+  train_ranker_gatefree.py --data data/processed/ranker_gfi_pcl --data-c1 data/processed/ranker_gfi_pcl_c1
+    --data-c1t data/processed/NO_C1T --isdb-control --with-report-a --c1-share 0.615
+    --final-bag --save-folds --tag _pcl --save-as ranker_gf_ra_notims_pcl_0.615
+  ```
+
+  `--data-c1t` apunta a un directorio que no existe a propósito: así "sin class1_tims" se cumple en cualquier
+  máquina.
+- Los brazos del paso 0 se repiten con el bag nuevo, out-of-fold.
+
+**Veto de la línea (fijado antes de medir):** con el ranker reentrenado, la pieza **no** entra en el paquete si:
+
+- la mezcla A < **−0.03**;
+- A1 < **−0.005**;
+- B2 < **−0.010** (algo más amplio que en el paso 0: aquí se espera coste, a cambio del beneficio invisible);
+- o E < **−0.010**.
+
+Si salta el veto, cuenta como el **fallo 1 de 2** y se anota la causa.
+
+### Paso 2 — LB (pre-registro; 0 h de GPU, el envío v43 corre en CPU)
+
+- **P1** (v43 + pool ampliado + ranker reentrenado), envío suelto e informativo. Previsión: −0.005 a +0.015 frente a
+  0.369 (centro ~+0.005).
+- **P0** (v43 + pool ampliado + ranker actual), solo si pasa su veto, y solo como diagnóstico: **no cuenta para la
+  línea**. Se registra la diferencia P1 − P0 (lo que aporta reentrenar).
+- Antes de enviar: prueba de tiempo con 12 moléculas; el pool ampliado subido como nueva versión del dataset privado
+  del pool, esperando ~5 min antes del push.
+
+**Regla de adopción: juicio en paquete (decisión del usuario, 2026-11-13).** Sustituye a la vara suelta del 10-02.
+
+- P1 entra en el **paquete**: v43 + esta pieza + GLACIER (dirección 2) + bibliotecas externas (dirección 3, si
+  sobreviven a su comprobación).
+- El mismo día se envían el paquete completo y el paquete sin cada pieza.
+- **Adopción:** el paquete pasa a ser la nueva referencia si sube **≥ +0.013** frente a v43, es decir, ≥ 0.382.
+- **Fallo de la pieza:** el paquete sin ella puntúa igual o más que con ella, o P1 suelto baja de **0.361**.
+- Cada pieza mantiene su hoja, sus vetos locales y su contador de fallos.
+
+## Coste total
+
+2–3 días de trabajo, ~5 h de CPU en la terminal del usuario, 0 h de GPU, 1–2 envíos sueltos más los del paquete.
+
+## Cambios de la versión 2 (revisión independiente, 2026-11-13)
+
+**Bloqueos:**
+
+- **B1:** se puntuaba report A con un bag entrenado con él → modelos por pliegue (paso 0.1).
+- **B2:** no había forma de calcular las 38 variables con el pool ampliado → `--pool-extra` se adelanta al paso 0.
+- **B3:** la cohorte de beneficio no se podía construir → modo propio sin exclusiones, n ≥ 100.
+- **B4:** las exclusiones del reentrenamiento estaban sin definir → sin cambios, mismos pliegues.
+
+**Mejoras:**
+
+- **N1:** se añade report B como juez de la popularidad.
+- **N2:** el veto del paso 0 decide solo P0; A1 se endurece a −0.005.
+- **N3:** P0 no cuenta para la línea.
+- **N4:** el canal PubChem excluye toda la ventana del pool.
+- **N5:** deduplicación por ventana, con su coste medido.
+- **N6:** estimación de tiempo subida a 4–5 h.
+- **N7:** comando de reentrenamiento completo.
+- **N8:** brazo "anclado".
