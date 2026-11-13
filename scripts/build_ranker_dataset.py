@@ -199,7 +199,7 @@ def main(argv=None):
     ref_labels, ref_sorted = ref_meta.index[ok][ref_order], ref_mass[ok][ref_order]
     # Class 1: truth is a known structure. e180: its structures stand for database entries without spectra
     exclude = frozenset() if class1 or args.e180 or args.pcl_benefit else class2eval.pool_exclusions(held, pool)
-    if args.pool_extra and not class1 and not args.pcl_benefit:  # sheet 2026-11-13, B4: the same truths as today
+    if args.pool_extra and not (class1 or args.e180 or args.pcl_benefit):  # sheet 2026-11-13, B4: same truths as today
         assert exclude == class2eval.pool_exclusions(held, base_pool), "the extra rows changed the exclusions"
     counts = pd.read_parquet(config.TEST_PARQUET, columns=["molecule_id"]).groupby("molecule_id").size().to_numpy()
     log(f"analog index {len(index.inchikey14):,}; reference rows {len(ref_labels):,}")
