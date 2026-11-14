@@ -82,6 +82,9 @@ def main(argv=None):
                         help="with --pool-extra: only the cohort `pcl_benefit` (internal_val structures of the natural-"
                              "product libraries, outside COCONUT, inside PubChemLite) as Class 2 with their truth kept "
                              "as a candidate, as if found through PubChemLite; tables go to <default>_pclb")
+    parser.add_argument("--pool-tag", default="pcl",
+                        help="with --pool-extra: suffix of the default output directory (<default>_<tag>, benefit "
+                             "<default>_<tag>b); e.g. pclf5 for scripts/build_pcl_subset.py (sheet 2026-11-14)")
     parser.add_argument("--draws", type=int, default=5)
     parser.add_argument("--chunk", type=int, default=400)
     parser.add_argument("--limit", type=int, default=None, help="molecules per cohort (smoke test only)")
@@ -106,12 +109,17 @@ def main(argv=None):
         base = {"class2": "ranker", "class1": "ranker_c1", "class1x": "ranker_c1x", "class1_tims": "ranker_c1t"}[args.condition]
         prefix = "ranker_gfi" if args.isdb else "ranker_gf"
         name = ((base.replace("ranker", prefix) if args.libagg else base) + ("_pj" if args.extra else "")
-                + ("_e180" if args.e180 else "") + ("_pcl" if args.pool_extra else "")
+                + ("_e180" if args.e180 else "") + (f"_{args.pool_tag}" if args.pool_extra else "")
                 + ("b" if args.pcl_benefit else ""))
         args.out = config.DATA_PROCESSED_DIR / name
     t0 = time.time()
     log = lambda msg: print(f"[{time.time() - t0:7.0f}s] {msg}", flush=True)  # noqa: E731
     args.out.mkdir(parents=True, exist_ok=True)
+    if args.pool_extra:  # finished chunks are reused on a rerun: never mix chunks built from two different pools
+        stamp = args.out / "pool_extra.txt"
+        if stamp.exists() and stamp.read_text().strip() != str(args.pool_extra):
+            raise SystemExit(f"{args.out} holds chunks built with --pool-extra {stamp.read_text().strip()}")
+        stamp.write_text(str(args.pool_extra))
     params = channel2.SHIPPED_PARAMS
 
     cohorts = fpnet_data.load_cohorts()

@@ -18,6 +18,12 @@ Benefit cohort (informative): RR of the truth in ranker_gfi_pclb with the final 
 
     python scripts/pcl_pool_step0.py                                   # step 0
     python scripts/pcl_pool_step0.py --step 1 --pcl-folds DIR --pcl-bag ranker_gf_ra_notims_pcl_0.615   # step 1
+    python scripts/pcl_pool_step0.py --step 2 --tag pclf5 --extra-dir data/processed/pubchemlite_pool_f5   # attempt 2
+
+Attempt 2 (sheet docs/research/2026-11-14-pcl-subset-f5-sheet.md): the F5 subset tables (<table>_pclf5), the CURRENT
+ranker (NOTIMS folds and bag, no retraining), the step-1 vetoes applied to the pre-registered order `no_pop_new`; E and
+the benefit cohort are also read with `no_pop_new`, the benefit truth counting as a new row (popularity 0: on the test
+it would arrive through PubChemLite, screening 2026-11-14).
 """
 import argparse
 import json
@@ -41,16 +47,15 @@ BASE = {"data": P / "ranker_gfi_mac", "data_c1": P / "ranker_gfi_c1_mac", "e180"
 WINDOWS = {"data": P / "ranker_gfi", "data_c1": P / "ranker_gfi_c1"}
 SAME = ("lib", "fp_raw", "analog_score", "frag_score", "mass_error_da", "isdb_sim")  # do not depend on the other rows
 MIN_BENEFIT = 100
-PCL = {"data": P / "ranker_gfi_pcl", "data_c1": P / "ranker_gfi_c1_pcl", "e180": P / "ranker_gfi_e180_pcl"}
-BENEFIT = P / "ranker_gfi_pclb" / "pcl_benefit.parquet"
-EXTRA = P / "pubchemlite_pool" / "extra_pool.parquet"
 POP_FILES = [P / "popularity" / "pool_popularity.parquet", P / "popularity_pcl" / "pool_popularity.parquet"]
 # label, table file, directory key, saved OOF rows file, regime of the saved rows
 SLICES = (("A2", "report_a.parquet", "data", "oof_rows_report_a.parquet", "class2_report_a"),
           ("A1", "report_a.parquet", "data_c1", "oof_rows_report_a.parquet", "class1_report_a"),
           ("B2", "report_b.parquet", "data", "oof_rows_report_b.parquet", "class2"))
 VETO = {0: {"mix A": -0.03, "A1": -0.005, "B2": -0.005},
-        1: {"mix A": -0.03, "A1": -0.005, "B2": -0.010, "E": -0.010}}
+        1: {"mix A": -0.03, "A1": -0.005, "B2": -0.010, "E": -0.010},
+        2: {"mix A": -0.03, "A1": -0.005, "B2": -0.010, "E": -0.010}}
+DECIDES = {0: "v43", 1: "v43", 2: "no_pop_new"}  # step 1's choice between the two was made by its own rule (sheet)
 
 
 def fold_scores(frame: pd.DataFrame, fold_dir: Path) -> np.ndarray:
@@ -143,12 +148,24 @@ def anchored(pcl: pd.DataFrame, base: pd.DataFrame, extra_keys: set, features: l
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--step", type=int, choices=(0, 1), default=0)
+    parser.add_argument("--step", type=int, choices=(0, 1, 2), default=0)
+    parser.add_argument("--tag", default="pcl", help="suffix of the enlarged-pool tables (build_ranker_dataset --pool-tag)")
+    parser.add_argument("--extra-dir", type=Path, default=P / "pubchemlite_pool",
+                        help="the --pool-extra directory those tables were built with; outputs are written there")
     parser.add_argument("--pcl-folds", type=Path, default=None, help="step 1: results dir with the retrained fold models")
     parser.add_argument("--pcl-bag", default=None, help="step 1: file stem of the retrained final bag in models/ranker/")
     args = parser.parse_args()
     if args.step == 1 and (args.pcl_folds is None or args.pcl_bag is None):
         parser.error("--step 1 needs --pcl-folds and --pcl-bag")
+    if args.step == 2 and (args.pcl_folds or args.pcl_bag or args.tag == "pcl"):
+        parser.error("--step 2 uses the current ranker on a subset's tables: no --pcl-folds/--pcl-bag, a --tag other than pcl")
+    pcl_dirs = {k: P / f"{name}_{args.tag}" for k, name in
+                (("data", "ranker_gfi"), ("data_c1", "ranker_gfi_c1"), ("e180", "ranker_gfi_e180"))}
+    benefit_file = P / f"ranker_gfi_{args.tag}b" / "pcl_benefit.parquet"
+    for d in pcl_dirs.values():
+        stamp = d / "pool_extra.txt"
+        if stamp.exists() and Path(stamp.read_text().strip()).resolve() != args.extra_dir.resolve():
+            raise SystemExit(f"{d} was built with --pool-extra {stamp.read_text().strip()}, not {args.extra_dir}")
     if args.pcl_folds is not None and (json.loads((args.pcl_folds / "folds.json").read_text())
                                        != json.loads((NOTIMS_FOLDS / "folds.json").read_text())):
         raise SystemExit("the retrained fold assignment differs from NOTIMS (exclusions must stay unchanged)")
@@ -156,7 +173,7 @@ def main():
     pcl_bag = ([ROOT / "models" / "ranker" / f"{args.pcl_bag}_s{i}.txt" for i in range(5)] if args.pcl_bag
                else NOTIMS_BAG)
     features = json.loads((NOTIMS_SAVED / "run.json").read_text())["features"]
-    extra_keys = set(pd.read_parquet(EXTRA, columns=["inchikey14"])["inchikey14"])
+    extra_keys = set(pd.read_parquet(args.extra_dir / "extra_pool.parquet", columns=["inchikey14"])["inchikey14"])
     pop_map = {}
     for path in POP_FILES:
         if not path.exists():
@@ -164,16 +181,18 @@ def main():
                              f"data/processed/popularity_pcl)")
         pop_map.update(popularity.load(path))
 
-    def pop_of(frame, zero_new=False):
+    def pop_of(frame, zero_new=False, zero_truth=False):
         p = frame["candidate"].map(pop_map).fillna(0.0).to_numpy(np.float64).copy()
         if zero_new:
             p[frame["candidate"].isin(extra_keys).to_numpy()] = 0.0
+        if zero_truth:  # benefit cohort: its truth is a train pool row, but on the test it would be a new row
+            p[frame["label"].to_numpy() == 1] = 0.0
         return p
 
     rows, deltas, info = [], {}, {}
     for label, file, source, saved_file, regime in SLICES:
         base = pd.read_parquet(BASE[source] / file)
-        pcl = pd.read_parquet(PCL[source] / file)
+        pcl = pd.read_parquet(pcl_dirs[source] / file)
         base_score = fold_scores(base, NOTIMS_FOLDS)
         same = check_pairing(base, pcl, extra_keys, label)
         windows = pd.read_parquet(WINDOWS[source] / file)
@@ -219,32 +238,40 @@ def main():
                                       "note": "a report-A molecule without its truth in the A2 window adds 0.17 dA1 only"})
 
     base_e = BASE["e180"] / "e180.parquet"
-    pcl_e = PCL["e180"] / "e180.parquet"
+    pcl_e = pcl_dirs["e180"] / "e180.parquet"
     if base_e.exists() and pcl_e.exists():
         base, pcl = pd.read_parquet(base_e), pd.read_parquet(pcl_e)
         old = molecule_rr(base, order_scores(base, bag_scores(base, NOTIMS_BAG), ISDB_U, pop_of(base)))
-        new = molecule_rr(pcl, order_scores(pcl, bag_scores(pcl, pcl_bag), ISDB_U, pop_of(pcl)))
-        rows.append({"slice": "E", "variant": "v43", **summary(delta(new, old)), "reference_mrr": float(old.mean())})
-    if BENEFIT.exists():
-        frame = pd.read_parquet(BENEFIT)
-        rr = molecule_rr(frame, order_scores(frame, bag_scores(frame, pcl_bag), ISDB_U, pop_of(frame)))
-        info["benefit"] = ({"n": int(len(rr)), "dropped": f"n < {MIN_BENEFIT} (sheet)"} if len(rr) < MIN_BENEFIT else
-                           {"n": int(len(rr)), "mrr": float(rr.mean()), "top1": float((rr >= 1).mean()),
-                            "in_top25": float((rr > 0).mean()), "decides": "nothing (informative)"})
+        pcl_bag_score = bag_scores(pcl, pcl_bag)
+        e_variants = {"v43": pop_of(pcl)} | ({"no_pop_new": pop_of(pcl, zero_new=True)} if args.step == 2 else {})
+        for name, pop in e_variants.items():
+            new = molecule_rr(pcl, order_scores(pcl, pcl_bag_score, ISDB_U, pop))
+            rows.append({"slice": "E", "variant": name, **summary(delta(new, old)), "reference_mrr": float(old.mean())})
+    if benefit_file.exists():
+        frame = pd.read_parquet(benefit_file)
+        score = bag_scores(frame, pcl_bag)
+        for name, pop in (("v43", pop_of(frame)), ("no_pop_new", pop_of(frame, zero_new=True, zero_truth=True))):
+            rr = molecule_rr(frame, order_scores(frame, score, ISDB_U, pop))
+            info[f"benefit {name}"] = (
+                {"n": int(len(rr)), "dropped": f"n < {MIN_BENEFIT} (sheet)"} if len(rr) < MIN_BENEFIT else
+                {"n": int(len(rr)), "mrr": float(rr.mean()), "top1": float((rr >= 1).mean()),
+                 "in_top25": float((rr > 0).mean()), "decides": "nothing (informative)"})
 
     out = pd.DataFrame(rows)
-    out_dir = P / "pubchemlite_pool"
+    out_dir = args.extra_dir
     out.to_csv(out_dir / f"step{args.step}.csv", index=False)
     (out_dir / f"step{args.step}_info.json").write_text(json.dumps(info, indent=1))
     print(out.round(4).to_string(index=False))
     print(json.dumps(info, indent=1))
-    pick = out[out["variant"] == "v43"].set_index("slice")
+    decides = DECIDES[args.step]
+    pick = out[out["variant"] == decides].set_index("slice")
     vetoes = [s for s, bar in VETO[args.step].items() if s in pick.index and pick.loc[s, "mean"] < bar]
     missing = [s for s in VETO[args.step] if s not in pick.index]
-    what = "P0 is not sent" if args.step == 0 else "the piece stays out of the package (failure 1 of 2)"
+    what = {0: "P0 is not sent", 1: "the piece stays out of the package (failure 1 of 2)",
+            2: "the piece stays out of the package (failure 2 of 2: the PubChemLite line closes)"}[args.step]
     verdict = (f"VETO: {what} ({', '.join(vetoes)})" if vetoes else
                f"INCOMPLETE (missing {missing})" if missing else "no veto")
-    print(f"\nstep {args.step}, v43 variant: " + "; ".join(
+    print(f"\nstep {args.step}, {decides} variant: " + "; ".join(
         f"{s} {pick.loc[s, 'mean']:+.4f} [{pick.loc[s, 'ci_low']:+.4f}, {pick.loc[s, 'ci_high']:+.4f}]"
         for s in VETO[args.step] if s in pick.index) + f" -> {verdict}")
 
