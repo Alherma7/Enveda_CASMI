@@ -125,3 +125,29 @@ GPU, 0 envíos hasta el paquete.
 - `scripts/pcl_pool_step0.py`: `--step 2`, `--tag`, `--extra-dir`; E y beneficio también con `no_pop_new` (beneficio
   con la respuesta a popularidad 0); decide `no_pop_new` en el paso 2; en el paso 2 exige el sello en las cuatro tablas (E y beneficio no tienen la
   comprobación de emparejamiento).
+
+## Resultado (2026-11-14)
+
+Tablas reconstruidas con el subconjunto (`data/processed/pclf5.log`; pool 804.843 = 726.800 + 78.043). Lector
+`pcl_pool_step0.py --step 2` → `data/processed/pubchemlite_pool_f5/step2.csv`. Comprobaciones de emparejamiento y
+sellos correctas.
+
+| Corte | `no_pop_new` (decide) | previsión (cribado) | `v43` |
+|---|---|---|---|
+| A2 | −0.0005 [−0.003, +0.002] | −0.0005 | −0.0012 |
+| A1 | +0.0007 [−0.002, +0.003] | +0.0007 | +0.0007 |
+| B2 | +0.0012 [−0.005, +0.007] | +0.0012 | −0.0058 |
+| mezcla A | −0.0002 [−0.002, +0.002] | −0.0002 | −0.0008 |
+| E | +0.0013 [−0.000, +0.003] | +0.0013 | +0.0005 |
+
+**Veto: no salta. La pieza entra en el paquete.** La reconstrucción coincide con el cribado a 4 decimales en todos
+los cortes: la medida de equivalencia también pasa.
+
+- Candidatos por ventana: mediana 57 → 59 (A), 31 → 33 (B2); filas nuevas 3,4 % (A) y 4,3 % (B2), frente al 20,7 %
+  de PubChemLite entero.
+- Beneficio (informativo): 255 estructuras en la cohorte (previsión ~251; la previsión contaba solo las que tenían
+  grupos en la tabla completa), **244 medibles, igual que el cribado**. Con `no_pop_new` y la respuesta como fila nueva:
+  MRR 0.811, top-1 64 %, top-25 99 % (`v43`: 0.891).
+- Como decía la hoja, pasar aporta poca evidencia sobre el LB; la ganancia depende de cuántas respuestas del test
+  están en las 78.043 estructuras. Siguiente: hoja de código del kernel (v43 + subconjunto F5 + popularidad 0 en las
+  filas nuevas + exclusión de la ventana del pool en el canal PubChem + prueba de tiempo), con revisión.
