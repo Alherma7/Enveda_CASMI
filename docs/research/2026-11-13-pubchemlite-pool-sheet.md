@@ -200,3 +200,35 @@ Lectura:
 **Pre-registro añadido antes de medir el paso 1 (2026-11-13):** el paso 1 informa dos órdenes, `v43` y `no_pop_new`
 (popularidad 0 en las filas de PubChemLite). La pieza que va al paquete usa `no_pop_new` si su B2 es mayor que el de
 `v43` y su A1 no es peor en más de 0.002. Si no, usa `v43`. Los vetos del paso 1 se aplican al orden elegido.
+
+## Resultado del paso 1 (2026-11-14)
+
+Cadena completa en el Mac (`data/processed/pcl_step1.log`): tablas e180, beneficio (352 estructuras, 334 medibles),
+clase 2 y clase 1 completas con el pool ampliado. Ranker reentrenado con la misma configuración que NOTIMS
+(`ranker_gf_ra_notims_pcl_0.615`, `results_pcl`). Comprobación de fontanería correcta.
+
+| Corte | v43 | no_pop_new | sin ISDB |
+|---|---|---|---|
+| A2 | −0.031 [−0.046, −0.017] | −0.023 [−0.036, −0.011] | −0.035 |
+| A1 | +0.004 [−0.003, +0.011] | +0.004 [−0.003, +0.011] | −0.002 |
+| B2 | −0.032 [−0.044, −0.020] | **−0.021 [−0.032, −0.010]** | −0.032 |
+| mezcla A | −0.024 [−0.036, −0.013] | −0.018 [−0.029, −0.008] | −0.028 |
+| E | −0.028 [−0.036, −0.020] | (no calculado) | — |
+
+Beneficio (informativo): MRR 0.795, top-1 65 %, top-25 99 % en las 334 moléculas cuya respuesta solo llega por
+PubChemLite (hoy: 0).
+
+**Regla pre-registrada:** `no_pop_new` tiene mejor B2 (−0.021 frente a −0.032) y su A1 no es peor (+0.0038 frente a
++0.0036) → orden elegido `no_pop_new`.
+
+**Veto del paso 1: salta** (B2 −0.021 < −0.010; también E con `v43`). La pieza no entra en el paquete. **Fallo 1 de
+2 de la línea.**
+
+Lectura:
+- **El reentrenamiento no recupera el coste; lo empeora.** Frente al paso 0 (sin reentrenar): A2 −0.014 → −0.031,
+  B2 −0.024 → −0.032, aunque A1 mejora (−0.006 → +0.004). En OOF, el MRR del ranker en clase 2 baja de 0.630 a
+  0.587. Las iteraciones por pliegue son muy desiguales (66 a 349, frente a 143–234 en NOTIMS). **Causa sin
+  diagnosticar.**
+- **El beneficio es grande cuando existe:** 0.80 de MRR. Con el coste de `no_pop_new` (≈ 0.021 por molécula de
+  clase 2 con respuesta en nuestro pool), el empate llega cuando ~2.6 % de las moléculas de clase 2 del test
+  tienen su respuesta solo en PubChemLite. La vara local no puede medir esa fracción.
