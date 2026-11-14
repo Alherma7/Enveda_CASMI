@@ -227,8 +227,14 @@ PubChemLite (hoy: 0).
 Lectura:
 - **El reentrenamiento no recupera el coste; lo empeora.** Frente al paso 0 (sin reentrenar): A2 −0.014 → −0.031,
   B2 −0.024 → −0.032, aunque A1 mejora (−0.006 → +0.004). En OOF, el MRR del ranker en clase 2 baja de 0.630 a
-  0.587. Las iteraciones por pliegue son muy desiguales (66 a 349, frente a 143–234 en NOTIMS). **Causa sin
-  diagnosticar.**
+  0.587. Las iteraciones por pliegue son muy desiguales (66 a 349, frente a 143–234 en NOTIMS). **Diagnóstico
+  (Fable, `2026-11-14-pcl-step1-retrain-diagnosis.md`): no es un fallo de código.** Mismos pliegues, grupos,
+  etiquetas y variables. Con el mismo reparto 0.615, el reentrenamiento cae en un punto más inclinado a clase 1
+  (equivale a un reparto ~0.70). Con el reparto ajustado (0.52) o sin filas nuevas en el entrenamiento, iguala
+  al paso 0, que ya estaba vetado. La parada temprana añade ~0.004 de ruido. El coste real de los señuelos es
+  ~−0.04 en clase 2 con cualquier número de rondas. **El fallo 1 de 2 se mantiene.** Un segundo intento no
+  debe ser otro reentrenamiento: necesita menos señuelos (un subconjunto de PubChemLite) o una variable que los
+  separe, con hoja propia.
 - **El beneficio es grande cuando existe:** 0.80 de MRR. Con el coste de `no_pop_new` (≈ 0.021 por molécula de
   clase 2 con respuesta en nuestro pool), el empate llega cuando ~2.6 % de las moléculas de clase 2 del test
   tienen su respuesta solo en PubChemLite. La vara local no puede medir esa fracción.
