@@ -104,7 +104,7 @@ fuera de su distribución, y no debe bloquear el reentrenamiento, que es el arre
 ### Paso 1 — reentrenar con el pool ampliado (en la terminal del usuario; ~4–5 h de CPU, reanudable)
 
 - Se reconstruyen `ranker_gfi` y `ranker_gfi_c1` completas con `--pool-extra --evidence --libagg --isdb` en
-  directorios nuevos (`ranker_gfi_pcl`, `ranker_gfi_pcl_c1`).
+  directorios nuevos (`ranker_gfi_pcl`, `ranker_gfi_c1_pcl`).
   - La última vez tardaron 5.065 s + 2.580 s; ×1.6 ≈ 3.4 h, más e180 (1.559 s hoy) y los report A del paso 0.
   - El mecanismo de partes ya permite reanudar.
 - **Exclusiones sin cambios** (mismas moléculas, mismos pliegues), para que la comparación con NOTIMS sea entre las
@@ -112,7 +112,7 @@ fuera de su distribución, y no debe bloquear el reentrenamiento, que es el arre
 - Comando:
 
   ```
-  train_ranker_gatefree.py --data data/processed/ranker_gfi_pcl --data-c1 data/processed/ranker_gfi_pcl_c1
+  train_ranker_gatefree.py --data data/processed/ranker_gfi_pcl --data-c1 data/processed/ranker_gfi_c1_pcl
     --data-c1t data/processed/NO_C1T --isdb-control --with-report-a --c1-share 0.615
     --final-bag --save-folds --tag _pcl --save-as ranker_gf_ra_notims_pcl_0.615
   ```
