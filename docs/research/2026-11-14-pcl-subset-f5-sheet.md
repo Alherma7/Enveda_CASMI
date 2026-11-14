@@ -1,6 +1,6 @@
 # Hoja: PubChemLite filtrado (F5) en el pool — intento 2 de 2 (2026-11-14)
 
-Estado: **v1, pendiente de revisión independiente.** Línea: PubChemLite en el pool (hoja
+Estado: **v2, revisada (Fable, 2026-11-14: sin bloqueos; mejoras aplicadas).** Línea: PubChemLite en el pool (hoja
 `2026-11-13-pubchemlite-pool-sheet.md`), **fallo 1 de 2 ya gastado** el 11-14. Este es el último intento: si salta
 el veto, la línea se cierra.
 
@@ -19,8 +19,9 @@ medir.
 
 ## Historial (qué hay ya y qué es nuevo)
 
-- **Cerrado o probado:** PubChem completo en el pool (02-10); PubChemLite entero (02-10, pasos 0 y 1 del 11-13/14:
-  vetado, fallo 1 de 2); popularidad como señal (en v43); `no_pop_new` (medido en los pasos 0 y 1); PubChem join y
+- **Probado, aparcado o cerrado:** PubChem completo en el pool (resultado del foro, 0,335 → 0,205; no medido por
+  nosotros); PubChemLite entero (2026-10-02: aparcado, nunca enviado; pasos 0 y 1 del 2026-11-13/14: vetado, fallo 1
+  de 2); popularidad como señal (en v43); `no_pop_new` (medido en los pasos 0 y 1); PubChem join y
   canal de puestos fijos (cerrados 08/12-10); prior de pertenencia a listas curadas (ganó en local, perdió en el LB).
 - **Nuevo:** filtrar PubChemLite por sus columnas de anotación antes de meterlo en el pool. Ningún intento anterior
   usó esas columnas.
@@ -87,7 +88,17 @@ beneficio conservado ~244 de 334, MRR en las conservadas ~0,81 (`no_pop_new`, co
 Una diferencia de más de ~0,005 frente a la previsión en A2/A1/B2 indicaría que la reconstrucción no equivale al
 cribado y se investiga antes de decidir.
 
+También E: previsión +0,001; una diferencia de más de 0,005 se investiga igual.
+
+**Qué prueba de verdad esta medida.** Con la previsión en ~0 y vetos de −0,005 a −0,03, pasar el veto es casi
+seguro (los seis filtros del cribado lo pasaban). La medida es sobre todo una **comprobación de que la reconstrucción
+equivale al cribado**. Pasarla aporta poca evidencia sobre la ganancia en el LB; esa solo la da el paquete.
+
 Informativo, no decide: beneficio (MRR, top-1, top-25), candidatos por ventana, proporción de filas nuevas.
+
+**Cohorte de beneficio, distinta del cribado:** con las claves del subconjunto se construye con ~251 estructuras (no
+352), 244 medibles; las ~100 que salen dejan sus espectros en la librería de referencia. Su MRR puede diferir algo
+del 0,81 del cribado (probablemente hacia arriba). Recuentos distintos de 251 / 244 se investigan.
 
 ## Si pasa: kernel y LB (pre-registro)
 
@@ -109,6 +120,8 @@ GPU, 0 envíos hasta el paquete.
 
 - `scripts/build_pcl_subset.py` (nuevo) + `tests/test_pcl_subset.py`.
 - `scripts/build_ranker_dataset.py`: `--pool-tag` (sufijo del directorio de salida) y un sello `pool_extra.txt` que
-  impide reanudar en un directorio cuyos trozos se construyeron con otro pool.
+  impide reanudar en un directorio cuyos trozos se construyeron con otro pool (también los directorios anteriores
+  al sello, por su `build.json`).
 - `scripts/pcl_pool_step0.py`: `--step 2`, `--tag`, `--extra-dir`; E y beneficio también con `no_pop_new` (beneficio
-  con la respuesta a popularidad 0); decide `no_pop_new` en el paso 2.
+  con la respuesta a popularidad 0); decide `no_pop_new` en el paso 2; en el paso 2 exige el sello en las cuatro tablas (E y beneficio no tienen la
+  comprobación de emparejamiento).

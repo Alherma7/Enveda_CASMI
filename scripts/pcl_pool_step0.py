@@ -162,10 +162,12 @@ def main():
     pcl_dirs = {k: P / f"{name}_{args.tag}" for k, name in
                 (("data", "ranker_gfi"), ("data_c1", "ranker_gfi_c1"), ("e180", "ranker_gfi_e180"))}
     benefit_file = P / f"ranker_gfi_{args.tag}b" / "pcl_benefit.parquet"
-    for d in pcl_dirs.values():
+    for d in [*pcl_dirs.values(), benefit_file.parent]:
         stamp = d / "pool_extra.txt"
         if stamp.exists() and Path(stamp.read_text().strip()).resolve() != args.extra_dir.resolve():
             raise SystemExit(f"{d} was built with --pool-extra {stamp.read_text().strip()}, not {args.extra_dir}")
+        if args.step == 2 and not stamp.exists():  # E and benefit are not protected by check_pairing
+            raise SystemExit(f"{d}: no pool_extra.txt (build it with --pool-extra {args.extra_dir})")
     if args.pcl_folds is not None and (json.loads((args.pcl_folds / "folds.json").read_text())
                                        != json.loads((NOTIMS_FOLDS / "folds.json").read_text())):
         raise SystemExit("the retrained fold assignment differs from NOTIMS (exclusions must stay unchanged)")

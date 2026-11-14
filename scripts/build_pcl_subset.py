@@ -70,6 +70,8 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--out", type=Path, default=OUT)
     args = parser.parse_args()
+    if args.out.resolve() == SOURCE.resolve():
+        raise SystemExit("--out is the source directory")
     if md5(PCL_CSV) != PCL_MD5:
         raise SystemExit(f"{PCL_CSV} md5 differs from the one the pool was built from")
     csv = pd.read_csv(PCL_CSV, usecols=["FirstBlock", *F5])
@@ -91,7 +93,8 @@ def main():
     np.save(args.out / "extra_morgan.npy", np.ascontiguousarray(morgan[keep]))
     np.save(args.out / "extra_fpnet.npy", np.ascontiguousarray(fpnet[keep]))
     keys = pd.read_parquet(SOURCE / "pcl_keys.parquet")
-    # pcl_keys are RDKit keys; PubChem's FirstBlock equals them except for 10 structures (build_report.json)
+    # pcl_keys are RDKit keys; PubChem's FirstBlock differs for a few (review 2026-11-14: 14 passing blocks absent,
+    # 49 keys added through extra rows = 43 twins + 6 differing keys; the benefit cohort is unaffected)
     sub_keys = keys[keys["inchikey14"].isin(passing | set(sub["inchikey14"]))]
     sub_keys.to_parquet(args.out / "pcl_keys.parquet", index=False)
     own = int(extra["pubchem_key"].isin(passing).sum())

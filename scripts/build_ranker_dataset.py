@@ -116,9 +116,13 @@ def main(argv=None):
     log = lambda msg: print(f"[{time.time() - t0:7.0f}s] {msg}", flush=True)  # noqa: E731
     args.out.mkdir(parents=True, exist_ok=True)
     if args.pool_extra:  # finished chunks are reused on a rerun: never mix chunks built from two different pools
-        stamp = args.out / "pool_extra.txt"
-        if stamp.exists() and stamp.read_text().strip() != str(args.pool_extra):
-            raise SystemExit(f"{args.out} holds chunks built with --pool-extra {stamp.read_text().strip()}")
+        stamp, built = args.out / "pool_extra.txt", args.out / "build.json"
+        before = (stamp.read_text().strip() if stamp.exists() else  # tables from before the stamp: their build.json
+                  json.loads(built.read_text()).get("pool_extra") if built.exists() else None)
+        if before is not None and Path(before).resolve() != args.pool_extra.resolve():
+            raise SystemExit(f"{args.out} holds chunks built with --pool-extra {before}")
+        if before is None and any((args.out / "parts").glob("*.parquet")):
+            raise SystemExit(f"{args.out} holds chunks of unknown provenance")
         stamp.write_text(str(args.pool_extra))
     params = channel2.SHIPPED_PARAMS
 
