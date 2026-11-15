@@ -166,6 +166,10 @@ como se escribió. El estado y el plan completos están en `docs/research/2026-1
       pregunta al organizador por el modelo. Fallo 1 de 2 de la línea "mejorar el ranker". **De las piezas del
       punto 20 queda en pie una: el ranker sin `class1_tims`.** Lección: una variable que es un máximo (o una suma)
       sobre un número variable de elementos lleva dentro ese número; hay que controlarlo antes de creerla.
+   22. **2026-11-15, censo por LB de lo que está fuera del pool** (`2026-11-15-lb-census-sheet.md`, 3 envíos de
+       diagnóstico de CPU): solo-F5 hasta 25 → 0,007; recortado a 1 → 0,007 (1 molécula del LB, primera); solo
+       PubChemLite completo → 0,003 (los señuelos empujan esa misma respuesta hacia abajo). F5 vale ~1 molécula y se
+       queda en el paquete; no se buscan más porciones de PubChemLite. N ∈ {134, 137, 144, 147}.
 - **Reglas del foro nuevas (2026-10-12):** permitidos por nombre GNPS-NIST14-MATCHES, versiones nuevas de GNPS,
   MassBank y MoNA, Enveda-180 de Zenodo, GLACIER, DreaMS, ChEBI y LIPID MAPS. Sin respuesta: los recuentos de
   artículos de PubChem ("popularidad") como variable. Hilos en `discussion/CLARIFICATIONS/`.

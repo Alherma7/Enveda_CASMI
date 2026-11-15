@@ -130,9 +130,28 @@ Medidas locales previas (hechas):
   claves): **F5 0 coincidencias; PubChemLite completo 1** (de 382.148). En C2b, como mucho una molécula podría ser
   del pool; se dice así al leer el resultado.
 
-## Resultado
+## Resultado (2026-11-15)
 
-(pendiente)
+| Id | Kernel | Envío | LB | Lectura |
+|---|---|---|---|---|
+| C2 | v50 | 12:32 | **0,007** | k ≥ 1 |
+| C1 | v51 | 13:32 | **0,007** | 1 acierto en el 1.º; C2 − C1 < 0,001 → como mucho otro en el puesto ≥ 8 |
+| C2b | v52 | 14:36 | **0,003** | menos que C2 |
+
+- **F5: k = 1** (dentro de lo predicho, 0–4, central ~1). Rama "k = 1–2": consistente con el plan, la pieza sigue en
+  el paquete tal cual; valor esperado en el LB ≈ +1 molécula (~+0,007 si el paquete la deja primera).
+- **N:** 1/N se ve como 0,007 → N ∈ {134, 137, 144, 147} (127 y el ~125 del foro, descartados). Junto con 0,299
+  todas siguen siendo compatibles.
+- **PubChemLite completo: 0,003 < 0,007.** Es un superconjunto de F5, así que la respuesta de F5 sigue en su ventana,
+  pero las ~300.000 filas sin anotación la empujan hacia abajo (0,003·N ≈ 0,40–0,51: típicamente el puesto 2, o el 3
+  más otro acierto profundo). No hay señal de respuestas extra de PubChemLite fuera de F5 en puestos altos; con
+  C2b no exhaustiva (18 % de ventanas > 25) no se puede descartar alguna profunda. **Regla "k_PCL − k_F5 ≥ 2": no se
+  cumple** → no se busca otra porción de PubChemLite. Es la misma lección del veto local del 14-11 visto en el LB: lo
+  que F5 quita son señuelos, no respuestas.
+- **Conclusión:** la pieza de alcance F5 vale ~1 molécula del LB público; ampliar a PubChemLite completo no aporta y
+  daña el orden. El hueco de alcance que queda es Clase 3 / fuera de bases (coherente con PubChem ≈ 5 %).
+- Kernel devuelto a v43 en el fichero (`PUBCHEM_ONLY = False`, `PUBCHEM_TIER = None`, `TOP_K = None`); en Kaggle la
+  última versión (v52) es la de C2b: el próximo push la sobrescribe.
 
 ## Revisión del código (agente Opus nuevo, 2026-11-15): "empujar", sin bloqueantes
 
