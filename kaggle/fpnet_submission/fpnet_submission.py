@@ -129,6 +129,11 @@ PUBCHEM_SLOTS = (5, 10, 15, 20, 25)  # v29, 2026-10-03: LB 0.336 = v27 (tie), ad
 # list is ONLY the molecule's 25 best PubChem-only structures. Not a candidate submission: its LB score measures the
 # share of the test outside the pool and inside PubChem times how well FPNet ranks it. False = reference.
 PUBCHEM_ONLY = False
+# LB census (docs/research/2026-11-15-lb-census-sheet.md): with PUBCHEM_ONLY, the tier the lists come from. None = the
+# PubChem tier (alherma7/casmi2026-pubchem, every run up to v49); "f5" / "pcl" = the PubChemLite tiers built by
+# scripts/build_pcl_tier.py (datasets casmi2026-f5-tier / casmi2026-pcl-tier), chosen by their tier_info.json name and
+# checked against its row count. No popularity with these tiers (PUBCHEM_POP must be None).
+PUBCHEM_TIER = None
 # Popularity inside the PubChem-only channel (docs/research/2026-10-20-pubchem-channel-popularity-sheet.md; tier_pop.npy
 # from kernel alherma7/casmi2026-tier-popularity, scripts/build_tier_popularity.py): order the channel by
 # z(f . z) + PUBCHEM_POP * pop over the 2000 Morgan-best plus the 200 most popular of the window. None = v43.
@@ -227,7 +232,26 @@ if PUBCHEM_SLOTS is not None:
     ensure_rdkit()
     from src import pubchem_channel
 
-    pubchem_dir = find_one("pc_mass.npy").parent
+    import json
+
+    import numpy as np
+
+    # Tiers by folder, never by the first pc_mass.npy in alphabetical order: with a PubChemLite tier attached that
+    # would silently pick the wrong one (census sheet, review blocker 1).
+    tier_dirs = [Path(p).parent for p in sorted(glob.glob("/kaggle/input/**/pc_mass.npy", recursive=True))]
+    tier_names = {d: json.loads((d / "tier_info.json").read_text())["name"] if (d / "tier_info.json").exists()
+                  else None for d in tier_dirs}
+    chosen = [d for d in tier_dirs if tier_names[d] == PUBCHEM_TIER]
+    assert chosen, f"PUBCHEM_TIER = {PUBCHEM_TIER!r}: tiers found {tier_names}"
+    if len(chosen) > 1:  # one dataset mounted under two paths: take the first, as find_one does
+        print(f"PubChem tier {PUBCHEM_TIER!r} found {len(chosen)} times, using {chosen[0]}", flush=True)
+    pubchem_dir = chosen[0]
+    tier_rows = len(np.load(pubchem_dir / "pc_mass.npy", mmap_mode="r"))
+    if PUBCHEM_TIER is not None:
+        assert PUBCHEM_ONLY and PUBCHEM_POP is None, "the PubChemLite tiers are census-only and have no popularity"
+        expected_rows = json.loads((pubchem_dir / "tier_info.json").read_text())["rows"]
+        assert tier_rows == expected_rows, f"tier {PUBCHEM_TIER}: {tier_rows:,} rows, expected {expected_rows:,}"
+    print(f"PubChem tier {PUBCHEM_TIER or 'pubchem'}: {pubchem_dir}, {tier_rows:,} rows", flush=True)
     pubchem_params = pubchem_channel.PubChemParams(slots_gentle=tuple(PUBCHEM_SLOTS))
     if PUBCHEM_ONLY:
         pubchem_params = dataclasses.replace(pubchem_params, only=True, n_keep=25)
@@ -284,6 +308,9 @@ frame = submission.build_channel2_submission(
 if TOP_K is not None:
     frame["smiles"] = frame["smiles"].str.split(";").str[:TOP_K].str.join(";")
     print(f"TOP_K = {TOP_K}: every list cut to its first {TOP_K} guess(es)", flush=True)
+if PUBCHEM_ONLY:  # census: molecules whose list is not the empty-list fallback (a lower bound on what can score)
+    listed = int((frame["smiles"] != submission.FALLBACK_SMILES).sum())
+    print(f"PUBCHEM_ONLY ({PUBCHEM_TIER or 'pubchem'}): {listed:,} of {len(frame):,} molecules with a tier list", flush=True)
 frame.to_csv("/kaggle/working/submission.csv", index=False)
 
 guesses = frame["smiles"].str.count(";") + 1
