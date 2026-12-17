@@ -1,0 +1,472 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CASMI 2026 Retrospective</title>
+<meta name="claude:search" content="Post-competition retrospective of a molecule-identification pipeline for Kaggle's Enveda CASMI 2026 mass-spectrometry competition: final private score 0.332 against the winner's 0.509, what worked, what didn't, where we went wrong, and what the top finishers did instead. Includes the public-to-private shakeup chart, a ladder of every submission, and transferable lessons on validation instruments and closing model families too early.">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;700&display=swap">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#e7e4df,#171513);--panel:light-dark(#fbfaf8,#201d1a);--ink:light-dark(#121010,#f4f1ec);
+--mute:light-dark(#5d5750,#a79e93);--rule:light-dark(#cdc7bd,#39342f);--brick:light-dark(#c8371e,#e2583c);
+--good:light-dark(#2f6a3a,#6fbb7d)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Schibsted Grotesk",system-ui,sans-serif;overflow-x:clip}
+pre,.scroll{overflow-x:auto}.scroll a{flex:none}code{overflow-wrap:anywhere;font-size:.92em;background:light-dark(#ded9d1,#2a2622);padding:.08em .32em;border-radius:3px}
+html{scroll-padding-top:16px}
+main{max-width:1180px;margin:0 auto;padding:0 16px 72px}
+header{padding:34px 0 10px}
+h1{font-size:clamp(32px,5.2vw,52px);line-height:1.03;margin:0 0 .18em;font-weight:700;letter-spacing:-.015em}
+.lede{font-size:clamp(17px,2.1vw,20px);max-width:66ch;color:var(--mute);margin:0 0 14px}
+.src{font-size:14px;color:var(--mute);margin:0}
+a{color:var(--brick)}
+h2{font-size:clamp(21px,2.6vw,27px);margin:48px 0 10px;border-top:2px solid var(--ink);padding-top:12px;font-weight:700}
+h3{font-size:18px;margin:26px 0 6px;font-weight:700}
+p,li{max-width:74ch}
+.scroll.nav{display:flex;gap:18px;padding:12px 0;border-block:1px solid var(--rule);font-size:14px;white-space:nowrap;margin-top:18px}
+.hero{background:var(--panel);border:1px solid var(--rule);padding:20px;margin:22px 0}
+.hero h2{margin:0 0 4px;border:0;padding:0;font-size:clamp(19px,2.4vw,24px)}
+.hero p{color:var(--mute);font-size:14px;margin:4px 0 14px}
+svg{display:block;width:100%;height:auto}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:2px;background:var(--rule);border:1px solid var(--rule);margin:22px 0}
+.figs div{background:var(--panel);padding:14px 16px}
+.figs b{display:block;font-size:clamp(26px,3.4vw,34px);line-height:1.05;font-variant-numeric:tabular-nums}
+.figs span{font-size:13px;color:var(--mute)}
+table{width:100%;border-collapse:collapse;font-size:14.5px;margin:12px 0}
+th,td{text-align:left;padding:7px 10px 7px 0;border-bottom:1px solid var(--rule);vertical-align:top}
+th{font-weight:700;border-bottom:2px solid var(--ink)}
+.n{font-variant-numeric:tabular-nums;white-space:nowrap}
+.bad{color:var(--brick);font-weight:500}.ok{color:var(--good);font-weight:500}
+.bars{margin:14px 0}
+.bar{margin-bottom:9px}
+.bar .lab{display:flex;justify-content:space-between;gap:12px;font-size:14px;margin-bottom:3px}
+.bar .lab i{font-style:normal;color:var(--mute);font-variant-numeric:tabular-nums}
+.track{height:17px;background:light-dark(#d7d2c9,#2a2622)}
+.fill{height:100%;background:light-dark(#8d857a,#6d665c)}
+.fill.us{background:var(--brick)}
+.steps{display:grid;gap:2px;margin:16px 0}
+.step{background:var(--panel);border-left:4px solid var(--brick);padding:9px 14px;font-size:14.5px;color:var(--mute)}
+.step b{color:var(--ink)}
+.note{font-size:13.5px;color:var(--mute)}
+footer{margin-top:52px;border-top:2px solid var(--ink);padding-top:14px;font-size:13.5px;color:var(--mute)}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<main>
+
+<header>
+<h1>The public leaderboard was a mirage, and we were below it anyway</h1>
+<p class="lede">A molecule-identification pipeline for Kaggle's Enveda CASMI 2026 that finished
+4,819th of 7,276 at 0.332, while the winner reached 0.509 from 2,379th place on the public board.
+What the shakeup hides is that we did not overfit: we stopped three model families short.</p>
+<p class="src">Enveda CASMI 2026 — Molecule ID From Mass Spectra (Kaggle, 2026), closed 2026-12-14.
+Our source: <code>Alherma7/Enveda_CASMI</code> (private). Winner's source:
+<a href="https://github.com/CarsonBurke/casmi">github.com/CarsonBurke/casmi</a>.</p>
+<nav class="scroll nav">
+<a href="#problem">The problem</a><a href="#results">Results</a><a href="#shakeup">The shakeup</a>
+<a href="#model">Final pipeline</a><a href="#worked">What worked</a><a href="#didnt">What didn't</a>
+<a href="#finding">The key finding</a><a href="#wrong">Where we went wrong</a>
+<a href="#untried">What we never tried</a><a href="#top">Vs. the top finishers</a>
+<a href="#transfers">What transfers</a><a href="#lessons">Lessons</a><a href="#future">A rerun</a>
+</nav>
+</header>
+
+<section class="hero">
+<h2>Public score against private score, private top 10 and us</h2>
+<p>Each line joins one team's public score (left) to the score that actually counted (right).
+The teams that led the public board fell; the winner came from 2,379th. Our line is flat and low:
+the collapse that defined this competition did not touch us, because we were never on the public ladder.</p>
+<svg viewBox="0 0 900 330" role="img" aria-label="Slope chart. Public to private: MarvinTMB 0.529 to 0.509 (public rank 2379, private 1st); Shehab Alshehabi 0.587 to 0.463; Ignis in Specu 0.569 to 0.486; Camaro 0.560 to 0.473; the public 0.52-plus band of 2,708 teams has a median private score of 0.370; this project 0.369 to 0.332.">
+<g font-family="Schibsted Grotesk, sans-serif" font-size="13">
+<line x1="250" y1="22" x2="250" y2="300" stroke="currentColor" stroke-width="2"/>
+<line x1="650" y1="22" x2="650" y2="300" stroke="currentColor" stroke-width="2"/>
+<text x="250" y="16" text-anchor="middle" font-weight="700">PUBLIC</text>
+<text x="650" y="16" text-anchor="middle" font-weight="700">PRIVATE</text>
+<g stroke-width="2" fill="none" opacity=".55">
+<line x1="250" y1="38" x2="650" y2="153" stroke="#8d857a"/>
+<line x1="250" y1="62" x2="650" y2="124" stroke="#8d857a"/>
+<line x1="250" y1="80" x2="650" y2="140" stroke="#8d857a"/>
+<line x1="250" y1="178" x2="650" y2="248" stroke="#8d857a"/>
+</g>
+<line x1="250" y1="165" x2="650" y2="88" stroke="#c8371e" stroke-width="3"/>
+<line x1="250" y1="272" x2="650" y2="285" stroke="#c8371e" stroke-width="3"/>
+<g fill="currentColor" text-anchor="end">
+<text x="240" y="42">Shehab Alshehabi · 0.587 · #2</text>
+<text x="240" y="66">Ignis in Specu · 0.569 · #6</text>
+<text x="240" y="84">Camaro · 0.560 · #15</text>
+<text x="240" y="182">2,708 teams at 0.52+ (median)</text>
+<text x="240" y="276" font-weight="700">This project · 0.369 · #4,889</text>
+<text x="240" y="160" font-weight="700" fill="#c8371e">MarvinTMB · 0.529 · #2,379</text>
+</g>
+<g fill="currentColor" text-anchor="start">
+<text x="662" y="92" font-weight="700" fill="#c8371e">0.509 · 1st</text>
+<text x="662" y="128">0.486 · 2nd</text>
+<text x="662" y="144">0.473 · 3rd</text>
+<text x="662" y="157">0.463 · 5th</text>
+<text x="662" y="252">0.370 · ~1,500th</text>
+<text x="662" y="289" font-weight="700">0.332 · 4,819th</text>
+</g>
+<text x="450" y="322" text-anchor="middle" fill="currentColor" opacity=".7">MRR@25 · 7,276 teams · hidden test scored once, at the close</text>
+</g>
+</svg>
+</section>
+
+<div class="figs">
+<div><b>0.332</b><span>Private score (1st: 0.509)</span></div>
+<div><b>4,819</b><span>of 7,276 teams</span></div>
+<div><b>50</b><span>submissions (winner: 77)</span></div>
+<div><b>4 weeks</b><span>between our last submission and the close</span></div>
+</div>
+
+<h2 id="problem">The problem</h2>
+<p>Given the mass spectra of an unknown molecule, return up to 25 candidate structures, ranked.
+Score is MRR@25: 1 if the right structure is first, 1/2 if second, 0 if it is not in the list.
+The training set is about 2.5 million spectra; the hidden test is a few hundred molecules, many of
+them natural products measured on a timsTOF instrument.</p>
+<p>Three facts shaped everything.</p>
+<ul>
+<li><b>Three kinds of molecule, and only one is easy.</b> Class 1 has its own spectrum somewhere in
+a public library — a lookup, and the field solved it. Class 2 is absent from every spectral library
+but present in a structure catalogue, so it has to be picked out of thousands of same-formula
+isomers. Class 3 is in no catalogue at all: it has to be <i>written</i>. Forum fits put the hidden
+test near 28% / 20% / 52%. The score was always going to be decided on Classes 2 and 3.</li>
+<li><b>The public leaderboard was about 130 molecules.</b> One molecule is worth about 0.008, and
+the gap between two resubmissions of the same code was 0.011 to 0.029. We set a noise bar of 0.013
+in October, which meant most real effects were below our only instrument's resolution.</li>
+<li><b>There was a shortcut, and the hosts knew it.</b> How often a structure appears in the
+literature predicts the answer surprisingly well. The winner measured it: PubChem substance counts
+alone reach 0.248 within-formula MRR on an older CASMI set. Several top finishers refused the
+feature on principle, expecting the hosts to have designed the test against it.</li>
+</ul>
+
+<h2 id="results">Results</h2>
+<p>Every step was a single change, pre-registered with an adoption rule before the submission went
+up. Private scores were invisible until the close; they are shown here for the first time.</p>
+<div class="scroll">
+<table class="stack">
+<thead><tr><th>Date</th><th>Change</th><th class="n">Public</th><th class="n">Private</th></tr></thead>
+<tbody>
+<tr><td class="n">09-23</td><td>Channel 1 only: entropy-weighted library match</td><td class="n">0.151</td><td class="n">0.171</td></tr>
+<tr><td class="n">09-23</td><td>+ Channel 2: COCONUT/train candidate pool, analog propagation</td><td class="n">0.245</td><td class="n">—</td></tr>
+<tr><td class="n">09-25</td><td>+ fingerprint net (public weights, view-averaged)</td><td class="n">0.284</td><td class="n">0.251</td></tr>
+<tr><td class="n">09-27</td><td>Fingerprint nets retrained on our own data, 4 views</td><td class="n">0.317</td><td class="n">0.281</td></tr>
+<tr><td class="n">10-03</td><td>+ simulated-spectra (ISDB) term, nets trained on all of train</td><td class="n">0.334</td><td class="n">0.293</td></tr>
+<tr><td class="n">10-06</td><td>Gate-free LightGBM ranker + ISDB on its output</td><td class="n">0.351</td><td class="n">0.317</td></tr>
+<tr><td class="n">10-07</td><td>ISDB weight halved</td><td class="n">0.359</td><td class="n">0.313</td></tr>
+<tr><td class="n">10-16</td><td>Ranker retrained without the leaky <code>class1_tims</code> group</td><td class="n">0.363</td><td class="n">0.326</td></tr>
+<tr><td class="n">10-17</td><td><b>v43 (final): + PubChem popularity, weight 0.15</b></td><td class="n">0.369</td><td class="n">0.332</td></tr>
+<tr><td class="n">11-15</td><td>Last submission: three diagnostic probes, then the project stopped</td><td class="n">—</td><td class="n">—</td></tr>
+</tbody>
+</table>
+</div>
+<p class="note">Across our 40 non-diagnostic submissions, public and private rank correlate at 0.961,
+with the private score a near-constant 0.030 lower. Our ladder was real; it just topped out early.
+Of the 44 teams whose public score landed within 0.005 of ours, the median private score was 0.333
+and the median private rank 4,807 — we finished exactly where our public score said we would.</p>
+
+<h3>Where 0.332 sits</h3>
+<div class="bars">
+<div class="bar"><div class="lab"><span>1st — MarvinTMB: three physics families + de novo writer</span><i>0.509</i></div><div class="track"><div class="fill" style="width:100%"></div></div></div>
+<div class="bar"><div class="lab"><span>2nd — Ignis in Specu: end-to-end spectrum-to-SMILES</span><i>0.486</i></div><div class="track"><div class="fill" style="width:95.5%"></div></div></div>
+<div class="bar"><div class="lab"><span>3rd — Camaro</span><i>0.473</i></div><div class="track"><div class="fill" style="width:92.9%"></div></div></div>
+<div class="bar"><div class="lab"><span>11th — ShunkiKyoya: public 4,528th, refused the shortcuts</span><i>0.448</i></div><div class="track"><div class="fill" style="width:88.0%"></div></div></div>
+<div class="bar"><div class="lab"><span>Median of the 2,708 teams at public 0.52 or better</span><i>0.370</i></div><div class="track"><div class="fill" style="width:72.7%"></div></div></div>
+<div class="bar"><div class="lab"><span>This project</span><i>0.332</i></div><div class="track"><div class="fill us" style="width:65.2%"></div></div></div>
+</div>
+<p>The gap to first is 0.177 MRR. In this metric that is roughly a fifth of the test set moving from
+"not in the list" to "first guess".</p>
+
+<h2 id="shakeup">The shakeup, in numbers</h2>
+<p>This was the largest public-to-private reshuffle any of these projects has seen, and it is worth
+recording precisely, because the temptation is to read our result as having survived it.</p>
+<ul>
+<li>Of the public top 100, only <b>33</b> stayed in the private top 100. Their median private rank
+was <b>211</b> and their median private score <b>0.388</b>.</li>
+<li><b>2,708 teams</b> scored 0.52 or better on the public board — a dense band built on the same
+public notebook lineage. Their median private score was <b>0.370</b>, median rank ~1,500.</li>
+<li>The winner was public <b>2,379th</b>. Four of the private top 10 came from outside public 2,000.</li>
+<li>The winner's own account: public notebooks start appearing around private 500th, at 0.377.
+His unselected second submission scored <b>0.520</b> private — higher than the one that won.</li>
+</ul>
+<p>We were not in that band, so nothing collapsed under us. But the honest reading is the reverse of
+comforting: <b>1,982 teams finished above 0.369</b> — above our <i>public</i> score — on the hidden set.
+Our discipline protected us from a trap we were never close enough to fall into.</p>
+
+<h2 id="model">The final pipeline</h2>
+<div class="steps">
+<div class="step"><b>1. Candidates.</b> Neutral mass from precursor m/z and adduct, ±8.5 ppm window over a
+726,800-structure pool (COCONUT plus every training structure). PubChem-only structures inserted at
+fixed ranks 5, 10, 15, 20, 25.</div>
+<div class="step"><b>2. Channel 1 — library match.</b> Entropy-weighted spectral similarity against 2.5M
+training spectra. This solves Class 1 and nothing else.</div>
+<div class="step"><b>3. Channel 2 — analog propagation.</b> Mass-shifted neighbours of the query transfer
+their structures' similarity onto catalogue candidates.</div>
+<div class="step"><b>4. Fingerprint nets.</b> Two spectrum-to-fingerprint networks trained from scratch on our
+data, single and merged views, averaged over four draws.</div>
+<div class="step"><b>5. Ranker.</b> A gate-free LightGBM ranker over 38 features, Class-1 groups down-weighted
+to 61.5%, trained without the one group where the fingerprint net had already seen the answer.</div>
+<div class="step"><b>6. Order.</b> z(ranker) + 0.25·z(CFM-ID simulated-library similarity) + 0.15·z(literature
+popularity). Top 25, deduplicated on the metric's tautomer key.</div>
+</div>
+
+<h2 id="worked">What worked</h2>
+<div class="scroll">
+<table class="stack">
+<thead><tr><th>Change</th><th class="n">Effect</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td>Analog propagation over a catalogue pool</td><td class="n">LB 0.151 → 0.245</td><td>The single largest step of the project: it was the first thing that could answer a Class-2 molecule at all</td></tr>
+<tr><td>Fingerprint nets retrained on our own data</td><td class="n">+0.033</td><td>Same architecture as the public weights, more spectra, both views averaged</td></tr>
+<tr><td>Gate-free ranker, Class 1 at 80% weight</td><td class="n">+0.016 matched</td><td>Five earlier rankers lost; the one that won differed only in how much Class-1 training weight it carried</td></tr>
+<tr><td>Simulated spectra (CFM-ID / ISDB) added to the ranker's output</td><td class="n">+0.014</td><td>Real evidence about fragmentation, from outside the fingerprint net's view. Truth coverage 68% on natural products, 42% elsewhere</td></tr>
+<tr><td>Dropping <code>class1_tims</code> from ranker training</td><td class="n">+0.006 public, +0.006 private</td><td>48% of the training weight sat in the one group whose answers the fingerprint net had memorised</td></tr>
+<tr><td>Entropy similarity over plain cosine</td><td class="n">+0.022 local</td><td>Measured on 1,146 molecules with a paired interval before anything shipped</td></tr>
+<tr><td>Collapsing re-uploaded reference spectra</td><td>80.97% → 38.2%</td><td>Half of our apparent Class-1 recall was the same measurement found twice. Catching this early kept every later gate honest</td></tr>
+<tr><td>Leaderboard census probes</td><td>rank mass 0.299 / 0.043 / 0.010 / 0.007</td><td>Cutting the submission to 1, 2, 4 and 25 guesses told us the truth is either first or absent — the middle of the list was nearly worthless</td></tr>
+</tbody>
+</table>
+</div>
+<p>The process held: 48 experiment sheets, every rule written before the measurement, negative results
+logged, 329 tests, an independent review agent before each run. None of that was the problem.</p>
+
+<h2 id="didnt">What didn't work</h2>
+<div class="scroll">
+<table class="stack">
+<thead><tr><th>Approach</th><th class="n">Result</th><th>Verdict</th></tr></thead>
+<tbody>
+<tr><td>ICEBERG spectrum simulator as a re-ranker</td><td class="n">+0.005 on unseen molecules (bar: +0.020)</td><td class="bad">closed, failure 1 of 2</td></tr>
+<tr><td>Fingerprint net trained on ICEBERG-simulated spectra</td><td class="n">−0.007 unseen</td><td class="bad">closed the simulator line</td></tr>
+<tr><td>GLACIER simulator</td><td class="n">+0.019, then +0.003 once "unseen" was defined properly</td><td class="bad">parked twice, never run in a kernel</td></tr>
+<tr><td>MIST / FRIGID de novo encoder (two separate lines)</td><td class="n">LB 0.279; later 0.367 vs 0.369</td><td class="bad">closed; released weights were degenerate or leak-inflated</td></tr>
+<tr><td>PubChemLite added to the candidate pool</td><td class="n">−0.021 Class 2</td><td class="bad">vetoed; decoys cost more than the extra reach</td></tr>
+<tr><td>Learned class detector to pick between two rankers</td><td class="n">+0.001 of a +0.054 prize</td><td class="bad">stopped before building</td></tr>
+<tr><td>Test-to-test propagation (allowed by the hosts in October)</td><td class="n">0.366 vs 0.369</td><td class="bad">parked, no verdict</td></tr>
+<tr><td>Candidate generation for Class 3 (reach premise)</td><td class="n">6–11% reach</td><td class="bad">never built — see below</td></tr>
+<tr><td>Seed bagging, combination rules, DreaMS embeddings, formula/ranker rank fusion</td><td class="n">all within noise</td><td class="bad">closed</td></tr>
+</tbody>
+</table>
+</div>
+
+<h2 id="finding">The key finding: we closed the two families that decided the competition</h2>
+<p>The winner's architecture has four parts. We built the first and skipped the rest.</p>
+<div class="scroll">
+<table class="stack">
+<thead><tr><th>Winner's component</th><th>What it does</th><th>Ours</th></tr></thead>
+<tbody>
+<tr><td>Catalogue shortlisting (mass + analog search, inverse transformers, LightGBM ranker)</td><td>Cuts ~10,000 mass-matched isomers to ~100</td><td class="ok">We had this — it is essentially our whole pipeline</td></tr>
+<tr><td><b>Three orthogonal physics families</b> (7 models): generative fragmentation DAGs with absent-peak disproof, isomer-comparison transformers, fragmentation-tree cross-attention</td><td>Rescores the shortlist. 96.5% of top-25 errors share the exact same molecular formula, so this is where the score is</td><td class="bad">We tested two public simulators on cohorts of 14–164 molecules and closed the line</td></tr>
+<tr><td><b>De novo SMILES writer</b>: samples 512 structures per query, ranks them by log p(mol|spec) − log p(mol)</td><td>Answers molecules in no catalogue. Worth <b>+0.084 private from non-catalogue molecules alone</b></td><td class="bad">Never built. We closed generation on a forum claim plus a reach premise</td></tr>
+<tr><td><b>29-parameter decision layer</b>: one arm reorders strictly within a formula, the other interleaves catalogue and de novo answers through a 6-feature absence gate</td><td>Deliberately too small to re-learn the popularity shortcut under distribution shift</td><td class="bad">Our final ordering was three z-scores added together, one of them popularity</td></tr>
+</tbody>
+</table>
+</div>
+<p>His validation rule is the part worth copying. Every model had to pass <b>SwapGuard</b>: shuffle the
+spectra across queries, and MRR must fall to chance (≤ 0.100). A model that still scores when the
+spectrum no longer belongs to the question is reading something other than chemistry. He also reports
+that dropping all 28 popularity features cost only −0.013 — the shortcut was <i>available</i>, and
+largely unnecessary.</p>
+<p>The independent confirmations are striking, because they come from people who finished far apart:</p>
+<ul>
+<li><b>11th place</b> came from public 4,528th. He avoided literature-count heuristics for an explicit
+reason — "the organizers... could design the private test set to limit their impact" — and raised a
+public fingerprint net from about 0.25 to about 0.63 by dropping frequency-based bit selection, adding
+a Set Transformer over the spectra, and <b>training on synthetic spectra from a GLACIER he retrained
+himself</b>. That is the line we parked, twice.</li>
+<li><b>23rd place</b> reports that inserting generated structures at ranks 2–5 raised Recall@25 from
+23.77% to 55.74% on the 244 held-out lists where the answer was absent from their catalogue. That is
+the line we never built.</li>
+<li><b>63rd place</b> titled their write-up around a cross-validation that correlated 0.962 with the
+private scores. A trustworthy offline instrument existed; we never had one.</li>
+</ul>
+
+<h2 id="wrong">Where we went wrong</h2>
+<div class="scroll">
+<table class="stack">
+<thead><tr><th>Decision</th><th>What we knew then</th><th>What the top finishers did</th><th>Verdict</th></tr></thead>
+<tbody>
+<tr>
+<td><b>Closed the spectrum-simulator line</b> (ICEBERG 10-09, GLACIER 10-13, parked again 11-15)</td>
+<td>Both failed a +0.020 bar on cohorts of 14 to 164 "unseen" molecules — a bar set above what any single component could plausibly deliver</td>
+<td>Forward fragmentation carries 0.40 of the winner's final score; 11th trained his retrieval net on his own retrained GLACIER output</td>
+<td class="bad">biggest miss</td>
+</tr>
+<tr>
+<td><b>Never built a de novo generator</b></td>
+<td>A reach premise measured 6–11%; the forum said generation "doesn't pay on the LB"; a later Monte-Carlo probe moved nothing</td>
+<td>+0.084 private for the winner; Recall@25 23.8% → 55.7% for 23rd; 2nd place is an end-to-end spectrum-to-SMILES model</td>
+<td class="bad">closed on someone else's measurement</td>
+</tr>
+<tr>
+<td><b>Used a 130-molecule public leaderboard as the instrument</b>, with a 0.013 noise bar</td>
+<td>We knew the bar exceeded most effects — the decision log says so plainly, and we adopted several changes as "no se sabe"</td>
+<td>Offline out-of-fold evaluation plus an anti-shortcut guard (1st); a CV correlating 0.962 with private (63rd)</td>
+<td class="bad">no usable instrument for 11 weeks</td>
+</tr>
+<tr>
+<td><b>Rebuilt the public architecture first</b>, then tried to pass it</td>
+<td>"Learn, don't copy" was the rule, and we did reimplement rather than fork. But the architecture we reimplemented was the public one</td>
+<td>The whole public lineage finished near 0.370 private. The winner's first principle was that standard components would cap him</td>
+<td class="bad">ceiling inherited with the design</td>
+</tr>
+<tr>
+<td><b>Stopped on 2026-11-15</b>, with the package half-assembled and a written GLACIER check never run</td>
+<td>Four weeks left, 5 submissions a day unused, one package piece adopted and the rest pending</td>
+<td>Median submissions in the private top 10: 174. The winner's weekly result logs run to the final week</td>
+<td class="bad">fourth project in a row to stop early</td>
+</tr>
+<tr>
+<td>Kept the popularity term at weight 0.15</td>
+<td>+0.006 public when adopted</td>
+<td>It was +0.006 private too. The winner dropped 28 such features for −0.013; others refused them outright</td>
+<td class="ok">harmless for us, but it is the feature the competition was designed against</td>
+</tr>
+<tr>
+<td>Caught the re-upload duplicates, the leaky training group, and the badly defined "unseen"</td>
+<td>Each found by our own audit or an independent review</td>
+<td>The winner reports the same class of problem ("accidental data sharing between eval and training") as one of his own costs</td>
+<td class="ok">right, and rare</td>
+</tr>
+</tbody>
+</table>
+</div>
+
+<h3>Four projects, the same ending</h3>
+<p>Barbados closed 8 weeks before the deadline. Kaggriculture 4 weeks. RSNA Knee 7 weeks. CASMI 4 weeks,
+with the next experiment already written and reviewed. In every one of the four, the reason recorded at
+the time was "no further experiment ideas remain" or an equivalent — and in every one, the retrospective
+found a list of approaches that had never been run. This is no longer a coincidence to note; it is the
+single most expensive habit in this series of projects.</p>
+
+<h2 id="untried">What we never tried</h2>
+<div class="scroll">
+<table class="stack">
+<thead><tr><th>Idea</th><th>Where it sat</th><th>What the top finishers showed</th></tr></thead>
+<tbody>
+<tr><td><b>Our own forward fragmentation model</b>, trained from scratch on competition spectra</td><td>Never considered — we only ever evaluated other people's released simulators</td><td>Three families, seven models, 0.40 + 0.40 + 0.20 of the final score, all trained from scratch</td></tr>
+<tr><td><b>Absent-peak evidence</b>: penalising a candidate for peaks it predicts that the spectrum does not show</td><td>Never considered</td><td>The winner's forward models disprove candidates bilaterally; one commenter singled this out as the idea of the competition</td></tr>
+<tr><td><b>Framing the task as within-formula only</b></td><td>Our ranker scored across the whole candidate list</td><td>96.5% of top-25 errors share the exact formula; the winner's Arm 1 reorders only inside a formula bucket</td></tr>
+<tr><td><b>An isomer-comparison model</b> that sees rival candidates side by side per peak</td><td>Never considered</td><td>IsoFormer, with stepped and zero-collision-energy test-time augmentation and a calibrated absence head</td></tr>
+<tr><td><b>Training on our own synthetic spectra</b></td><td>Tried once with a released simulator and closed</td><td>11th: fingerprint net 0.25 → 0.63, in part from self-retrained GLACIER output</td></tr>
+<tr><td><b>An anti-shortcut validation guard</b></td><td>Never considered</td><td>SwapGuard: shuffled spectra must drop MRR to ≤ 0.100, enforced on every model</td></tr>
+<tr><td><b>A set-level encoder over a molecule's several spectra</b></td><td>We averaged views instead</td><td>11th: a Set Transformer, listed as one of his three biggest changes</td></tr>
+<tr><td><b>Letting agents read code instead of documents</b></td><td>We ran the opposite experiment: a 61 KB decision log and 48 sheets</td><td>The winner deleted all documentation and code comments except eval records, reporting that agents "defer to documentation instead of code" and narrativize</td></tr>
+</tbody>
+</table>
+</div>
+
+<h2 id="top">Vs. the top finishers</h2>
+<div class="scroll">
+<table class="stack">
+<thead><tr><th>Dimension</th><th>This project</th><th>1st (MarvinTMB)</th><th>11th (ShunkiKyoya)</th></tr></thead>
+<tbody>
+<tr><td>Private / public</td><td class="n">0.332 / 0.369</td><td class="n">0.509 / 0.529</td><td class="n">0.448 / 0.427</td></tr>
+<tr><td>Rank</td><td class="n">4,819th of 7,276</td><td class="n">1st, from public 2,379th</td><td class="n">11th, from public 4,528th</td></tr>
+<tr><td>Candidate sources</td><td>COCONUT + train (726k), PubChem at fixed ranks</td><td>PubChem + COCONUT + LOTUS, 91M structures</td><td>train + PubChem + COCONUT, ±10 ppm</td></tr>
+<tr><td>Rescoring</td><td>LightGBM ranker, 38 scalar features</td><td>7 physics models in 3 orthogonal families</td><td>Set-Transformer fingerprint net + retrained GLACIER</td></tr>
+<tr><td>Class 3 (no catalogue)</td><td>none</td><td>de novo writer, 512 samples/query, ranked by PMI</td><td>generator + reranking</td></tr>
+<tr><td>Final decision layer</td><td>sum of three z-scores</td><td>29 parameters, two arms, deliberately constrained</td><td>—</td></tr>
+<tr><td>Shortcut features</td><td>popularity at weight 0.15</td><td>none at ranking time, by design</td><td>none, by explicit reasoning about the hosts</td></tr>
+<tr><td>Validation</td><td>public LB (~130 molecules) + local cohorts of 14–500</td><td>disjoint splits + SwapGuard on every model</td><td>Class-2-like retrieval on 250 natural products</td></tr>
+<tr><td>Compute</td><td>Kaggle 2×T4, 30 GPU-h/week, a 16 GB laptop then an iMac</td><td>RTX 5090 host + 2×T4 kernel, ~70 GB scratch</td><td>not reported</td></tr>
+<tr><td>Submissions</td><td class="n">50</td><td class="n">77</td><td class="n">129</td></tr>
+<tr><td>Active until</td><td>2026-11-15</td><td>the close</td><td>the close</td></tr>
+</tbody>
+</table>
+</div>
+<p class="note">The winner wrote none of the code himself — "I didn't read or write a single line of code
+in this competition" — and neither did 2nd place. The difference was not coding throughput. It was
+which questions got asked, and which measurements were believed.</p>
+
+<h2 id="transfers">Molecule ID from spectra: what transfers</h2>
+<div class="scroll">
+<table class="stack">
+<thead><tr><th>Lesson</th><th>Evidence</th></tr></thead>
+<tbody>
+<tr><td><b>The task is an isomer problem.</b> Mass and formula are nearly free; everything that matters is choosing between structures with the same formula</td><td>96.5% of the winner's top-25 errors share the exact formula; our own census found the truth is either first or absent from the list</td></tr>
+<tr><td><b>Model the physics forward, and use the peaks that are missing.</b> Predict the spectrum of each candidate and penalise predicted peaks the measurement does not show</td><td>0.40 weight on forward fragmentation in the winning blend; absent-peak disproof called out as the key idea</td></tr>
+<tr><td><b>Keep a generator for structures no catalogue holds.</b> Sample, then rank by log p(mol|spec) − log p(mol) so common molecules don't win by being common</td><td>+0.084 private; Recall@25 23.8% → 55.7% (23rd)</td></tr>
+<tr><td><b>Train simulators yourself rather than judging released ones.</b> Released weights were leak-inflated or degenerate in our hands, and useless as a verdict on the family</td><td>Our MIST/FRIGID and ICEBERG lines; 11th's retrained GLACIER</td></tr>
+<tr><td><b>Guard against the popularity shortcut explicitly.</b> Shuffle the spectra across queries; if the score survives, the model is reading fame, not chemistry</td><td>SwapGuard ≤ 0.100; popularity alone reaches 0.248 within-formula</td></tr>
+<tr><td><b>Keep the final combination layer tiny.</b> Flexible meta-rankers re-learn the shortcut under distribution shift</td><td>29 parameters, two arms, stated as the reason the winner's stack did not collapse</td></tr>
+</tbody>
+</table>
+</div>
+
+<h2 id="lessons">Lessons</h2>
+
+<h3>Choose the instrument before the method</h3>
+<p>We spent eleven weeks measuring with a 130-molecule leaderboard whose noise bar we had computed at
+0.013 — larger than nearly every component gain in the winning solution. Every "no se sabe" in our
+decision log is a measurement the instrument could not make. The first week of any competition should
+buy an offline evaluation that tracks the hidden score, and the rest of the project should be spent
+moving that number.</p>
+
+<h3>A premise check on 14 molecules cannot close a model family</h3>
+<p>ICEBERG failed on 274 molecules, GLACIER on 164, and the honest "unseen" cohort for one of them was
+14. We treated those as verdicts on simulators as such. Barbados ended the same way, with one 2021
+model standing in for an entire family. The rule that follows: the size of the cohort has to be written
+next to the verdict, and a family is only closed by a result the cohort could actually have detected.</p>
+
+<h3>Someone else's null result is not your measurement</h3>
+<p>Generation was closed on a forum consensus that it "doesn't pay on the LB", plus a reach premise of
+our own. Both were true of the generators then on the forum. Neither was true of a generator trained
+for this task, which turned out to be worth more than every ranking refinement we attempted combined.</p>
+
+<h3>When the test is built against a shortcut, the shortcut is not the question</h3>
+<p>Popularity gave us +0.006 and the winner reports −0.013 for dropping 28 such features. The feature
+was never the lever either way. The teams that reasoned about <i>why</i> the hosts would suppress it
+spent their time on fragmentation physics instead — which is the same reasoning, one step earlier.</p>
+
+<h3>Documents for humans, code for agents</h3>
+<p>Our 61 KB decision log and 48 experiment sheets made every decision auditable, and this retrospective
+exists because of them. But the winner's note — that agents defer to documentation instead of reading
+code, and will narrativize from stale documents — matches what we saw whenever a line was re-proposed
+after being parked. Keep the decision log for the human; make agents read the code.</p>
+
+<h3>"No ideas left" has meant "the list is unread" four times now</h3>
+<p>Four projects, four early stops, four retrospectives that found untried approaches. The fix is
+procedural, not motivational: before closing, write every approach in the host's starter material, the
+forum, and the domain's standard toolbox, and mark each one <i>run</i>, <i>priced</i>, or <i>ruled out
+with a number of our own</i>. If anything is unmarked, the project is not finished.</p>
+
+<h3>What carried over well</h3>
+<p>Pre-registered adoption rules, the noise bar computed from resubmissions, the paired intervals, the
+independent review before each run, the audits that caught duplicate references and a leaky training
+group. None of it was wasted, and all of it is why the numbers in this page can be trusted. The method
+was sound and pointed at the wrong half of the problem.</p>
+
+<h2 id="future">A rerun, if the hidden set ever reopens</h2>
+<div class="steps">
+<div class="step"><b>1. An instrument.</b> Out-of-fold folds grouped by structure, with a held-out slice that
+mimics Class 2 and Class 3 by deletion, plus a shuffled-spectra guard on every model.
+<br><i>Gate:</i> correlation with the known private scores of our 40 submissions.</div>
+<div class="step"><b>2. A forward model of our own.</b> Train a fragmentation model on competition spectra, score
+every shortlisted isomer, and score absent peaks as evidence against.
+<br><i>Gate:</i> out-of-fold MRR above the current ranker, within formula.</div>
+<div class="step"><b>3. Within-formula reordering only.</b> Rebuild the final layer so it reorders inside a formula
+bucket and nothing else, with a handful of parameters.</div>
+<div class="step"><b>4. A de novo writer.</b> Sample structures per query, rank by log p(mol|spec) − log p(mol),
+interleave through an absence gate rather than at fixed ranks.
+<br><i>Gate:</i> recall on the held-out lists whose answer is outside the catalogue.</div>
+<div class="step"><b>5. Synthetic training data.</b> Retrain a simulator ourselves and feed its spectra to the
+fingerprint net — the one line the 11th place says paid, and the one we parked twice.</div>
+</div>
+
+<h2 id="log">Development log</h2>
+<p>Every experiment, pre-registration, gate and negative result is in <code>docs/decision-log.md</code>
+and the 48 sheets in <code>docs/research/</code>. Sources are in <code>RESOURCES.md</code>.
+The winner's code and weekly result logs are at
+<a href="https://github.com/CarsonBurke/casmi">github.com/CarsonBurke/casmi</a>; his write-up and those of
+2nd, 11th, 23rd and 63rd place are on the competition's discussion board.</p>
+
+<footer>Alejandro Hernández Mairal · Enveda CASMI 2026 — Molecule ID From Mass Spectra (Kaggle, 2026).
+Leaderboard figures computed from the final public and private leaderboards on 2026-12-17; competitors'
+numbers are summarised from their own public write-ups, read the same day.</footer>
+
+</main>
+</body>
+</html>

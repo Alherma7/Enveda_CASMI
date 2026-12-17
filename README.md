@@ -6,7 +6,11 @@ test molecule from its LC-MS/MS spectra, scored by MRR@25. See
 `RESOURCES.md` for sourcing. Implementation plans live in
 `docs/superpowers/plans/`; the Kaggle submission notebook and upload steps in `kaggle/`.
 
-> **Current status (2026-10-13):** this file is a frozen log up to 2026-09-30. The reference submission is kernel v35,
+> **Project closed (2026-12-14).** Final result: public LB 0.369, **private 0.332, rank 4,819 of 7,276**
+> (1st: 0.509). The post-competition retrospective — what worked, where we went wrong, what the winners
+> did instead, and the lessons that transfer — is in [`docs/index.html`](docs/index.html).
+
+> **Status while the competition was live (2026-10-13):** this file is a frozen log up to 2026-09-30. The reference submission is kernel v35,
 > public LB 0.359. The live summary is section 0 of `docs/decision-log.md`; the plan is
 > `docs/research/2026-10-12-status-and-plan.md`; each experiment has its sheet in `docs/research/`.
 
