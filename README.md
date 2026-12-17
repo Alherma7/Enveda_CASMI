@@ -118,7 +118,6 @@ ceiling problem from the project's own numbers.
 
 ```
 src/            pipeline: channels, fingerprint nets, ranker features, submission
-ranker_stage/   trained ranker bags and their datasets
 scripts/        pool building, report-A/B harnesses, probes
 notebooks/      26 notebooks, one per validation round
 kaggle/         submission kernels and dataset metadata
@@ -131,3 +130,7 @@ docs/
 discussion/     exported forum threads (clarifications, EDA, solutions)
 RESOURCES.md    every technique's source, with licences
 ```
+
+Not in the repository: trained weights (`models/`, 336 MB), the ranker bags
+(`ranker_stage/`) and the staged Kaggle dataset copies. They are build outputs,
+reproducible from `src/` and the competition data.
